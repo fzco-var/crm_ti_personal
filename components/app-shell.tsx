@@ -117,14 +117,24 @@ export function AppShell({
           </div>
         ))}
 
-        <div className="mt-auto flex items-center gap-2.5 rounded-control border border-line bg-surface p-2.5">
-          <span className="flex size-[34px] flex-none items-center justify-center rounded-full bg-ink font-mono text-xs text-ink-inverse">
-            MV
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="text-compact font-bold">Martín Vidal</span>
-            <span className="text-xs text-ink-muted">Administrador</span>
-          </span>
+        <div className="mt-auto flex flex-col gap-2 rounded-control border border-line bg-surface p-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-[34px] flex-none items-center justify-center rounded-full bg-ink font-mono text-xs text-ink-inverse">
+              MV
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-compact font-bold">Martín Vidal</span>
+              <span className="text-xs text-ink-muted">Administrador</span>
+            </span>
+          </div>
+          {/* Sin precarga: `/logout` cierra la sesión al montarse. */}
+          <Link
+            href="/logout"
+            prefetch={false}
+            className="crm-link crm-hit self-start text-xs text-ink-soft hover:text-ink"
+          >
+            Cerrar sesión
+          </Link>
         </div>
       </nav>
 
