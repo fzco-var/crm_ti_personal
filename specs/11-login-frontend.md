@@ -1,6 +1,6 @@
 # SPEC 11 — Frontend del inicio de sesión
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 02, SPEC 07, SPEC 09, SPEC 10
 > **Fecha:** 2026-11-28
 > **Objetivo:** Que `/login`, `/login/password` y `/login/verify` permitan iniciar sesión en tres pasos (cuenta, contraseña y código 2FA) contra los usuarios de ejemplo y guarden una sesión simulada en el navegador, sin backend.
@@ -243,43 +243,43 @@ Ningún dominio importa de `features/auth`; solo lo hacen `app/login` y `app/log
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npx prettier --check app components data features lib` termina sin errores.
-- [ ] Ningún archivo de `app`, `components`, `data` o `features` importa `lib/db` o `@prisma/client`, ni contiene `"use server"`.
-- [ ] `prisma/` y `data/` no cambian.
-- [ ] Ningún archivo `.tsx` contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Ningún archivo fuera de `features/auth`, `app/login` y `app/logout` importa de `features/auth`. `features/auth` solo importa de otro dominio `features/users/utils` y `features/users/constants`.
-- [ ] Los títulos son "Iniciar sesión — CRM TI", "Contraseña — CRM TI", "Código de verificación — CRM TI" y "Cerrar sesión — CRM TI".
-- [ ] Antes de hidratar se ve "Cargando inicio de sesión…", sin errores de hidratación en consola.
-- [ ] La cabecera muestra la fecha de hoy sin año y la hora del navegador en "HH:MM".
-- [ ] El pie dice "Acceso privado · v0.1.0 · © 2026 Martín Vidal".
-- [ ] El progreso marca con `aria-current="step"` el paso de cada pantalla.
-- [ ] En `/login`, "Continuar" vacío muestra "Escribe tu correo." y "martin" muestra "Escribe un correo válido, como nombre@empresa.cl.", sin carga.
-- [ ] `nadie@example.com` muestra "Buscando cuenta…" y después "No encontramos una cuenta con ese correo.".
-- [ ] `diego.munoz@example.com` muestra "Esta cuenta está desactivada. Pide a un administrador que la reactive.".
-- [ ] `  Martin.Vidal@Example.com ` lleva a `/login/password` y muestra "Buenas tardes, Martín Vidal." (o el saludo de la hora).
-- [ ] Con el campo con error, tiene `aria-invalid="true"` y `aria-describedby` apunta al aviso.
-- [ ] Con "Recordar mi correo" marcada, al recargar `/login` el campo trae el correo y la casilla está marcada. Desmarcada y enviada, `crm:remembered-email:v1` desaparece.
-- [ ] Abrir `/login/password` o `/login/verify` en una pestaña nueva sin pasar por `/login` lleva a `/login`.
-- [ ] En `/login/password`, una contraseña distinta de `crm-demo-2026` muestra "La contraseña no coincide. Revisa si tienes Bloq Mayús activado.".
-- [ ] El botón del ojo alterna `type` entre `password` y `text`, y su `aria-label` entre "Mostrar contraseña" y "Ocultar contraseña".
-- [ ] "Olvidé mi contraseña" muestra el `Alert` `warning` de recuperación.
-- [ ] "Usar passkey" aparece con `martin.vidal@example.com` y no con `camila.rojas@example.com`.
-- [ ] "Cambiar" lleva a `/login` con el correo rellenado.
-- [ ] Con `martin.vidal@example.com` y `crm-demo-2026`, lleva a `/login/verify` con "Último paso, Martín Vidal.".
-- [ ] Con `valentina.soto@example.com` y `crm-demo-2026`, el texto del paso 2 es "Es el último paso antes de entrar." y entra a `/dashboard` sin pasar por `/login/verify`.
-- [ ] En `/login/verify`, "12345" muestra "El código tiene 6 dígitos." y "000000" muestra "Código inválido o vencido. Espera el siguiente e inténtalo otra vez.".
-- [ ] `123456` entra a `/dashboard` y deja en `crm:session:v1` un JSON con el `userId` de Martín Vidal, `method: "password"` y `startedAt`.
-- [ ] "Usar un código de respaldo" cambia el título a "Código de respaldo". `abcd1234` y `ABCD-1234` entran; `ZZZZ-0000` muestra "Código de respaldo inválido. Revisa que lo hayas copiado bien.".
-- [ ] Entrar con "Confiar en este dispositivo por 30 días" marcada guarda en `crm:trusted-devices:v1` un vencimiento a 30 días. Al cerrar sesión y volver a entrar con la misma cuenta, el paso 2 lleva directo a `/dashboard`.
-- [ ] "Entrar sin contraseña" en `/login` muestra "Esperando tu passkey…" y entra a `/dashboard` con `method: "passkey"` y el `userId` de Martín Vidal.
-- [ ] Con una sesión válida, abrir `/login`, `/login/password` o `/login/verify` lleva a `/dashboard`.
-- [ ] Con `crm:session:v1` igual a `"{roto"`, a un `userId` inexistente o al de `diego.munoz@example.com`, `/login` se muestra sin errores.
-- [ ] "Cerrar sesión" del menú lleva a `/login` y borra `crm:session:v1`, pero no `crm:remembered-email:v1` ni `crm:trusted-devices:v1`.
-- [ ] Sin sesión, `/dashboard` y el resto de pantallas siguen abriéndose.
-- [ ] Con `localStorage` bloqueado, el flujo completo llega a `/dashboard` sin errores en consola.
-- [ ] Con Playwright, `/login`, `/login/password` y `/login/verify` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en claro y en oscuro.
-- [ ] En oscuro, el logo, el botón principal y la barra del paso actual se leen bien.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npx prettier --check app components data features lib` termina sin errores.
+- [x] Ningún archivo de `app`, `components`, `data` o `features` importa `lib/db` o `@prisma/client`, ni contiene `"use server"`.
+- [x] `prisma/` y `data/` no cambian.
+- [x] Ningún archivo `.tsx` contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Ningún archivo fuera de `features/auth`, `app/login` y `app/logout` importa de `features/auth`. `features/auth` solo importa de otro dominio `features/users/utils` y `features/users/constants`.
+- [x] Los títulos son "Iniciar sesión — CRM TI", "Contraseña — CRM TI", "Código de verificación — CRM TI" y "Cerrar sesión — CRM TI".
+- [x] Antes de hidratar se ve "Cargando inicio de sesión…", sin errores de hidratación en consola.
+- [x] La cabecera muestra la fecha de hoy sin año y la hora del navegador en "HH:MM".
+- [x] El pie dice "Acceso privado · v0.1.0 · © 2026 Martín Vidal".
+- [x] El progreso marca con `aria-current="step"` el paso de cada pantalla.
+- [x] En `/login`, "Continuar" vacío muestra "Escribe tu correo." y "martin" muestra "Escribe un correo válido, como nombre@empresa.cl.", sin carga.
+- [x] `nadie@example.com` muestra "Buscando cuenta…" y después "No encontramos una cuenta con ese correo.".
+- [x] `diego.munoz@example.com` muestra "Esta cuenta está desactivada. Pide a un administrador que la reactive.".
+- [x] `  Martin.Vidal@Example.com ` lleva a `/login/password` y muestra "Buenas tardes, Martín Vidal." (o el saludo de la hora).
+- [x] Con el campo con error, tiene `aria-invalid="true"` y `aria-describedby` apunta al aviso.
+- [x] Con "Recordar mi correo" marcada, al recargar `/login` el campo trae el correo y la casilla está marcada. Desmarcada y enviada, `crm:remembered-email:v1` desaparece.
+- [x] Abrir `/login/password` o `/login/verify` en una pestaña nueva sin pasar por `/login` lleva a `/login`.
+- [x] En `/login/password`, una contraseña distinta de `crm-demo-2026` muestra "La contraseña no coincide. Revisa si tienes Bloq Mayús activado.".
+- [x] El botón del ojo alterna `type` entre `password` y `text`, y su `aria-label` entre "Mostrar contraseña" y "Ocultar contraseña".
+- [x] "Olvidé mi contraseña" muestra el `Alert` `warning` de recuperación.
+- [x] "Usar passkey" aparece con `martin.vidal@example.com` y no con `camila.rojas@example.com`.
+- [x] "Cambiar" lleva a `/login` con el correo rellenado.
+- [x] Con `martin.vidal@example.com` y `crm-demo-2026`, lleva a `/login/verify` con "Último paso, Martín Vidal.".
+- [x] Con `valentina.soto@example.com` y `crm-demo-2026`, el texto del paso 2 es "Es el último paso antes de entrar." y entra a `/dashboard` sin pasar por `/login/verify`.
+- [x] En `/login/verify`, "12345" muestra "El código tiene 6 dígitos." y "000000" muestra "Código inválido o vencido. Espera el siguiente e inténtalo otra vez.".
+- [x] `123456` entra a `/dashboard` y deja en `crm:session:v1` un JSON con el `userId` de Martín Vidal, `method: "password"` y `startedAt`.
+- [x] "Usar un código de respaldo" cambia el título a "Código de respaldo". `abcd1234` y `ABCD-1234` entran; `ZZZZ-0000` muestra "Código de respaldo inválido. Revisa que lo hayas copiado bien.".
+- [x] Entrar con "Confiar en este dispositivo por 30 días" marcada guarda en `crm:trusted-devices:v1` un vencimiento a 30 días. Al cerrar sesión y volver a entrar con la misma cuenta, el paso 2 lleva directo a `/dashboard`.
+- [x] "Entrar sin contraseña" en `/login` muestra "Esperando tu passkey…" y entra a `/dashboard` con `method: "passkey"` y el `userId` de Martín Vidal.
+- [x] Con una sesión válida, abrir `/login`, `/login/password` o `/login/verify` lleva a `/dashboard`.
+- [x] Con `crm:session:v1` igual a `"{roto"`, a un `userId` inexistente o al de `diego.munoz@example.com`, `/login` se muestra sin errores.
+- [x] "Cerrar sesión" del menú lleva a `/login` y borra `crm:session:v1`, pero no `crm:remembered-email:v1` ni `crm:trusted-devices:v1`.
+- [x] Sin sesión, `/dashboard` y el resto de pantallas siguen abriéndose.
+- [x] Con `localStorage` bloqueado, el flujo completo llega a `/dashboard` sin errores en consola.
+- [x] Con Playwright, `/login`, `/login/password` y `/login/verify` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en claro y en oscuro.
+- [x] En oscuro, el logo, el botón principal y la barra del paso actual se leen bien.
 
 ## Decisiones
 
