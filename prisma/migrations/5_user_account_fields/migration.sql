@@ -1,0 +1,14 @@
+-- AlterTable
+ALTER TABLE "users" ADD COLUMN     "active" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN     "last_access_at" TIMESTAMP(6),
+ADD COLUMN     "password_changed_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ADD COLUMN     "password_temporary" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "two_factor_active" BOOLEAN NOT NULL DEFAULT false,
+ALTER COLUMN "first_name" SET DATA TYPE VARCHAR(30),
+ALTER COLUMN "last_name" SET DATA TYPE VARCHAR(30),
+ALTER COLUMN "user_name" SET DATA TYPE VARCHAR(24),
+ALTER COLUMN "email" SET DATA TYPE VARCHAR(255),
+ALTER COLUMN "created_at" SET DEFAULT CURRENT_TIMESTAMP;
+
+-- CreateIndex
+CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
