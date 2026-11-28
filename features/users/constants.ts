@@ -11,6 +11,12 @@ export const PASSWORD_STRENGTH_LEVELS: { label: string; tone: Tone | null }[] =
   ];
 
 export const PASSWORD_MIN_LENGTH = 12;
+// Limita el coste de scrypt ante entradas enormes.
+export const PASSWORD_MAX_LENGTH = 128;
+
+// Largos de las columnas de `users`.
+export const NAME_MAX_LENGTH = 30;
+export const EMAIL_MAX_LENGTH = 255;
 
 // Martín Vidal, el usuario con la sesión abierta.
 export const CURRENT_USER_ID = "ce85bac2-92e3-40f4-9bbc-adda7d9a93b9";

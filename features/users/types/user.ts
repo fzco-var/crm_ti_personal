@@ -1,3 +1,9 @@
+import type { z } from "zod";
+import type {
+  createUserSchema,
+  userFieldsSchema,
+} from "@/features/users/schemas";
+
 export interface UserSession {
   device: string; // "Chrome · macOS"
   ip: string;
@@ -45,16 +51,7 @@ export interface User {
   lastAccessDaysAgo: number | null; // null es "nunca"
 }
 
-// Valores editables; el alta admite `roleId` vacío.
-export interface UserFormValues {
-  firstName: string;
-  lastName: string;
-  username: string;
-  email: string;
-  roleId: string;
-}
+// Valores editables; el alta admite `roleId` vacío hasta validar.
+export type UserFormValues = z.input<typeof userFieldsSchema>;
 
-export interface UserCreateValues extends UserFormValues {
-  password: string;
-  forcePasswordChange: boolean;
-}
+export type UserCreateValues = z.input<typeof createUserSchema>;

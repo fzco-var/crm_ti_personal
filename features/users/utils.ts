@@ -1,6 +1,10 @@
 import { users } from "@/data/users";
 import { findRoleById } from "@/features/roles/utils";
-import { PASSWORD_MIN_LENGTH } from "@/features/users/constants";
+import {
+  getIssueCodes,
+  passwordSchema,
+  userFieldsSchema,
+} from "@/features/users/schemas";
 import type { User, UserFormValues } from "@/features/users/types/user";
 import { addDays, formatDate } from "@/features/tickets/utils";
 import { normalizeText } from "@/lib/text";
@@ -83,58 +87,32 @@ export function formatLastAccess(today: string, daysAgo: number | null) {
 // Validación
 
 export type UserField = "firstName" | "lastName" | "username" | "email";
-export type UserFieldError = "empty" | "invalid" | "taken";
+// "taken" solo lo da el servidor.
+export type UserFieldError = "empty" | "invalid" | "tooLong" | "taken";
+export type PasswordError = "empty" | "tooShort" | "tooLong";
 
-const USERNAME_PATTERN = /^[a-z0-9._]{3,24}$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const USER_FIELDS: UserField[] = ["firstName", "lastName", "username", "email"];
 
-export function isValidUsername(username: string) {
-  return USERNAME_PATTERN.test(username);
-}
-
-export function isValidEmail(email: string) {
-  return EMAIL_PATTERN.test(email);
-}
-
-/** Otro usuario lo tiene, sin distinguir mayúsculas; `excludeId` es el propio. */
-export function isUsernameTaken(username: string, excludeId?: string) {
-  const text = username.toLowerCase();
-  return users.some(
-    (user) => user.id !== excludeId && user.username.toLowerCase() === text,
-  );
-}
-
-export function isEmailTaken(email: string, excludeId?: string) {
-  const text = email.toLowerCase();
-  return users.some(
-    (user) => user.id !== excludeId && user.email.toLowerCase() === text,
-  );
-}
-
-/** Errores de los datos y la cuenta; el rol y la contraseña van aparte. */
+/** Errores de los datos y la cuenta según el esquema; el rol y la contraseña van aparte. */
 export function getUserFieldErrors(
   values: UserFormValues,
-  excludeId?: string,
 ): Partial<Record<UserField, UserFieldError>> {
+  const result = userFieldsSchema.safeParse(values);
+  if (result.success) return {};
+  const codes = getIssueCodes(result.error);
   const errors: Partial<Record<UserField, UserFieldError>> = {};
-  if (!values.firstName.trim()) errors.firstName = "empty";
-  if (!values.lastName.trim()) errors.lastName = "empty";
-
-  if (!values.username) errors.username = "empty";
-  else if (!isValidUsername(values.username)) errors.username = "invalid";
-  else if (isUsernameTaken(values.username, excludeId)) {
-    errors.username = "taken";
+  for (const field of USER_FIELDS) {
+    if (codes[field]) errors[field] = codes[field] as UserFieldError;
   }
-
-  if (!values.email) errors.email = "empty";
-  else if (!isValidEmail(values.email)) errors.email = "invalid";
-  else if (isEmailTaken(values.email, excludeId)) errors.email = "taken";
-
   return errors;
 }
 
-export function isValidPassword(password: string) {
-  return password.length >= PASSWORD_MIN_LENGTH;
+/** El error de una contraseña nueva según el esquema, o `undefined` si es válida. */
+export function getPasswordError(password: string): PasswordError | undefined {
+  const result = passwordSchema.safeParse(password);
+  return result.success
+    ? undefined
+    : (result.error.issues[0].message as PasswordError);
 }
 
 // Usuario sugerido

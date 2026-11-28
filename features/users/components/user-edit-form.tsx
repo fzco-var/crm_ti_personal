@@ -24,8 +24,8 @@ import {
   formatLastAccess,
   formatPasswordAge,
   getFullName,
+  getPasswordError,
   getUserFieldErrors,
-  isValidPassword,
 } from "@/features/users/utils";
 import { addDays, formatDate } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
@@ -41,13 +41,20 @@ const CHANGE_LABELS: [ChangeKey, string][] = [
   ["roleId", "rol"],
 ];
 
-// Mensajes de la plantilla de edición, más los de repetidos del alta.
+// Mensajes de la plantilla de edición, más los de repetidos del alta, que
+// solo da el servidor.
 const FIELD_MESSAGES: Record<
   UserField,
   Partial<Record<UserFieldError, string>>
 > = {
-  firstName: { empty: "El nombre no puede quedar vacío." },
-  lastName: { empty: "El apellido no puede quedar vacío." },
+  firstName: {
+    empty: "El nombre no puede quedar vacío.",
+    tooLong: "Máximo 30 caracteres.",
+  },
+  lastName: {
+    empty: "El apellido no puede quedar vacío.",
+    tooLong: "Máximo 30 caracteres.",
+  },
   username: {
     empty: "De 3 a 24 caracteres: minúsculas, números, punto o guion bajo.",
     invalid: "De 3 a 24 caracteres: minúsculas, números, punto o guion bajo.",
@@ -56,6 +63,7 @@ const FIELD_MESSAGES: Record<
   email: {
     empty: "Ese email no parece válido.",
     invalid: "Ese email no parece válido.",
+    tooLong: "Máximo 255 caracteres.",
     taken: "Ese email ya está en uso.",
   },
 };
@@ -88,19 +96,18 @@ function getChanges(
 }
 
 /** Una contraseña temporal vacía no cuenta; con menos de 12 caracteres, impide guardar. */
-function getErrors(
-  values: UserFormValues,
-  userId: string,
-  tempPassword: string,
-): EditErrors {
+function getErrors(values: UserFormValues, tempPassword: string): EditErrors {
   const errors: EditErrors = {};
-  const fieldErrors = getUserFieldErrors(values, userId);
+  const fieldErrors = getUserFieldErrors(values);
   for (const field of Object.keys(fieldErrors) as UserField[]) {
     const error = fieldErrors[field];
     if (error) errors[field] = FIELD_MESSAGES[field][error];
   }
-  if (tempPassword && !isValidPassword(tempPassword)) {
+  const passwordError = tempPassword ? getPasswordError(tempPassword) : null;
+  if (passwordError === "tooShort") {
     errors.tempPassword = "Necesita al menos 12 caracteres.";
+  } else if (passwordError === "tooLong") {
+    errors.tempPassword = "Máximo 128 caracteres.";
   }
   return errors;
 }
@@ -148,7 +155,7 @@ function EditForm({
   const isCurrentUser = account.id === CURRENT_USER_ID;
   const activeTempPassword = tempOpen ? tempPassword : "";
   const changes = getChanges(values, original, Boolean(activeTempPassword));
-  const allErrors = getErrors(values, account.id, activeTempPassword);
+  const allErrors = getErrors(values, activeTempPassword);
   const isValid = Object.keys(allErrors).length === 0;
   const errors = tried ? allErrors : {};
   const fullName = getFullName(account);

@@ -17,8 +17,8 @@ import type { UserCreateValues } from "@/features/users/types/user";
 import {
   type UserField,
   type UserFieldError,
+  getPasswordError,
   getUserFieldErrors,
-  isValidPassword,
   suggestUsername,
 } from "@/features/users/utils";
 
@@ -38,13 +38,16 @@ const EMPTY_VALUES: UserCreateValues = {
   forcePasswordChange: true,
 };
 
-// Nombre y apellido solo pueden quedar vacíos.
+// "taken" solo lo da el servidor.
 const FIELD_MESSAGES: Record<
   UserField,
   Partial<Record<UserFieldError, string>>
 > = {
-  firstName: { empty: "Escribe el nombre." },
-  lastName: { empty: "Escribe el apellido." },
+  firstName: { empty: "Escribe el nombre.", tooLong: "Máximo 30 caracteres." },
+  lastName: {
+    empty: "Escribe el apellido.",
+    tooLong: "Máximo 30 caracteres.",
+  },
   username: {
     empty: "Elige un nombre de usuario.",
     invalid:
@@ -54,9 +57,21 @@ const FIELD_MESSAGES: Record<
   email: {
     empty: "Escribe el email.",
     invalid: "Ese email no parece válido.",
+    tooLong: "Máximo 255 caracteres.",
     taken: "Ese email ya está en uso.",
   },
 };
+
+function getPasswordMessage(password: string) {
+  switch (getPasswordError(password)) {
+    case "empty":
+      return "Escribe o genera una contraseña.";
+    case "tooShort":
+      return `Tiene ${password.length} caracteres; necesita al menos 12.`;
+    case "tooLong":
+      return "Máximo 128 caracteres.";
+  }
+}
 
 type CreateErrors = Partial<Record<UserField | "password" | "roleId", string>>;
 
@@ -68,11 +83,8 @@ function getErrors(values: UserCreateValues): CreateErrors {
     const error = fieldErrors[field];
     if (error) errors[field] = FIELD_MESSAGES[field][error];
   }
-  if (!values.password) {
-    errors.password = "Escribe o genera una contraseña.";
-  } else if (!isValidPassword(values.password)) {
-    errors.password = `Tiene ${values.password.length} caracteres; necesita al menos 12.`;
-  }
+  const passwordMessage = getPasswordMessage(values.password);
+  if (passwordMessage) errors.password = passwordMessage;
   if (!values.roleId) errors.roleId = "Elige un rol para el usuario.";
   return errors;
 }
