@@ -17,6 +17,7 @@ import {
 } from "@/features/auth/storage";
 import { useAuthDelay } from "@/features/auth/use-auth-delay";
 import { useLoginGate } from "@/features/auth/use-login-gate";
+import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
 import { findUserByEmail, isValidEmailFormat } from "@/features/auth/utils";
 
 /** `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás. */
@@ -53,6 +54,8 @@ function AccountForm({
   const [remember, setRemember] = useState(initialRemember);
   const [error, setError] = useState<string | null>(null);
   const { loadingText, run } = useAuthDelay();
+  // No depende del correo escrito.
+  const startPasskeyLogin = usePasskeyLogin(run);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -131,6 +134,18 @@ function AccountForm({
       <SubmitButton loadingText={loadingText} icon={<ChevronRightIcon />}>
         Continuar
       </SubmitButton>
+
+      <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-ink-muted">
+        <span>¿Tienes una passkey?</span>
+        <button
+          type="button"
+          className="crm-link crm-hit text-ink-soft hover:text-ink"
+          disabled={loadingText !== null}
+          onClick={startPasskeyLogin}
+        >
+          Entrar sin contraseña
+        </button>
+      </div>
     </LoginCard>
   );
 }

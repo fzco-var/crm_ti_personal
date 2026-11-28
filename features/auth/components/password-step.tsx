@@ -10,6 +10,7 @@ import {
   EyeOffIcon,
   UsersIcon,
 } from "@/components/icons";
+import { PASSKEY_USER_IDS } from "@/features/auth/constants";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import {
   StepError,
@@ -23,6 +24,7 @@ import {
 } from "@/features/auth/storage";
 import { useAuthDelay } from "@/features/auth/use-auth-delay";
 import { useLoginGate } from "@/features/auth/use-login-gate";
+import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
 import {
   findActiveUserByEmail,
   getGreetingName,
@@ -75,6 +77,8 @@ function PasswordForm({
   const [error, setError] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
   const { loadingText, run } = useAuthDelay();
+  const startPasskeyLogin = usePasskeyLogin(run);
+  const hasPasskey = PASSKEY_USER_IDS.includes(userId);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -177,6 +181,16 @@ function PasswordForm({
         >
           Olvidé mi contraseña
         </button>
+        {hasPasskey && (
+          <button
+            type="button"
+            className="crm-link crm-hit text-ink-soft hover:text-ink"
+            disabled={loadingText !== null}
+            onClick={startPasskeyLogin}
+          >
+            Usar passkey
+          </button>
+        )}
       </div>
     </LoginCard>
   );
