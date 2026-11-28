@@ -232,6 +232,15 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
+/** Gira con la clase `crm-spinner`. */
+export function SpinnerIcon(props: IconProps) {
+  return (
+    <Icon strokeWidth={2.2} {...props}>
+      <path d="M21 12a9 9 0 1 1-6.2-8.6" />
+    </Icon>
+  );
+}
+
 export function ChevronDownIcon(props: IconProps) {
   return (
     <Icon size={12} strokeWidth={2.4} {...props}>

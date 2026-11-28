@@ -81,6 +81,12 @@ export function clearSession() {
   removeItem(local, SESSION_STORAGE_KEY);
 }
 
+/** Termina el flujo: escribe la sesión y borra el progreso entre pasos. */
+export function startSession(userId: string, method: LoginMethod) {
+  writeSession({ userId, method, startedAt: new Date().toISOString() });
+  clearPendingLogin();
+}
+
 // ── Progreso del flujo ────────────────────────────────────────────────────
 
 export function readPendingLogin(): PendingLogin | null {
