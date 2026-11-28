@@ -49,6 +49,26 @@ export interface User {
   lastAccessAt: string | null; // null es "nunca"
 }
 
+// Campos que puede marcar el servidor. Los errores son códigos
+// ("empty", "invalid", "tooLong", "tooShort", "taken") que traduce cada formulario.
+export type UserActionField =
+  | "firstName"
+  | "lastName"
+  | "username"
+  | "email"
+  | "roleId"
+  | "password"
+  | "temporaryPassword";
+
+// Resultado de las acciones de features/users/actions.ts. Nunca lleva `password`.
+export type UserActionResult =
+  | { ok: true; user?: User }
+  | {
+      ok: false;
+      fieldErrors?: Partial<Record<UserActionField, string>>;
+      formError?: string;
+    };
+
 // Valores editables; el alta admite `roleId` vacío hasta validar.
 export type UserFormValues = z.input<typeof userFieldsSchema>;
 

@@ -118,7 +118,16 @@ function getErrors(values: UserFormValues, tempPassword: string): EditErrors {
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function UserEditForm({ user, roles }: { user: User; roles: Role[] }) {
+export function UserEditForm({
+  user,
+  roles,
+  created = false,
+}: {
+  user: User;
+  roles: Role[];
+  /** Viene del alta: muestra "Usuario @… creado con el rol …". */
+  created?: boolean;
+}) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -131,17 +140,27 @@ export function UserEditForm({ user, roles }: { user: User; roles: Role[] }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} user={user} roles={roles} today={today} />;
+  return (
+    <EditForm
+      key={bfcacheId}
+      user={user}
+      roles={roles}
+      today={today}
+      created={created}
+    />
+  );
 }
 
 function EditForm({
   user,
   roles,
   today,
+  created,
 }: {
   user: User;
   roles: Role[];
   today: string;
+  created: boolean;
 }) {
   const id = useId();
   // El usuario guardado. Las acciones inmediatas lo cambian sin pasar por "Guardar".
@@ -153,6 +172,8 @@ function EditForm({
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
   const [deleted, setDeleted] = useState(false);
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [createdOpen, setCreatedOpen] = useState(created);
 
   const isCurrentUser = account.id === CURRENT_USER_ID;
   const activeTempPassword = tempOpen ? tempPassword : "";
@@ -164,6 +185,7 @@ function EditForm({
 
   function change(patch: Partial<UserFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    setCreatedOpen(false);
   }
 
   function closeTempPassword() {
@@ -276,6 +298,13 @@ function EditForm({
             Descartar
           </button>
         </div>
+      )}
+
+      {createdOpen && (
+        <Alert variant="success" onClose={() => setCreatedOpen(false)}>
+          Usuario @{account.username} creado con el rol{" "}
+          {getRoleName(account.roleId)}.
+        </Alert>
       )}
 
       {notice && (
@@ -413,7 +442,10 @@ function EditForm({
                   value={tempPassword}
                   error={errors.tempPassword}
                   disabled={deleted}
-                  onChange={setTempPassword}
+                  onChange={(password) => {
+                    setTempPassword(password);
+                    setCreatedOpen(false);
+                  }}
                 >
                   <span className="text-compact text-ink-muted">
                     Se le pedirá cambiarla en su próximo inicio de sesión y se

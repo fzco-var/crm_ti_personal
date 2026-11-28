@@ -18,7 +18,10 @@ export async function generateMetadata({
   };
 }
 
-export default function EditUserPage({ params }: PageProps<"/users/[id]">) {
+export default function EditUserPage({
+  params,
+  searchParams,
+}: PageProps<"/users/[id]">) {
   return (
     <Suspense
       fallback={
@@ -29,16 +32,17 @@ export default function EditUserPage({ params }: PageProps<"/users/[id]">) {
         </div>
       }
     >
-      <UserData params={params} />
+      <UserData params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function UserData({ params }: Pick<PageProps<"/users/[id]">, "params">) {
-  const { id } = await params;
+/** `?created=1` llega desde el alta y muestra su aviso. */
+async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
   const user = await getUserById(id);
   if (!user) notFound();
 
-  return <UserEditForm user={user} roles={roles} />;
+  return <UserEditForm user={user} roles={roles} created={created === "1"} />;
 }
