@@ -9,6 +9,25 @@ export interface UserActivity {
   daysAgo: number;
 }
 
+// Usuario de data/users.ts, solo para el seed y el login simulado.
+export interface SampleUser {
+  id: string; // UUID
+  firstName: string;
+  lastName: string;
+  username: string; // sin "@"
+  email: string;
+  roleId: string; // en data/roles.ts
+  active: boolean;
+  passwordTemporary: boolean;
+  passwordChangedDaysAgo: number;
+  twoFactorActive: boolean; // false es "Pendiente"
+  sessions: UserSession[];
+  activity: UserActivity[]; // de la más reciente a la más antigua
+  createdDaysAgo: number;
+  lastAccessDaysAgo: number | null; // null es "nunca"
+}
+
+// Pasa a fechas ISO en el paso 6 del SPEC 12.
 export interface User {
   id: string; // UUID
   firstName: string;
