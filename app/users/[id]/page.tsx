@@ -1,31 +1,43 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { roles } from "@/data/roles";
 import { UserEditForm } from "@/features/users/components/user-edit-form";
-import { sampleUsers } from "../sample-users";
+import { getUserById } from "@/features/users/queries";
 
-function findUserById(id: string) {
-  return sampleUsers.find((user) => user.id === id);
-}
-
-export function generateStaticParams() {
-  return sampleUsers.map(({ id }) => ({ id }));
-}
-
+// Lee `params` y la base, así que se resuelve en cada petición, junto con la
+// página. `getUserById` usa `cache`: la página no repite la consulta.
 export async function generateMetadata({
   params,
 }: PageProps<"/users/[id]">): Promise<Metadata> {
   const { id } = await params;
+  await connection();
   return {
-    title: findUserById(id) ? "Editar usuario" : "Usuario no encontrado",
+    title: (await getUserById(id)) ? "Editar usuario" : "Usuario no encontrado",
   };
 }
 
-export default async function EditUserPage({
-  params,
-}: PageProps<"/users/[id]">) {
+export default function EditUserPage({ params }: PageProps<"/users/[id]">) {
+  return (
+    <Suspense
+      fallback={
+        <div className="crm-content">
+          <p role="status" className="text-sm text-ink-muted">
+            Cargando usuario…
+          </p>
+        </div>
+      }
+    >
+      <UserData params={params} />
+    </Suspense>
+  );
+}
+
+async function UserData({ params }: Pick<PageProps<"/users/[id]">, "params">) {
   const { id } = await params;
-  const user = findUserById(id);
+  await connection();
+  const user = await getUserById(id);
   if (!user) notFound();
 
   return <UserEditForm user={user} roles={roles} />;
