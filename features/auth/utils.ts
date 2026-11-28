@@ -93,6 +93,15 @@ export function getGreetingName(user: Pick<User, "firstName" | "lastName">) {
   return getFullName(user);
 }
 
+/**
+ * El texto sobre la tarjeta: "Buenos días." (paso 1), "Buenos días, Martín
+ * Vidal." (paso 2) y "Último paso, Martín Vidal." (paso 3). `step` empieza en 0.
+ */
+export function getStepCaption(step: number, hour: number, name?: string) {
+  const lead = step === 2 ? "Último paso" : getGreeting(hour);
+  return name ? `${lead}, ${name}.` : `${lead}.`;
+}
+
 /** "sábado, 28 de noviembre", sin año, en la zona del navegador. */
 export function formatHeaderDate(date: Date) {
   return date.toLocaleDateString("es-CL", {
