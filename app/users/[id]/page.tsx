@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { roles } from "@/data/roles";
-import { users } from "@/data/users";
 import { UserEditForm } from "@/features/users/components/user-edit-form";
-import { findUserById } from "@/features/users/utils";
+import { sampleUsers } from "../sample-users";
+
+function findUserById(id: string) {
+  return sampleUsers.find((user) => user.id === id);
+}
 
 export function generateStaticParams() {
-  return users.map(({ id }) => ({ id }));
+  return sampleUsers.map(({ id }) => ({ id }));
 }
 
 export async function generateMetadata({

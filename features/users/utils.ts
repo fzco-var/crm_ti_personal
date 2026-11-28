@@ -1,4 +1,3 @@
-import { users } from "@/data/users";
 import { findRoleById } from "@/features/roles/utils";
 import {
   getIssueCodes,
@@ -6,12 +5,8 @@ import {
   userFieldsSchema,
 } from "@/features/users/schemas";
 import type { User, UserFormValues } from "@/features/users/types/user";
-import { addDays, formatDate } from "@/features/tickets/utils";
+import { addDays, formatDate, getDaysUntil } from "@/features/tickets/utils";
 import { normalizeText } from "@/lib/text";
-
-export function findUserById(id: string) {
-  return users.find((user) => user.id === id);
-}
 
 export function getFullName({
   firstName,
@@ -60,6 +55,19 @@ export function matchesUserSearch(user: User, query: string) {
 }
 
 // Fechas
+
+/** La fecha local del navegador de un ISO 8601, como "2026-11-26". */
+export function toLocalDateKey(iso: string) {
+  const date = new Date(iso);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Días entre la fecha local de `iso` y `today` (de `useToday`). */
+export function daysSince(today: string, iso: string) {
+  return getDaysUntil(today, toLocalDateKey(iso));
+}
 
 /** "hoy", "hace 12 días", "hace 3 semanas", "hace 2 meses" o "hace 1 año". */
 export function formatPasswordAge(days: number) {

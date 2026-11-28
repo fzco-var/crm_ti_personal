@@ -33,22 +33,20 @@ export interface SampleUser {
   lastAccessDaysAgo: number | null; // null es "nunca"
 }
 
-// Pasa a fechas ISO en el paso 6 del SPEC 12.
+// Usuario de la base, tal como lo recibe el frontend.
 export interface User {
   id: string; // UUID
   firstName: string;
   lastName: string;
-  username: string; // sin "@"
-  email: string;
-  roleId: string; // en data/roles.ts
+  username: string; // sin "@", en minúsculas
+  email: string; // en minúsculas
+  roleId: string; // "" si id_rol es null
   active: boolean;
   passwordTemporary: boolean;
-  passwordChangedDaysAgo: number;
+  passwordChangedAt: string; // ISO 8601
   twoFactorActive: boolean; // false es "Pendiente"
-  sessions: UserSession[];
-  activity: UserActivity[]; // de la más reciente a la más antigua
-  createdDaysAgo: number;
-  lastAccessDaysAgo: number | null; // null es "nunca"
+  createdAt: string; // ISO 8601
+  lastAccessAt: string | null; // null es "nunca"
 }
 
 // Valores editables; el alta admite `roleId` vacío hasta validar.

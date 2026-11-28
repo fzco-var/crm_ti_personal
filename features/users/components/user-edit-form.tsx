@@ -21,13 +21,15 @@ import type { User, UserFormValues } from "@/features/users/types/user";
 import {
   type UserField,
   type UserFieldError,
+  daysSince,
   formatLastAccess,
   formatPasswordAge,
   getFullName,
   getPasswordError,
   getUserFieldErrors,
+  toLocalDateKey,
 } from "@/features/users/utils";
-import { addDays, formatDate } from "@/features/tickets/utils";
+import { formatDate } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
 
 type ChangeKey = keyof UserFormValues;
@@ -174,14 +176,13 @@ function EditForm({
       setTried(true);
       return;
     }
-    // Con contraseña temporal, pasa a temporal "hoy" y se cierran las sesiones.
+    // Con contraseña temporal, pasa a temporal desde ahora.
     setAccount({
       ...account,
       ...values,
       ...(activeTempPassword && {
         passwordTemporary: true,
-        passwordChangedDaysAgo: 0,
-        sessions: [],
+        passwordChangedAt: new Date().toISOString(),
       }),
     });
     setNotice(`Cambios guardados (${changes.length}).`);
@@ -227,9 +228,14 @@ function EditForm({
               <span className="text-sm text-ink-muted">
                 {fullName} ·{" "}
                 <span className="font-mono">@{account.username}</span> · creado
-                el {formatDate(addDays(today, -account.createdDaysAgo))} ·
-                último acceso{" "}
-                {formatLastAccess(today, account.lastAccessDaysAgo)}
+                el {formatDate(toLocalDateKey(account.createdAt))} · último
+                acceso{" "}
+                {formatLastAccess(
+                  today,
+                  account.lastAccessAt === null
+                    ? null
+                    : daysSince(today, account.lastAccessAt),
+                )}
               </span>
             </div>
           </div>
@@ -365,7 +371,7 @@ function EditForm({
                 <p className="text-sm text-ink-muted">
                   {account.passwordTemporary
                     ? "Temporal, aún sin cambiar."
-                    : `Cambiada ${formatPasswordAge(account.passwordChangedDaysAgo)}. Por seguridad no se puede ver.`}
+                    : `Cambiada ${formatPasswordAge(daysSince(today, account.passwordChangedAt))}. Por seguridad no se puede ver.`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -440,12 +446,7 @@ function EditForm({
             isCurrentUser={isCurrentUser}
             disabled={deleted}
             onToggleActive={() => {
-              // Desactivar cierra las sesiones; reactivar no las recupera.
-              setAccount(
-                account.active
-                  ? { ...account, active: false, sessions: [] }
-                  : { ...account, active: true },
-              );
+              setAccount({ ...account, active: !account.active });
               setNotice(
                 account.active
                   ? "Cuenta desactivada y sesiones cerradas."
@@ -461,18 +462,11 @@ function EditForm({
         </div>
         <UserSecurity
           account={account}
-          today={today}
           disabled={deleted}
           onResetTwoFactor={() => {
             setAccount({ ...account, twoFactorActive: false });
             setNotice(
               "2FA restablecida. Tendrá que configurarla de nuevo al entrar.",
-            );
-          }}
-          onCloseSessions={() => {
-            setAccount({ ...account, sessions: [] });
-            setNotice(
-              `Se cerraron todas las sesiones de @${account.username}.`,
             );
           }}
         />
