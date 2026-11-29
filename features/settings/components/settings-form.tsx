@@ -5,12 +5,12 @@ import { useLayoutEffect, useState } from "react";
 import { Alert } from "@/components/alert";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
-import { defaultSettings } from "@/data/settings";
 import {
   applyAppearance,
   readAppearance,
   writeAppearance,
 } from "@/features/settings/appearance";
+import { DEFAULT_SETTINGS } from "@/features/settings/constants";
 import { AppearanceSection } from "@/features/settings/components/appearance-section";
 import { RegionalSection } from "@/features/settings/components/regional-section";
 import { SecuritySection } from "@/features/settings/components/security-section";
@@ -45,7 +45,7 @@ function Form({ today }: { today: string }) {
   // Regional y Seguridad guardados viven en este estado: se pierden al recargar.
   const [saved, setSaved] = useState<SettingsValues>(() => ({
     appearance: readAppearance(),
-    ...defaultSettings,
+    ...DEFAULT_SETTINGS,
   }));
   const [values, setValues] = useState(saved);
   const [tried, setTried] = useState(false);

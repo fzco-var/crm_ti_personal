@@ -27,3 +27,6 @@ export interface SettingsValues {
   regional: RegionalSettings;
   security: SecuritySettings;
 }
+
+// Lo que se guarda en la base: todo salvo la apariencia.
+export type StoredSettings = Omit<SettingsValues, "appearance">;
