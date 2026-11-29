@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { RolesList } from "@/features/roles/components/roles-list";
-import { getSampleRoles } from "@/features/roles/sample-roles";
+import { listRoles } from "@/features/roles/queries";
 import { listRoleUsers } from "@/features/users/queries";
 
 export const metadata: Metadata = { title: "Roles y permisos" };
@@ -23,9 +23,9 @@ export default function RolesPage() {
   );
 }
 
-/** Los roles siguen en data/roles.ts; sus usuarios se leen de la base. */
+/** Lee la base en cada petición, nunca al prerenderizar. */
 async function RolesData() {
   await connection();
-  const roleUsers = await listRoleUsers();
-  return <RolesList roles={getSampleRoles()} roleUsers={roleUsers} />;
+  const [roles, roleUsers] = await Promise.all([listRoles(), listRoleUsers()]);
+  return <RolesList roles={roles} roleUsers={roleUsers} />;
 }

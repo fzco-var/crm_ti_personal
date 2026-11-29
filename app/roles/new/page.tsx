@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { RoleCreateForm } from "@/features/roles/components/role-create-form";
-import { getSampleRoles } from "@/features/roles/sample-roles";
+import { listRoles } from "@/features/roles/queries";
 
 export const metadata: Metadata = { title: "Crear rol" };
 
@@ -25,5 +25,5 @@ export default function NewRolePage() {
 /** La lista sirve para validar nombre y clave repetidos en el cliente. */
 async function NewRoleData() {
   await connection();
-  return <RoleCreateForm roles={getSampleRoles()} />;
+  return <RoleCreateForm roles={await listRoles()} />;
 }
