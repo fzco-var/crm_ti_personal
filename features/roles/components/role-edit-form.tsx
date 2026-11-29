@@ -8,7 +8,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon, LockIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
-import { updateRole } from "@/features/roles/actions";
+import { deleteRole, updateRole } from "@/features/roles/actions";
 import { PermissionMatrix } from "@/features/roles/components/permission-matrix";
 import { RoleBadge } from "@/features/roles/components/role-badge";
 import { RoleChanges } from "@/features/roles/components/role-changes";
@@ -168,6 +168,8 @@ function EditForm({
   const [createdOpen, setCreatedOpen] = useState(created);
   const [serverResult, setServerResult] = useState<ServerResult | null>(null);
   const [pending, startTransition] = useTransition();
+  // Distingue la espera de "Eliminar rol" de la de "Guardar cambios".
+  const [deleting, setDeleting] = useState(false);
 
   const locked = isAdminRole(saved);
   const users = getRoleUsers(roleUsers, saved.id);
@@ -230,10 +232,26 @@ function EditForm({
     setServerResult(null);
   }
 
-  /** Sin persistencia: bloquea la pantalla y enlaza al listado. */
+  /** Al borrarlo, bloquea la pantalla y enlaza al listado. No hay "Deshacer". */
   function remove() {
-    setDeleted(true);
-    setNotice(`Rol «${saved.name}» eliminado.`);
+    if (pending) return;
+    setDeleting(true);
+    startTransition(async () => {
+      const result = await deleteRole(saved.id);
+      setDeleting(false);
+      if (!result.ok) {
+        setServerResult({
+          submitted: values,
+          fieldErrors: {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      setServerResult(null);
+      setCreatedOpen(false);
+      setDeleted(true);
+      setNotice(`Rol «${saved.name}» eliminado.`);
+    });
   }
 
   return (
@@ -454,6 +472,8 @@ function EditForm({
             system={saved.system}
             userCount={users.length}
             disabled={deleted}
+            pending={pending}
+            deleting={deleting}
             onDelete={remove}
           />
         </div>

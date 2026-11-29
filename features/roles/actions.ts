@@ -8,6 +8,7 @@ import { ROLE_SELECT, toRole } from "@/features/roles/queries";
 import {
   createRoleSchema,
   getRoleFieldErrors,
+  restoreRoleSchema,
   roleIdSchema,
   updateRoleSchema,
 } from "@/features/roles/schemas";
@@ -20,6 +21,7 @@ import {
   generateRoleKey,
   getCopyNameAndKey,
   getRoleKeyError,
+  isRoleKeyTaken,
   isRoleNameTaken,
 } from "@/features/roles/utils";
 import { db } from "@/lib/db";
@@ -327,4 +329,79 @@ export async function deleteRole(id: string): Promise<RoleActionResult> {
   // edición del rol borrado, que mostraría "Rol no encontrado" en vez del aviso.
   // /roles y /users leen la base en cada petición, así que al volver ya no aparece.
   return { ok: true };
+}
+
+const ROLE_EXISTS = "Este rol ya existe.";
+const RESTORE_TAKEN =
+  "No pudimos deshacer: ya existe un rol con ese nombre o esa clave.";
+
+/**
+ * "Deshacer" tras eliminar: recrea el rol con el mismo UUID, clave, permisos
+ * y `created_at`, personalizado y con `updated_at = now()`. Los clientes que
+ * tenían el rol no lo recuperan.
+ */
+export async function restoreRole(input: {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  permissions: RoleFormValues["permissions"];
+  createdAt: string;
+}): Promise<RoleActionResult> {
+  const parsed = restoreRoleSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
+  const values = parsed.data;
+
+  try {
+    const row = await db.$transaction(async (tx) => {
+      const existing = await tx.rol.findUnique({
+        where: { id_rol: values.id },
+        select: { id_rol: true },
+      });
+      if (existing) throw new Rejected({ ok: false, formError: ROLE_EXISTS });
+      const others = await listRoleNamesAndKeys(tx);
+      if (
+        isRoleNameTaken(others, values.name) ||
+        isRoleKeyTaken(others, values.key)
+      ) {
+        throw new Rejected({ ok: false, formError: RESTORE_TAKEN });
+      }
+      return tx.rol.create({
+        data: {
+          id_rol: values.id,
+          rol: values.name,
+          intern_key: values.key,
+          description: values.description || null,
+          system: false,
+          created_at: new Date(values.createdAt),
+          updated_at: new Date(),
+          rol_permission: {
+            createMany: {
+              data: values.permissions.map((permission) => ({ permission })),
+            },
+          },
+        },
+        select: ROLE_SELECT,
+      });
+    });
+    revalidateRoles();
+    return { ok: true, role: toRole(row) };
+  } catch (error) {
+    if (error instanceof Rejected) return error.result;
+    // Otra petición recreó el rol o tomó su clave entre la lectura y la escritura.
+    if (isUniqueError(error)) {
+      try {
+        const existing = await db.rol.findUnique({
+          where: { id_rol: values.id },
+          select: { id_rol: true },
+        });
+        return { ok: false, formError: existing ? ROLE_EXISTS : RESTORE_TAKEN };
+      } catch (lookupError) {
+        logError("restoreRole", lookupError);
+        return { ok: false, formError: SAVE_ERROR };
+      }
+    }
+    logError("restoreRole", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
 }

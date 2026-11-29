@@ -5,7 +5,11 @@ import { useId, useLayoutEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { LockIcon, PlusIcon, SearchIcon } from "@/components/icons";
-import { deleteRole, duplicateRole } from "@/features/roles/actions";
+import {
+  deleteRole,
+  duplicateRole,
+  restoreRole,
+} from "@/features/roles/actions";
 import { RoleRow } from "@/features/roles/components/role-row";
 import type { Role, RoleUser } from "@/features/roles/types/role";
 import {
@@ -14,13 +18,14 @@ import {
   matchesRoleSearch,
 } from "@/features/roles/utils";
 
-// "Deshacer" solo vuelve atrás el último cambio: borra la copia creada o, hasta
-// que la eliminación use la base, recupera la lista anterior.
-type Undo = { kind: "copy"; role: Role } | { kind: "local"; list: Role[] };
+// "Deshacer" solo vuelve atrás el último cambio: borra la copia creada o
+// recrea el rol eliminado en la posición que tenía.
+type Undo =
+  { kind: "copy"; role: Role } | { kind: "deleted"; role: Role; index: number };
 
 /**
- * Las copias se guardan en la base; la lista local las añade sin recargar.
- * Activity conserva al volver la lista, la búsqueda y la fila abierta.
+ * Copias y eliminaciones se guardan en la base; la lista local las refleja sin
+ * recargar. Activity conserva al volver la lista, la búsqueda y la fila abierta.
  */
 export function RolesList({
   roles,
@@ -71,29 +76,51 @@ export function RolesList({
   }
 
   function remove(role: Role) {
-    setError("");
-    setUndoAction({ kind: "local", list });
-    setList(list.filter((other) => other.id !== role.id));
-    setNotice(`Rol «${role.name}» eliminado.`);
-  }
-
-  function undo() {
-    if (!undoAction || pending) return;
-    if (undoAction.kind === "local") {
-      setList(undoAction.list);
-      setUndoAction(null);
-      setNotice("Cambio deshecho.");
-      return;
-    }
-    const copy = undoAction.role;
+    if (pending) return;
+    const index = list.indexOf(role);
     startTransition(async () => {
-      const result = await deleteRole(copy.id);
+      const result = await deleteRole(role.id);
       if (!result.ok) {
         setError(result.formError ?? "");
         return;
       }
       setError("");
-      setList((current) => current.filter((other) => other.id !== copy.id));
+      setList((current) => current.filter((other) => other.id !== role.id));
+      setUndoAction({ kind: "deleted", role, index });
+      setNotice(`Rol «${role.name}» eliminado.`);
+    });
+  }
+
+  /** Si falla, el aviso de error lo explica y el cambio sigue hecho. */
+  function undo() {
+    if (!undoAction || pending) return;
+    const current = undoAction;
+    startTransition(async () => {
+      const { role } = current;
+      const result =
+        current.kind === "copy"
+          ? await deleteRole(role.id)
+          : await restoreRole({
+              id: role.id,
+              key: role.key,
+              name: role.name,
+              description: role.description,
+              permissions: role.permissions,
+              createdAt: role.createdAt,
+            });
+      if (!result.ok) {
+        setError(result.formError ?? "");
+        return;
+      }
+      setError("");
+      setList((items) => {
+        if (current.kind === "copy") {
+          return items.filter((other) => other.id !== role.id);
+        }
+        const restored = result.role ?? role;
+        const at = Math.min(current.index, items.length);
+        return [...items.slice(0, at), restored, ...items.slice(at)];
+      });
       setUndoAction(null);
       setNotice("Cambio deshecho.");
     });
