@@ -124,3 +124,14 @@ model users {
   rol                 rol?              @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
   ticket_activity     ticket_activity[]
 }
+
+// Fila única: siempre id_settings = SETTINGS_ID.
+model settings {
+  id_settings          String   @id @db.Uuid // sin default: lo fija el código
+  time_zone            String   @default("America/Santiago") @db.VarChar(40)
+  date_format          String   @default("short") @db.VarChar(10)
+  require_two_factor   Boolean  @default(true)
+  min_password_length  Int      @default(8) @db.SmallInt
+  idle_timeout_minutes Int      @default(30) @db.SmallInt
+  updated_at           DateTime @default(now()) @db.Timestamp(6)
+}
