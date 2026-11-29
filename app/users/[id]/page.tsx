@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getSampleRoles } from "@/features/roles/sample-roles";
+import { listRoles } from "@/features/roles/queries";
 import { UserEditForm } from "@/features/users/components/user-edit-form";
 import { getUserById } from "@/features/users/queries";
 
@@ -41,14 +41,8 @@ export default function EditUserPage({
 async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
-  const user = await getUserById(id);
+  const [user, roles] = await Promise.all([getUserById(id), listRoles()]);
   if (!user) notFound();
 
-  return (
-    <UserEditForm
-      user={user}
-      roles={getSampleRoles()}
-      created={created === "1"}
-    />
-  );
+  return <UserEditForm user={user} roles={roles} created={created === "1"} />;
 }
