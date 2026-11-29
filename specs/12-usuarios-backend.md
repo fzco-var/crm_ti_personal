@@ -1,6 +1,6 @@
 # SPEC 12 — Backend de usuarios
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 07, SPEC 08, SPEC 11
 > **Fecha:** 2026-11-28
 > **Objetivo:** Que `/users`, `/users/new` y `/users/[id]` lean y guarden los usuarios en Neon mediante Prisma y Server Actions validadas con Zod, con contraseñas cifradas con scrypt.
@@ -256,35 +256,35 @@ Los pasos 9 y 10 superan 50 líneas por el marcado de los formularios; se acepta
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `5_user_account_fields` está aplicada en la rama de desarrollo de Neon.
-- [ ] Solo `features/users/queries.ts`, `features/users/actions.ts` y `prisma/seed.ts` importan `lib/db` o `@prisma/client`. Solo `features/users/actions.ts` contiene `"use server"`.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] `features/roles` no importa `data/users.ts` y solo importa de `features/users` sus `utils` y `constants`.
-- [ ] Tras `npx prisma db seed`, `rol` tiene 4 filas y `users` 6. Ejecutarlo otra vez deja las mismas filas.
-- [ ] Cada `users.password` empieza por `scrypt$` y no contiene `crm-demo-2026`. `verifyPassword("crm-demo-2026", <hash>)` devuelve `true` y `verifyPassword("otra", <hash>)` devuelve `false`.
-- [ ] `/users` muestra "6 usuarios · 1 con contraseña temporal · 1 desactivado", 6 filas y "Mostrando 6 de 6 usuarios", como en el SPEC 07.
-- [ ] Antes de cargar, `/users` muestra "Cargando usuarios…", sin errores de hidratación en consola.
-- [ ] Crear "Pedro Núñez", `@pnunez`, `pedro.nunez@example.com`, Técnico, redirige a `/users/<uuid>?created=1` con "Usuario @pnunez creado con el rol Técnico.".
-- [ ] Después, `/users` muestra 7 filas y, al recargar, sigue mostrándolas.
-- [ ] Crear otro usuario con `@crojas` muestra "Ese nombre de usuario ya existe." en el campo, y con `CAMILA.ROJAS@example.com`, "Ese email ya está en uso.". La base no cambia.
-- [ ] Un nombre de 31 caracteres muestra "Máximo 30 caracteres." y no llega al servidor.
-- [ ] En `/users/<uuid de Camila Rojas>`, cambiar el rol a Administrador y guardar muestra "Cambios guardados (1).". Al recargar, el rol es Administrador.
-- [ ] Definir una contraseña temporal de 16 caracteres y guardar deja "Temporal, aún sin cambiar." tras recargar, y cambia su `password` en la base.
-- [ ] "Desactivar" en Camila Rojas deja `active = false` en la base y la etiqueta "Desactivado" en `/users` al recargar. "Reactivar" lo revierte.
-- [ ] "Restablecer 2FA" deja "Pendiente" tras recargar.
-- [ ] "Cerrar todas las sesiones" está `disabled` y la actividad dice "Sin actividad registrada.".
-- [ ] En Martín Vidal, quitar `disabled` a un radio de rol desde DevTools y guardar muestra "No puedes cambiar el rol de tu propia cuenta." y la base no cambia.
-- [ ] Con un ticket de prueba cuyo `assignee_id` es Pedro Núñez, eliminarlo escribiendo `pnunez` muestra "Usuario @pnunez eliminado.". El ticket sigue en la base con `assignee_id` nulo y `/users` vuelve a 6 filas.
-- [ ] `/users/not-found` y `/users/00000000-0000-0000-0000-000000000000` muestran la página de usuario no encontrado.
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, `/users` muestra "No pudimos cargar los usuarios." con "Reintentar", y `/roles`, "No pudimos cargar los roles.". Ninguno muestra la URL.
-- [ ] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
-- [ ] Tras crear un usuario Técnico, `/roles` cuenta 4 usuarios en Técnico y `/roles/<uuid de Técnico>` lo lista.
-- [ ] El login con `martin.vidal@example.com`, `crm-demo-2026` y `123456` sigue llevando a `/dashboard`.
-- [ ] Ninguna respuesta de las acciones ni ningún registro del servidor contiene una contraseña.
-- [ ] Con Playwright, `/users`, `/users/new`, `/users/[id]` y `/roles` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `5_user_account_fields` está aplicada en la rama de desarrollo de Neon.
+- [x] Solo `features/users/queries.ts`, `features/users/actions.ts` y `prisma/seed.ts` importan `lib/db` o `@prisma/client`. Solo `features/users/actions.ts` contiene `"use server"`.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] `features/roles` no importa `data/users.ts` y solo importa de `features/users` sus `utils` y `constants`.
+- [x] Tras `npx prisma db seed`, `rol` tiene 4 filas y `users` 6. Ejecutarlo otra vez deja las mismas filas.
+- [x] Cada `users.password` empieza por `scrypt$` y no contiene `crm-demo-2026`. `verifyPassword("crm-demo-2026", <hash>)` devuelve `true` y `verifyPassword("otra", <hash>)` devuelve `false`.
+- [x] `/users` muestra "6 usuarios · 1 con contraseña temporal · 1 desactivado", 6 filas y "Mostrando 6 de 6 usuarios", como en el SPEC 07.
+- [x] Antes de cargar, `/users` muestra "Cargando usuarios…", sin errores de hidratación en consola.
+- [x] Crear "Pedro Núñez", `@pnunez`, `pedro.nunez@example.com`, Técnico, redirige a `/users/<uuid>?created=1` con "Usuario @pnunez creado con el rol Técnico.".
+- [x] Después, `/users` muestra 7 filas y, al recargar, sigue mostrándolas.
+- [x] Crear otro usuario con `@crojas` muestra "Ese nombre de usuario ya existe." en el campo, y con `CAMILA.ROJAS@example.com`, "Ese email ya está en uso.". La base no cambia.
+- [x] Un nombre de 31 caracteres muestra "Máximo 30 caracteres." y no llega al servidor.
+- [x] En `/users/<uuid de Camila Rojas>`, cambiar el rol a Administrador y guardar muestra "Cambios guardados (1).". Al recargar, el rol es Administrador.
+- [x] Definir una contraseña temporal de 16 caracteres y guardar deja "Temporal, aún sin cambiar." tras recargar, y cambia su `password` en la base.
+- [x] "Desactivar" en Camila Rojas deja `active = false` en la base y la etiqueta "Desactivado" en `/users` al recargar. "Reactivar" lo revierte.
+- [x] "Restablecer 2FA" deja "Pendiente" tras recargar.
+- [x] "Cerrar todas las sesiones" está `disabled` y la actividad dice "Sin actividad registrada.".
+- [x] En Martín Vidal, quitar `disabled` a un radio de rol desde DevTools y guardar muestra "No puedes cambiar el rol de tu propia cuenta." y la base no cambia.
+- [x] Con un ticket de prueba cuyo `assignee_id` es Pedro Núñez, eliminarlo escribiendo `pnunez` muestra "Usuario @pnunez eliminado.". El ticket sigue en la base con `assignee_id` nulo y `/users` vuelve a 6 filas.
+- [x] `/users/not-found` y `/users/00000000-0000-0000-0000-000000000000` muestran la página de usuario no encontrado.
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, `/users` muestra "No pudimos cargar los usuarios." con "Reintentar", y `/roles`, "No pudimos cargar los roles.". Ninguno muestra la URL.
+- [x] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
+- [x] Tras crear un usuario Técnico, `/roles` cuenta 4 usuarios en Técnico y `/roles/<uuid de Técnico>` lo lista.
+- [x] El login con `martin.vidal@example.com`, `crm-demo-2026` y `123456` sigue llevando a `/dashboard`.
+- [x] Ninguna respuesta de las acciones ni ningún registro del servidor contiene una contraseña.
+- [x] Con Playwright, `/users`, `/users/new`, `/users/[id]` y `/roles` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
 
 ## Decisiones
 
