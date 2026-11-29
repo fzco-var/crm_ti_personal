@@ -2,15 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel, TextField } from "@/components/form-field";
+import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
+import { createRole } from "@/features/roles/actions";
 import { PermissionMatrix } from "@/features/roles/components/permission-matrix";
 import { PermissionPresets } from "@/features/roles/components/permission-presets";
 import { RoleSummary } from "@/features/roles/components/role-summary";
-import type { RoleFormValues } from "@/features/roles/types/role";
+import { getRoleFieldErrors, roleFieldsSchema } from "@/features/roles/schemas";
+import type {
+  Role,
+  RoleActionField,
+  RoleFormValues,
+} from "@/features/roles/types/role";
 import {
   type RoleKeyError,
   type RoleNameError,
@@ -22,9 +28,9 @@ import {
 } from "@/features/roles/utils";
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
-export function RoleCreateForm() {
+export function RoleCreateForm({ roles }: { roles: Role[] }) {
   const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} />;
+  return <CreateForm key={bfcacheId} roles={roles} />;
 }
 
 const EMPTY_VALUES: RoleFormValues = {
@@ -39,45 +45,97 @@ const NAME_MESSAGES: Record<RoleNameError, string> = {
   taken: "Ya existe un rol con ese nombre.",
 };
 
-/** Un solo error, en el orden de prioridad del nombre y luego de la clave. */
-function getNameError(name: string, key: string) {
-  const nameError = getRoleNameError(name);
-  if (nameError) return NAME_MESSAGES[nameError];
-  const keyError: RoleKeyError | undefined = getRoleKeyError(key);
-  if (keyError === "empty") {
-    return "El nombre necesita al menos una letra o un número.";
-  }
-  if (keyError === "taken") return `Ya existe un rol con la clave ${key}.`;
-  return undefined;
+const DESCRIPTION_TOO_LONG = "Máximo 255 caracteres.";
+const PERMISSIONS_INVALID =
+  "Los permisos elegidos no son válidos. Revisa la matriz.";
+
+function getKeyMessage(error: RoleKeyError, key: string) {
+  return error === "empty"
+    ? "El nombre necesita al menos una letra o un número."
+    : `Ya existe un rol con la clave ${key}.`;
 }
 
-function CreateForm() {
+/** Un solo error, en el orden de prioridad del nombre y luego de la clave. */
+function getNameError(roles: Role[], name: string, key: string) {
+  const nameError = getRoleNameError(roles, name);
+  if (nameError) return NAME_MESSAGES[nameError];
+  const keyError = getRoleKeyError(roles, key);
+  return keyError ? getKeyMessage(keyError, key) : undefined;
+}
+
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+interface ServerResult {
+  submitted: RoleFormValues;
+  fieldErrors: Partial<Record<RoleActionField, string>>;
+  formError: string;
+}
+
+/** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
+function getServerErrors(result: ServerResult | null, values: RoleFormValues) {
+  if (!result) return {};
+  const { submitted, fieldErrors } = result;
+  const errors: { name?: string; description?: string; permissions?: string } =
+    {};
+  if (values.name === submitted.name) {
+    if (fieldErrors.name) {
+      errors.name =
+        NAME_MESSAGES[fieldErrors.name as RoleNameError] ?? NAME_MESSAGES.empty;
+    } else if (fieldErrors.key) {
+      errors.name = getKeyMessage(
+        fieldErrors.key === "taken" ? "taken" : "empty",
+        generateRoleKey(submitted.name),
+      );
+    }
+  }
+  if (fieldErrors.description && values.description === submitted.description) {
+    errors.description = DESCRIPTION_TOO_LONG;
+  }
+  if (fieldErrors.permissions && values.permissions === submitted.permissions) {
+    errors.permissions = PERMISSIONS_INVALID;
+  }
+  return errors;
+}
+
+function CreateForm({ roles }: { roles: Role[] }) {
   const id = useId();
   const [values, setValues] = useState(EMPTY_VALUES);
   // `null` cuando se toca la matriz: ninguna plantilla queda pulsada.
   const [presetId, setPresetId] = useState<string | null>("en_blanco");
   const [tried, setTried] = useState(false);
-  const [savedText, setSavedText] = useState<{
-    name: string;
-    count: number;
-  } | null>(null);
+  const [serverResult, setServerResult] = useState<ServerResult | null>(null);
+  const [pending, startTransition] = useTransition();
 
   const key = generateRoleKey(values.name);
-  const nameError = getNameError(values.name, key);
+  const clientNameError = getNameError(roles, values.name, key);
+  const clientDescriptionError = getRoleFieldErrors(
+    roleFieldsSchema.safeParse(values),
+  ).description
+    ? DESCRIPTION_TOO_LONG
+    : undefined;
+  const serverErrors = getServerErrors(serverResult, values);
+  const nameError = (tried ? clientNameError : undefined) ?? serverErrors.name;
+  const descriptionError =
+    (tried ? clientDescriptionError : undefined) ?? serverErrors.description;
 
   function change(changes: Partial<RoleFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
-    setSavedText(null);
   }
 
-  /** Sin persistencia: muestra el aviso, conserva los valores y no añade el rol. */
+  /** Si el servidor crea el rol, redirige a su edición con `?created=1`. */
   function save() {
     setTried(true);
-    setSavedText(
-      nameError
-        ? null
-        : { name: values.name.trim(), count: values.permissions.length },
-    );
+    if (clientNameError || clientDescriptionError || pending) return;
+    const submitted = values;
+    startTransition(async () => {
+      const result = await createRole(submitted);
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+      }
+    });
   }
 
   return (
@@ -104,28 +162,23 @@ function CreateForm() {
           <Link href="/roles" className="crm-btn crm-btn-secondary">
             Cancelar
           </Link>
-          <button type="submit" className="crm-btn crm-btn-primary">
+          <button
+            type="submit"
+            className="crm-btn crm-btn-primary"
+            disabled={pending}
+          >
             <CheckIcon />
-            Guardar rol
+            {pending ? "Guardando…" : "Guardar rol"}
           </button>
         </div>
       </div>
 
-      {savedText && (
-        <Alert
-          variant="success"
-          action={
-            <Link
-              href="/roles"
-              className="crm-hit font-bold text-tone-green-fg underline"
-            >
-              Ver listado
-            </Link>
-          }
-        >
-          Rol <strong>{savedText.name}</strong> creado con {savedText.count}{" "}
-          permisos.
-        </Alert>
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
+      {serverErrors.permissions && !pending && (
+        <Alert variant="danger">{serverErrors.permissions}</Alert>
       )}
 
       <div className="flex flex-wrap items-start gap-6">
@@ -144,7 +197,7 @@ function CreateForm() {
                 label="Nombre del rol"
                 placeholder="Ej. Técnico de soporte"
                 value={values.name}
-                error={tried ? nameError : undefined}
+                error={nameError}
                 onChange={(event) => change({ name: event.target.value })}
               />
               <div className="flex min-w-0 flex-col gap-1.5">
@@ -167,10 +220,17 @@ function CreateForm() {
                 className="crm-textarea"
                 placeholder="Qué puede hacer quien tenga este rol."
                 value={values.description}
+                aria-invalid={descriptionError ? true : undefined}
+                aria-describedby={
+                  descriptionError ? `${id}-description-error` : undefined
+                }
                 onChange={(event) =>
                   change({ description: event.target.value })
                 }
               />
+              <FieldError id={`${id}-description-error`}>
+                {descriptionError}
+              </FieldError>
             </div>
           </section>
 

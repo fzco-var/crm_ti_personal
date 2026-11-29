@@ -11,16 +11,24 @@ function getDeleteText(system: boolean, userCount: number) {
   return "Nadie lo usa, así que puedes eliminarlo sin afectar a nadie.";
 }
 
-/** Eliminar pide confirmación en el mismo sitio: dos pulsaciones. */
+/**
+ * Eliminar pide confirmación en el mismo sitio: dos pulsaciones. `pending`
+ * desactiva el botón mientras espera cualquier acción de la pantalla, y
+ * `deleting` indica que la que espera es `deleteRole`.
+ */
 export function RoleDangerZone({
   system,
   userCount,
   disabled,
+  pending,
+  deleting,
   onDelete,
 }: {
   system: boolean;
   userCount: number;
   disabled: boolean;
+  pending: boolean;
+  deleting: boolean;
   onDelete: () => void;
 }) {
   const headingId = useId();
@@ -46,7 +54,7 @@ export function RoleDangerZone({
         </span>
       </div>
       <div className="flex flex-wrap gap-2">
-        {confirming && !disabled && (
+        {confirming && !disabled && !pending && (
           <button
             type="button"
             className="crm-btn crm-btn-md crm-btn-secondary"
@@ -58,10 +66,14 @@ export function RoleDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger-solid"
-          disabled={!deletable || disabled}
+          disabled={!deletable || disabled || pending}
           onClick={handleDelete}
         >
-          {confirming ? "Sí, eliminar" : "Eliminar rol"}
+          {deleting
+            ? "Eliminando…"
+            : confirming
+              ? "Sí, eliminar"
+              : "Eliminar rol"}
         </button>
       </div>
     </section>

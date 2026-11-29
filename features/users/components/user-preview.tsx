@@ -1,12 +1,19 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import type { Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
 import type { UserCreateValues } from "@/features/users/types/user";
 import { getInitials } from "@/lib/text";
 
 /** `username` es el efectivo: el sugerido mientras no se edite el campo. */
-export function UserPreview({ values }: { values: UserCreateValues }) {
+export function UserPreview({
+  values,
+  roles,
+}: {
+  values: UserCreateValues;
+  roles: Role[];
+}) {
   const headingId = useId();
   const fullName =
     `${values.firstName.trim()} ${values.lastName.trim()}`.trim();
@@ -43,7 +50,7 @@ export function UserPreview({ values }: { values: UserCreateValues }) {
         </PreviewItem>
         <PreviewItem label="Contraseña">{passwordText}</PreviewItem>
         <PreviewItem label="Rol" className="font-bold">
-          {getRoleName(values.roleId) || "Sin elegir"}
+          {getRoleName(roles, values.roleId) || "Sin elegir"}
         </PreviewItem>
       </dl>
       <div className="flex flex-col gap-2 border-t border-line-soft pt-4">

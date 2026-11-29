@@ -2,23 +2,26 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { roles } from "@/data/roles";
 import { RoleEditForm } from "@/features/roles/components/role-edit-form";
-import { findRoleById } from "@/features/roles/utils";
+import { getRoleById, listRoles } from "@/features/roles/queries";
 import { listRoleUsers } from "@/features/users/queries";
 
-export function generateStaticParams() {
-  return roles.map(({ id }) => ({ id }));
-}
-
+// Lee `params` y la base, así que se resuelve en cada petición, junto con la
+// página. `getRoleById` usa `cache`: la página no repite la consulta.
 export async function generateMetadata({
   params,
 }: PageProps<"/roles/[id]">): Promise<Metadata> {
   const { id } = await params;
-  return { title: findRoleById(id) ? "Editar rol" : "Rol no encontrado" };
+  await connection();
+  return {
+    title: (await getRoleById(id)) ? "Editar rol" : "Rol no encontrado",
+  };
 }
 
-export default function EditRolePage({ params }: PageProps<"/roles/[id]">) {
+export default function EditRolePage({
+  params,
+  searchParams,
+}: PageProps<"/roles/[id]">) {
   return (
     <Suspense
       fallback={
@@ -29,17 +32,27 @@ export default function EditRolePage({ params }: PageProps<"/roles/[id]">) {
         </div>
       }
     >
-      <RoleData params={params} />
+      <RoleData params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-/** El rol sale de data/roles.ts; sus usuarios, de la base en cada petición. */
-async function RoleData({ params }: Pick<PageProps<"/roles/[id]">, "params">) {
-  const { id } = await params;
-  const role = findRoleById(id);
-  if (!role) notFound();
+/**
+ * El rol, todos los roles (para validar el nombre) y sus usuarios.
+ * `?created=1` llega desde el alta y muestra su aviso.
+ */
+async function RoleData({ params, searchParams }: PageProps<"/roles/[id]">) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
-  const roleUsers = await listRoleUsers();
-  return <RoleEditForm role={role} roleUsers={roleUsers} />;
+  const role = await getRoleById(id);
+  if (!role) notFound();
+  const [roles, roleUsers] = await Promise.all([listRoles(), listRoleUsers()]);
+  return (
+    <RoleEditForm
+      role={role}
+      roles={roles}
+      roleUsers={roleUsers}
+      created={created === "1"}
+    />
+  );
 }

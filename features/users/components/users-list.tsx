@@ -117,6 +117,7 @@ export function UsersList({ users, roles }: { users: User[]; roles: Role[] }) {
         {visibleUsers.length > 0 ? (
           <UsersTable
             users={visibleUsers}
+            roles={roles}
             today={today}
             onResetPassword={(user) =>
               setNotice(

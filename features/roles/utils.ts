@@ -1,9 +1,9 @@
-import { roles } from "@/data/roles";
 import {
   ADMIN_ROLE_KEY,
   PERMISSION_ACTIONS,
   PERMISSION_MODULES,
   PERMISSION_PRESETS,
+  ROLE_KEY_MAX_LENGTH,
   ROLE_TONES,
 } from "@/features/roles/constants";
 import type {
@@ -18,8 +18,11 @@ import { normalizeText } from "@/lib/text";
 
 // Roles
 
-export function findRoleById(id: string) {
-  return roles.find((role) => role.id === id);
+export function findRoleById<T extends Pick<Role, "id">>(
+  list: T[],
+  id: string,
+) {
+  return list.find((role) => role.id === id);
 }
 
 export function getRoleTone({ key }: Pick<Role, "key">) {
@@ -27,8 +30,8 @@ export function getRoleTone({ key }: Pick<Role, "key">) {
 }
 
 /** "Técnico", o "" si el rol no existe. */
-export function getRoleName(roleId: string) {
-  return findRoleById(roleId)?.name ?? "";
+export function getRoleName(list: Pick<Role, "id" | "name">[], roleId: string) {
+  return findRoleById(list, roleId)?.name ?? "";
 }
 
 export function isAdminRole({ key }: Pick<Role, "key">) {
@@ -206,34 +209,77 @@ export type RoleKeyError = "empty" | "taken";
 
 export const ROLE_NAME_MAX_LENGTH = 20;
 
-/** Otro rol lo tiene, sin mayúsculas ni tildes; `excludeId` es el propio. */
-export function isRoleNameTaken(name: string, excludeId?: string) {
+type RoleNames = Pick<Role, "id" | "name">[];
+type RoleKeys = Pick<Role, "key">[];
+
+/** Otro rol de `list` lo tiene, sin mayúsculas ni tildes; `excludeId` es el propio. */
+export function isRoleNameTaken(
+  list: RoleNames,
+  name: string,
+  excludeId?: string,
+) {
   const text = normalizeText(name);
-  return roles.some(
+  return list.some(
     (role) => role.id !== excludeId && normalizeText(role.name) === text,
   );
 }
 
-export function isRoleKeyTaken(key: string) {
-  return roles.some((role) => role.key === key);
+export function isRoleKeyTaken(list: RoleKeys, key: string) {
+  return list.some((role) => role.key === key);
 }
 
 export function getRoleNameError(
+  list: RoleNames,
   name: string,
   excludeId?: string,
 ): RoleNameError | undefined {
   const text = name.trim();
   if (!text) return "empty";
   if (text.length > ROLE_NAME_MAX_LENGTH) return "tooLong";
-  if (isRoleNameTaken(text, excludeId)) return "taken";
+  if (isRoleNameTaken(list, text, excludeId)) return "taken";
   return undefined;
 }
 
 /** Solo en el alta: la edición no cambia la clave. */
-export function getRoleKeyError(key: string): RoleKeyError | undefined {
+export function getRoleKeyError(
+  list: RoleKeys,
+  key: string,
+): RoleKeyError | undefined {
   if (!key) return "empty";
-  if (isRoleKeyTaken(key)) return "taken";
+  if (isRoleKeyTaken(list, key)) return "taken";
   return undefined;
+}
+
+/** Sin espacios ni `_` al final, tras recortar. */
+function trimCopyEnd(text: string) {
+  return text.replace(/[\s_]+$/, "");
+}
+
+/**
+ * Nombre y clave libres para la copia de `role`: "Copia de <nombre>" y
+ * `<clave>_copia`, luego "Copia 2 de <nombre>" y `<clave>_copia_2`, y así.
+ * El nombre se recorta a 20 caracteres y la clave a 50. Si la clave no cabe,
+ * se recorta la del original para no perder el sufijo, que la hace única.
+ */
+export function getCopyNameAndKey(
+  list: Pick<Role, "id" | "name" | "key">[],
+  role: Pick<Role, "name" | "key">,
+) {
+  for (let n = 1; ; n += 1) {
+    const name = trimCopyEnd(
+      `Copia ${n === 1 ? "" : `${n} `}de ${role.name}`.slice(
+        0,
+        ROLE_NAME_MAX_LENGTH,
+      ),
+    );
+    const suffix = n === 1 ? "_copia" : `_copia_${n}`;
+    const key = `${trimCopyEnd(
+      role.key.slice(0, ROLE_KEY_MAX_LENGTH - suffix.length),
+    )}${suffix}`;
+    if (!isRoleNameTaken(list, name) && !isRoleKeyTaken(list, key)) {
+      return { name, key };
+    }
+  }
 }
 
 /** Campos cambiados respecto a `saved`, para el aviso de cambios sin guardar. */

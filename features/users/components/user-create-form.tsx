@@ -328,7 +328,7 @@ function CreateForm({ roles }: { roles: Role[] }) {
             onChange={(roleId) => change({ roleId })}
           />
         </div>
-        <UserPreview values={effective} />
+        <UserPreview values={effective} roles={roles} />
       </div>
     </form>
   );

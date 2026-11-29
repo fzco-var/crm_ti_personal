@@ -41,12 +41,24 @@ model project {
 }
 
 model rol {
-  id_rol      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  rol         String   @db.VarChar(20)
-  intern_key  String   @db.VarChar(50)
-  description String?  @db.VarChar(255)
-  client      client[]
-  users       users[]
+  id_rol         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rol            String           @db.VarChar(20)
+  intern_key     String           @unique @db.VarChar(50)
+  description    String?          @db.VarChar(255)
+  system         Boolean          @default(false)
+  created_at     DateTime         @default(now()) @db.Timestamp(6)
+  updated_at     DateTime         @default(now()) @db.Timestamp(6)
+  client         client[]
+  users          users[]
+  rol_permission rol_permission[]
+}
+
+model rol_permission {
+  id_rol     String @db.Uuid
+  permission String @db.VarChar(30)
+  rol        rol    @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([id_rol, permission])
 }
 
 model services {

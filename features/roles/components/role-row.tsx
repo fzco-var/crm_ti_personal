@@ -39,11 +39,11 @@ function getDeleteTitle(role: Role, userCount: number) {
   return "Eliminar rol";
 }
 
-/** Fila del listado; `editable` es falso en las copias, que no tienen página. */
+/** Fila del listado; `busy` desactiva sus acciones mientras otra espera. */
 export function RoleRow({
   role,
   users,
-  editable,
+  busy,
   open,
   onToggle,
   onDuplicate,
@@ -51,7 +51,7 @@ export function RoleRow({
 }: {
   role: Role;
   users: RoleUser[];
-  editable: boolean;
+  busy: boolean;
   open: boolean;
   onToggle: () => void;
   onDuplicate: () => void;
@@ -143,19 +143,18 @@ export function RoleRow({
               className={open ? "rotate-180" : undefined}
             />
           </button>
-          {editable && (
-            <Link
-              href={`/roles/${role.id}`}
-              className="crm-icon-btn"
-              aria-label={`Editar rol ${role.name}`}
-            >
-              <PencilIcon size={18} />
-            </Link>
-          )}
+          <Link
+            href={`/roles/${role.id}`}
+            className="crm-icon-btn"
+            aria-label={`Editar rol ${role.name}`}
+          >
+            <PencilIcon size={18} />
+          </Link>
           <button
             type="button"
             className="crm-icon-btn"
             aria-label={`Duplicar rol ${role.name}`}
+            disabled={busy}
             onClick={onDuplicate}
           >
             <CopyIcon size={18} />
@@ -165,7 +164,7 @@ export function RoleRow({
             className="crm-icon-btn enabled:text-danger"
             aria-label={`Eliminar rol ${role.name}`}
             title={getDeleteTitle(role, users.length)}
-            disabled={!deletable}
+            disabled={!deletable || busy}
             onClick={onDelete}
           >
             <TrashIcon size={18} />

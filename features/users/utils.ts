@@ -1,3 +1,4 @@
+import type { Role } from "@/features/roles/types/role";
 import { findRoleById } from "@/features/roles/utils";
 import {
   getIssueCodes,
@@ -17,8 +18,8 @@ export function getFullName({
 
 // Roles
 
-export function getUserRole({ roleId }: Pick<User, "roleId">) {
-  return findRoleById(roleId);
+export function getUserRole(roles: Role[], { roleId }: Pick<User, "roleId">) {
+  return findRoleById(roles, roleId);
 }
 
 export function countUsersByRole(list: User[], roleId: string) {

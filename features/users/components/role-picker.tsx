@@ -52,7 +52,7 @@ export function RolePicker({
           </h2>
           <p className="text-sm text-ink-muted">
             {changed && savedRoleId
-              ? `Cambiará de ${getRoleName(savedRoleId)} a ${getRoleName(value)} al guardar.`
+              ? `Cambiará de ${getRoleName(roles, savedRoleId)} a ${getRoleName(roles, value)} al guardar.`
               : "Define qué podrá ver y hacer."}
           </p>
         </div>

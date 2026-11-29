@@ -1,22 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { LockIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import {
+  deleteRole,
+  duplicateRole,
+  restoreRole,
+} from "@/features/roles/actions";
 import { RoleRow } from "@/features/roles/components/role-row";
 import type { Role, RoleUser } from "@/features/roles/types/role";
 import {
-  findRoleById,
   getRoleUsers,
   getRolesSummaryText,
   matchesRoleSearch,
 } from "@/features/roles/utils";
 
+// "Deshacer" solo vuelve atrás el último cambio: borra la copia creada o
+// recrea el rol eliminado en la posición que tenía.
+type Undo =
+  { kind: "copy"; role: Role } | { kind: "deleted"; role: Role; index: number };
+
 /**
- * Copias y eliminaciones son locales; Activity las conserva al volver, junto
- * con la búsqueda y la fila abierta.
+ * Copias y eliminaciones se guardan en la base; la lista local las refleja sin
+ * recargar. Activity conserva al volver la lista, la búsqueda y la fila abierta.
  */
 export function RolesList({
   roles,
@@ -28,18 +37,20 @@ export function RolesList({
 }) {
   const searchId = useId();
   const [list, setList] = useState(roles);
-  // "Deshacer" solo vuelve atrás el último cambio.
-  const [undoList, setUndoList] = useState<Role[] | null>(null);
+  const [undoAction, setUndoAction] = useState<Undo | null>(null);
   const [notice, setNotice] = useState("");
+  // El `formError` de la última acción; la lista no cambia.
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(
     () => roles.find((role) => role.key === "tecnico")?.id ?? null,
   );
-  const copyCount = useRef(0);
 
   function closeNotice() {
     setNotice("");
-    setUndoList(null);
+    setUndoAction(null);
+    setError("");
   }
 
   // Al salir, Activity conserva el estado; el aviso es lo único que se cierra.
@@ -47,33 +58,72 @@ export function RolesList({
 
   const visibleRoles = list.filter((role) => matchesRoleSearch(role, search));
 
+  /** La copia aparece al final, como en `listRoles()`. */
   function duplicate(role: Role) {
-    copyCount.current += 1;
-    // Las copias no tienen UUID ni página.
-    const copy: Role = {
-      ...role,
-      id: `copia-${copyCount.current}`,
-      key: `${role.key}_copia`,
-      name: `Copia de ${role.name}`,
-      system: false,
-    };
-    const index = list.indexOf(role);
-    setUndoList(list);
-    setList([...list.slice(0, index + 1), copy, ...list.slice(index + 1)]);
-    setNotice(`Creaste «${copy.name}».`);
+    if (pending) return;
+    startTransition(async () => {
+      const result = await duplicateRole(role.id);
+      if (!result.ok || !result.role) {
+        setError((!result.ok && result.formError) || "");
+        return;
+      }
+      const copy = result.role;
+      setError("");
+      setList((current) => [...current, copy]);
+      setUndoAction({ kind: "copy", role: copy });
+      setNotice(`Creaste «${copy.name}».`);
+    });
   }
 
   function remove(role: Role) {
-    setUndoList(list);
-    setList(list.filter((other) => other.id !== role.id));
-    setNotice(`Rol «${role.name}» eliminado.`);
+    if (pending) return;
+    const index = list.indexOf(role);
+    startTransition(async () => {
+      const result = await deleteRole(role.id);
+      if (!result.ok) {
+        setError(result.formError ?? "");
+        return;
+      }
+      setError("");
+      setList((current) => current.filter((other) => other.id !== role.id));
+      setUndoAction({ kind: "deleted", role, index });
+      setNotice(`Rol «${role.name}» eliminado.`);
+    });
   }
 
+  /** Si falla, el aviso de error lo explica y el cambio sigue hecho. */
   function undo() {
-    if (!undoList) return;
-    setList(undoList);
-    setUndoList(null);
-    setNotice("Cambio deshecho.");
+    if (!undoAction || pending) return;
+    const current = undoAction;
+    startTransition(async () => {
+      const { role } = current;
+      const result =
+        current.kind === "copy"
+          ? await deleteRole(role.id)
+          : await restoreRole({
+              id: role.id,
+              key: role.key,
+              name: role.name,
+              description: role.description,
+              permissions: role.permissions,
+              createdAt: role.createdAt,
+            });
+      if (!result.ok) {
+        setError(result.formError ?? "");
+        return;
+      }
+      setError("");
+      setList((items) => {
+        if (current.kind === "copy") {
+          return items.filter((other) => other.id !== role.id);
+        }
+        const restored = result.role ?? role;
+        const at = Math.min(current.index, items.length);
+        return [...items.slice(0, at), restored, ...items.slice(at)];
+      });
+      setUndoAction(null);
+      setNotice("Cambio deshecho.");
+    });
   }
 
   return (
@@ -92,15 +142,22 @@ export function RolesList({
         </Link>
       </div>
 
+      {error && !pending && (
+        <Alert variant="danger" onClose={() => setError("")}>
+          {error}
+        </Alert>
+      )}
+
       {notice && (
         <Alert
           variant="success"
           onClose={closeNotice}
           action={
-            undoList && (
+            undoAction && (
               <button
                 type="button"
                 className="crm-btn crm-btn-sm crm-btn-secondary border-tone-green-line text-tone-green-fg"
+                disabled={pending}
                 onClick={undo}
               >
                 Deshacer
@@ -139,23 +196,18 @@ export function RolesList({
 
         {visibleRoles.length > 0 ? (
           <ul>
-            {visibleRoles.map((role) => {
-              const editable = Boolean(findRoleById(role.id));
-              return (
-                <RoleRow
-                  key={role.id}
-                  role={role}
-                  users={editable ? getRoleUsers(roleUsers, role.id) : []}
-                  editable={editable}
-                  open={openId === role.id}
-                  onToggle={() =>
-                    setOpenId(openId === role.id ? null : role.id)
-                  }
-                  onDuplicate={() => duplicate(role)}
-                  onDelete={() => remove(role)}
-                />
-              );
-            })}
+            {visibleRoles.map((role) => (
+              <RoleRow
+                key={role.id}
+                role={role}
+                users={getRoleUsers(roleUsers, role.id)}
+                busy={pending}
+                open={openId === role.id}
+                onToggle={() => setOpenId(openId === role.id ? null : role.id)}
+                onDuplicate={() => duplicate(role)}
+                onDelete={() => remove(role)}
+              />
+            ))}
           </ul>
         ) : (
           <div className="flex flex-col items-center gap-2.5 px-6 py-14 text-center">

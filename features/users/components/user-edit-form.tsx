@@ -140,6 +140,7 @@ function toFormValues(user: User): UserFormValues {
 }
 
 function getChanges(
+  roles: Role[],
   values: UserFormValues,
   original: UserFormValues,
   hasTempPassword: boolean,
@@ -148,7 +149,7 @@ function getChanges(
     ([key]) => values[key] !== original[key],
   ).map(([key, label]) =>
     key === "roleId"
-      ? `rol (${getRoleName(original.roleId)} → ${getRoleName(values.roleId)})`
+      ? `rol (${getRoleName(roles, original.roleId)} → ${getRoleName(roles, values.roleId)})`
       : label,
   );
   return hasTempPassword ? [...changes, "contraseña temporal"] : changes;
@@ -237,7 +238,12 @@ function EditForm({
 
   const isCurrentUser = account.id === CURRENT_USER_ID;
   const activeTempPassword = tempOpen ? tempPassword : "";
-  const changes = getChanges(values, original, Boolean(activeTempPassword));
+  const changes = getChanges(
+    roles,
+    values,
+    original,
+    Boolean(activeTempPassword),
+  );
   const allErrors = getErrors(values, activeTempPassword);
   const isValid = Object.keys(allErrors).length === 0;
   const serverErrors = getServerErrors(serverResult, {
@@ -404,7 +410,7 @@ function EditForm({
       {createdOpen && (
         <Alert variant="success" onClose={() => setCreatedOpen(false)}>
           Usuario @{account.username} creado con el rol{" "}
-          {getRoleName(account.roleId)}.
+          {getRoleName(roles, account.roleId)}.
         </Alert>
       )}
 
