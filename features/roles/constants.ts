@@ -45,6 +45,10 @@ export const ROLE_TONES: Record<string, Tone> = {
 
 export const ADMIN_ROLE_KEY = "administrador";
 
+// Largos de rol.intern_key y rol.description.
+export const ROLE_KEY_MAX_LENGTH = 50;
+export const ROLE_DESCRIPTION_MAX_LENGTH = 255;
+
 function grant(
   module: PermissionModule,
   actions: PermissionAction[],

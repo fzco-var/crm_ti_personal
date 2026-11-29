@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel, TextField } from "@/components/form-field";
+import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { PermissionMatrix } from "@/features/roles/components/permission-matrix";
 import { PermissionPresets } from "@/features/roles/components/permission-presets";
 import { RoleSummary } from "@/features/roles/components/role-summary";
+import { getRoleFieldErrors, roleFieldsSchema } from "@/features/roles/schemas";
 import type { Role, RoleFormValues } from "@/features/roles/types/role";
 import {
   type RoleKeyError,
@@ -39,6 +40,8 @@ const NAME_MESSAGES: Record<RoleNameError, string> = {
   taken: "Ya existe un rol con ese nombre.",
 };
 
+const DESCRIPTION_TOO_LONG = "Máximo 255 caracteres.";
+
 /** Un solo error, en el orden de prioridad del nombre y luego de la clave. */
 function getNameError(roles: Role[], name: string, key: string) {
   const nameError = getRoleNameError(roles, name);
@@ -64,6 +67,11 @@ function CreateForm({ roles }: { roles: Role[] }) {
 
   const key = generateRoleKey(values.name);
   const nameError = getNameError(roles, values.name, key);
+  const descriptionError = getRoleFieldErrors(
+    roleFieldsSchema.safeParse(values),
+  ).description
+    ? DESCRIPTION_TOO_LONG
+    : undefined;
 
   function change(changes: Partial<RoleFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
@@ -74,7 +82,7 @@ function CreateForm({ roles }: { roles: Role[] }) {
   function save() {
     setTried(true);
     setSavedText(
-      nameError
+      nameError || descriptionError
         ? null
         : { name: values.name.trim(), count: values.permissions.length },
     );
@@ -167,10 +175,19 @@ function CreateForm({ roles }: { roles: Role[] }) {
                 className="crm-textarea"
                 placeholder="Qué puede hacer quien tenga este rol."
                 value={values.description}
+                aria-invalid={tried && descriptionError ? true : undefined}
+                aria-describedby={
+                  tried && descriptionError
+                    ? `${id}-description-error`
+                    : undefined
+                }
                 onChange={(event) =>
                   change({ description: event.target.value })
                 }
               />
+              <FieldError id={`${id}-description-error`}>
+                {tried ? descriptionError : undefined}
+              </FieldError>
             </div>
           </section>
 

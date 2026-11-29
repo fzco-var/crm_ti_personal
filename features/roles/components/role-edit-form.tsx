@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel, TextField } from "@/components/form-field";
+import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon, LockIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
 import { PermissionMatrix } from "@/features/roles/components/permission-matrix";
@@ -13,6 +13,7 @@ import { RoleBadge } from "@/features/roles/components/role-badge";
 import { RoleChanges } from "@/features/roles/components/role-changes";
 import { RoleDangerZone } from "@/features/roles/components/role-danger-zone";
 import { RoleUsers } from "@/features/roles/components/role-users";
+import { getRoleFieldErrors, roleFieldsSchema } from "@/features/roles/schemas";
 import type {
   Role,
   RoleFormValues,
@@ -135,13 +136,18 @@ function EditForm({
   const nameErrorCode = getRoleNameError(roles, values.name, saved.id);
   const nameError =
     tried && nameErrorCode ? NAME_MESSAGES[nameErrorCode] : undefined;
+  const descriptionInvalid = Boolean(
+    getRoleFieldErrors(roleFieldsSchema.safeParse(values)).description,
+  );
+  const descriptionError =
+    tried && descriptionInvalid ? "Máximo 255 caracteres." : undefined;
 
   function change(patch: Partial<RoleFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
   }
 
   function save() {
-    if (nameErrorCode) {
+    if (nameErrorCode || descriptionInvalid) {
       setTried(true);
       return;
     }
@@ -307,10 +313,17 @@ function EditForm({
                 className="crm-textarea"
                 disabled={deleted}
                 value={values.description}
+                aria-invalid={descriptionError ? true : undefined}
+                aria-describedby={
+                  descriptionError ? `${id}-description-error` : undefined
+                }
                 onChange={(event) =>
                   change({ description: event.target.value })
                 }
               />
+              <FieldError id={`${id}-description-error`}>
+                {descriptionError}
+              </FieldError>
             </div>
           </section>
 
