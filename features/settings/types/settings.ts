@@ -1,3 +1,5 @@
+import type { MinPasswordLengthError } from "@/features/settings/utils";
+
 export type ThemeMode = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 export type Accent = "orange" | "blue" | "green" | "purple";
@@ -30,3 +32,14 @@ export interface SettingsValues {
 
 // Lo que se guarda en la base: todo salvo la apariencia.
 export type StoredSettings = Omit<SettingsValues, "appearance">;
+
+// "invalid": una entrada manipulada; "server": falló la base.
+export type SettingsFormError = "invalid" | "server";
+
+export type SettingsActionResult =
+  | { ok: true; settings: StoredSettings }
+  | {
+      ok: false;
+      fieldErrors?: { minPasswordLength?: MinPasswordLengthError };
+      formError?: SettingsFormError;
+    };

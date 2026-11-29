@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { updateSettings } from "@/features/settings/actions";
 import {
   applyAppearance,
   readAppearance,
@@ -18,6 +19,8 @@ import {
   settingsSchema,
 } from "@/features/settings/schemas";
 import type {
+  SettingsActionResult,
+  SettingsFormError,
   SettingsValues,
   StoredSettings,
 } from "@/features/settings/types/settings";
@@ -26,6 +29,13 @@ import {
   getSettingsChanges,
   MIN_PASSWORD_LENGTH_ERRORS,
 } from "@/features/settings/utils";
+
+const FORM_ERRORS: Record<SettingsFormError, string> = {
+  invalid: "Algún ajuste no es válido. Recarga la página e inténtalo de nuevo.",
+  server: "No pudimos guardar los ajustes. Inténtalo de nuevo.",
+};
+
+type FailedResult = Extract<SettingsActionResult, { ok: false }>;
 
 /**
  * `bfcacheId` reinicia la pantalla al entrar por un enlace, no con atrás.
@@ -67,6 +77,9 @@ function Form({
   const [values, setValues] = useState(saved);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState(false);
+  // El último guardado fallido; se borra al cambiar cualquier campo.
+  const [failure, setFailure] = useState<FailedResult | null>(null);
+  const [pending, startTransition] = useTransition();
 
   // Al salir sin guardar (o al ocultarla Activity), vuelve lo guardado. Al
   // volver con atrás, `AppearanceSection` aplica otra vez la vista previa.
@@ -81,30 +94,73 @@ function Form({
       security: values.security,
     }),
   );
+  const serverLengthCode = failure?.fieldErrors?.minPasswordLength;
   const lengthError =
     tried && lengthErrorCode
       ? MIN_PASSWORD_LENGTH_ERRORS[lengthErrorCode]
-      : undefined;
+      : serverLengthCode
+        ? MIN_PASSWORD_LENGTH_ERRORS[serverLengthCode]
+        : undefined;
+  const formError = failure?.formError;
 
   function change(patch: Partial<SettingsValues>) {
     setValues((current) => ({ ...current, ...patch }));
     setNotice(false);
+    setFailure(null);
   }
 
+  /** La apariencia se escribe en `localStorage` solo si la base guardó. */
   function save() {
+    if (pending) return;
     if (lengthErrorCode) {
       setTried(true);
       return;
     }
-    writeAppearance(values.appearance);
-    setSaved(values);
-    setTried(false);
-    setNotice(true);
+    const submitted = values;
+    const storedChanged =
+      changes.timeZone ||
+      changes.dateFormat ||
+      changes.requireTwoFactor ||
+      changes.minPasswordLength ||
+      changes.idleTimeoutMinutes;
+
+    if (!storedChanged) {
+      writeAppearance(submitted.appearance);
+      setSaved(submitted);
+      setTried(false);
+      setNotice(true);
+      return;
+    }
+
+    startTransition(async () => {
+      let result: SettingsActionResult;
+      try {
+        result = await updateSettings({
+          regional: submitted.regional,
+          security: submitted.security,
+        });
+      } catch {
+        // Sin respuesta del servidor (red caída o servidor detenido).
+        result = { ok: false, formError: "server" };
+      }
+      if (!result.ok) {
+        setFailure(result);
+        return;
+      }
+      writeAppearance(submitted.appearance);
+      const next = { appearance: submitted.appearance, ...result.settings };
+      setSaved(next);
+      setValues(next);
+      setTried(false);
+      setFailure(null);
+      setNotice(true);
+    });
   }
 
   function discard() {
     setValues(saved);
     setTried(false);
+    setFailure(null);
   }
 
   return (
@@ -128,6 +184,7 @@ function Form({
           <button
             type="button"
             className="crm-btn crm-btn-sm crm-btn-secondary"
+            disabled={pending}
             onClick={discard}
           >
             Descartar
@@ -141,10 +198,14 @@ function Form({
         </Alert>
       )}
 
-      {lengthError && (
+      {lengthError && !pending && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
         </Alert>
+      )}
+
+      {formError && !pending && (
+        <Alert variant="danger">{FORM_ERRORS[formError]}</Alert>
       )}
 
       <AppearanceSection
@@ -169,10 +230,10 @@ function Form({
         <button
           type="submit"
           className="crm-btn crm-btn-primary"
-          disabled={!dirty}
+          disabled={!dirty || pending}
         >
           <CheckIcon />
-          Guardar cambios
+          {pending ? "Guardando…" : "Guardar cambios"}
         </button>
       </div>
     </form>

@@ -1,0 +1,70 @@
+"use server";
+
+import { Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+import { SETTINGS_ID } from "@/features/settings/constants";
+import { SETTINGS_SELECT, toStoredSettings } from "@/features/settings/queries";
+import {
+  getSettingsFieldErrors,
+  hasInvalidSettings,
+  settingsSchema,
+} from "@/features/settings/schemas";
+import type {
+  SettingsActionResult,
+  StoredSettings,
+} from "@/features/settings/types/settings";
+import { db } from "@/lib/db";
+
+// Endpoint POST público: hasta el spec de autenticación no comprueba la
+// sesión, así que solo se usa en local y en preview.
+
+/** Registra el error sin los valores del formulario ni la consulta. */
+function logError(action: string, error: unknown) {
+  const detail =
+    error instanceof Prisma.PrismaClientKnownRequestError
+      ? `Prisma ${error.code}`
+      : error instanceof Error
+        ? error.name
+        : typeof error;
+  console.error(`[settings] ${action} falló: ${detail}`);
+}
+
+/**
+ * Guarda Regional y Seguridad en la fila única. No compara con lo guardado:
+ * si dos pestañas guardan, gana la última.
+ */
+export async function updateSettings(
+  input: StoredSettings,
+): Promise<SettingsActionResult> {
+  const parsed = settingsSchema.safeParse(input);
+  if (!parsed.success) {
+    // Solo el largo mínimo se puede equivocar desde el formulario.
+    if (hasInvalidSettings(parsed)) return { ok: false, formError: "invalid" };
+    return { ok: false, fieldErrors: getSettingsFieldErrors(parsed) };
+  }
+  const { regional, security } = parsed.data;
+  const data = {
+    time_zone: regional.timeZone,
+    date_format: regional.dateFormat,
+    require_two_factor: security.requireTwoFactor,
+    min_password_length: security.minPasswordLength,
+    idle_timeout_minutes: security.idleTimeoutMinutes,
+    updated_at: new Date(),
+  };
+
+  let row;
+  try {
+    row = await db.settings.upsert({
+      where: { id_settings: SETTINGS_ID },
+      create: { id_settings: SETTINGS_ID, ...data },
+      update: data,
+      select: SETTINGS_SELECT,
+    });
+  } catch (error) {
+    logError("updateSettings", error);
+    return { ok: false, formError: "server" };
+  }
+
+  revalidatePath("/settings");
+  return { ok: true, settings: toStoredSettings(row) };
+}

@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
 import { settingsSchema } from "@/features/settings/schemas";
@@ -8,6 +9,18 @@ import { db } from "@/lib/db";
 
 // Lectura de la fila única de `settings`.
 
+export const SETTINGS_SELECT = {
+  time_zone: true,
+  date_format: true,
+  require_two_factor: true,
+  min_password_length: true,
+  idle_timeout_minutes: true,
+} satisfies Prisma.settingsSelect;
+
+type SettingsRow = Prisma.settingsGetPayload<{
+  select: typeof SETTINGS_SELECT;
+}>;
+
 const { regional, security } = settingsSchema.shape;
 
 /** `value` si lo acepta `schema`; si no (un dato editado a mano), `fallback`. */
@@ -15,20 +28,8 @@ function validOr<T>(schema: z.ZodType, value: unknown, fallback: T): T {
   return schema.safeParse(value).success ? (value as T) : fallback;
 }
 
-/** Sin fila, los valores por defecto; cada campo inválido toma el suyo. */
-export async function getSettings(): Promise<StoredSettings> {
-  const row = await db.settings.findUnique({
-    where: { id_settings: SETTINGS_ID },
-    select: {
-      time_zone: true,
-      date_format: true,
-      require_two_factor: true,
-      min_password_length: true,
-      idle_timeout_minutes: true,
-    },
-  });
-  if (!row) return DEFAULT_SETTINGS;
-
+/** Cada campo inválido toma su valor por defecto; el largo mínimo, como texto. */
+export function toStoredSettings(row: SettingsRow): StoredSettings {
   const defaults = DEFAULT_SETTINGS;
   return {
     regional: {
@@ -57,4 +58,13 @@ export async function getSettings(): Promise<StoredSettings> {
       ),
     },
   };
+}
+
+/** Sin fila, los valores por defecto. */
+export async function getSettings(): Promise<StoredSettings> {
+  const row = await db.settings.findUnique({
+    where: { id_settings: SETTINGS_ID },
+    select: SETTINGS_SELECT,
+  });
+  return row ? toStoredSettings(row) : DEFAULT_SETTINGS;
 }
