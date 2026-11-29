@@ -3,7 +3,13 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createRoleSchema, getRoleFieldErrors } from "@/features/roles/schemas";
+import { ADMIN_ROLE_KEY, PERMISSION_TOTAL } from "@/features/roles/constants";
+import { ROLE_SELECT, toRole } from "@/features/roles/queries";
+import {
+  createRoleSchema,
+  getRoleFieldErrors,
+  updateRoleSchema,
+} from "@/features/roles/schemas";
 import type {
   RoleActionField,
   RoleActionResult,
@@ -20,6 +26,14 @@ import { db } from "@/lib/db";
 // sesión, así que solo se usan en local y en preview.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+const ROLE_GONE = "Este rol ya no existe.";
+
+/** Lo lanza la transacción para salir con un resultado sin escribir nada. */
+class Rejected extends Error {
+  constructor(readonly result: RoleActionResult) {
+    super("rejected");
+  }
+}
 
 type FieldErrors = Partial<Record<RoleActionField, string>>;
 
@@ -109,4 +123,89 @@ export async function createRole(
   revalidateRoles();
   // Fuera del try: `redirect` lanza para navegar.
   redirect(`/roles/${id}?created=1`);
+}
+
+/**
+ * Guarda nombre, descripción y permisos, y devuelve el rol. Los permisos se
+ * reemplazan enteros. Un rol del sistema no cambia de nombre, y Administrador
+ * conserva siempre los 30 permisos.
+ */
+export async function updateRole(
+  input: RoleFormValues & { id: string },
+): Promise<RoleActionResult> {
+  const parsed = updateRoleSchema.safeParse(input);
+  if (!parsed.success) {
+    const fieldErrors = getRoleFieldErrors(parsed);
+    if (Object.values(fieldErrors).some(Boolean)) return invalid(fieldErrors);
+    // Un `id` que no es UUID no puede existir; otra clave sobrante, no.
+    const badId = parsed.error.issues.some((issue) => issue.path[0] === "id");
+    return { ok: false, formError: badId ? ROLE_GONE : SAVE_ERROR };
+  }
+  const { id, ...values } = parsed.data;
+
+  try {
+    const row = await db.$transaction(async (tx) => {
+      const stored = await tx.rol.findUnique({
+        where: { id_rol: id },
+        select: { rol: true, intern_key: true, system: true },
+      });
+      if (!stored) throw new Rejected({ ok: false, formError: ROLE_GONE });
+      if (stored.system && values.name !== stored.rol) {
+        throw new Rejected({
+          ok: false,
+          formError: "Los roles del sistema no se pueden renombrar.",
+        });
+      }
+      if (
+        stored.intern_key === ADMIN_ROLE_KEY &&
+        values.permissions.length !== PERMISSION_TOTAL
+      ) {
+        throw new Rejected({
+          ok: false,
+          formError: "El rol Administrador siempre tiene todos los permisos.",
+        });
+      }
+      const others = await tx.rol.findMany({
+        where: { NOT: { id_rol: id } },
+        select: { id_rol: true, rol: true },
+      });
+      const names = others.map((other) => ({
+        id: other.id_rol,
+        name: other.rol,
+      }));
+      if (isRoleNameTaken(names, values.name)) {
+        throw new Rejected(invalid({ name: "taken" }));
+      }
+
+      await tx.rol_permission.deleteMany({ where: { id_rol: id } });
+      await tx.rol_permission.createMany({
+        data: values.permissions.map((permission) => ({
+          id_rol: id,
+          permission,
+        })),
+      });
+      return tx.rol.update({
+        where: { id_rol: id },
+        data: {
+          rol: values.name,
+          description: values.description || null,
+          updated_at: new Date(),
+        },
+        select: ROLE_SELECT,
+      });
+    });
+    revalidateRoles();
+    return { ok: true, role: toRole(row) };
+  } catch (error) {
+    if (error instanceof Rejected) return error.result;
+    // El rol desapareció entre la lectura y la escritura.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return { ok: false, formError: ROLE_GONE };
+    }
+    logError("updateRole", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
 }

@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon, LockIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { updateRole } from "@/features/roles/actions";
 import { PermissionMatrix } from "@/features/roles/components/permission-matrix";
 import { RoleBadge } from "@/features/roles/components/role-badge";
 import { RoleChanges } from "@/features/roles/components/role-changes";
@@ -16,6 +17,7 @@ import { RoleUsers } from "@/features/roles/components/role-users";
 import { getRoleFieldErrors, roleFieldsSchema } from "@/features/roles/schemas";
 import type {
   Role,
+  RoleActionField,
   RoleFormValues,
   RoleUser,
 } from "@/features/roles/types/role";
@@ -34,6 +36,36 @@ const NAME_MESSAGES: Record<RoleNameError, string> = {
   tooLong: "Usa 20 caracteres o menos.",
   taken: "Ya existe un rol con ese nombre.",
 };
+
+const DESCRIPTION_TOO_LONG = "Máximo 255 caracteres.";
+const PERMISSIONS_INVALID =
+  "Los permisos elegidos no son válidos. Revisa la matriz.";
+
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+interface ServerResult {
+  submitted: RoleFormValues;
+  fieldErrors: Partial<Record<RoleActionField, string>>;
+  formError: string;
+}
+
+/** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
+function getServerErrors(result: ServerResult | null, values: RoleFormValues) {
+  if (!result) return {};
+  const { submitted, fieldErrors } = result;
+  const errors: { name?: string; description?: string; permissions?: string } =
+    {};
+  if (fieldErrors.name && values.name === submitted.name) {
+    errors.name =
+      NAME_MESSAGES[fieldErrors.name as RoleNameError] ?? NAME_MESSAGES.empty;
+  }
+  if (fieldErrors.description && values.description === submitted.description) {
+    errors.description = DESCRIPTION_TOO_LONG;
+  }
+  if (fieldErrors.permissions && values.permissions === submitted.permissions) {
+    errors.permissions = PERMISSIONS_INVALID;
+  }
+  return errors;
+}
 
 function toFormValues(role: Role): RoleFormValues {
   return {
@@ -125,7 +157,7 @@ function EditForm({
   created: boolean;
 }) {
   const id = useId();
-  // El rol guardado; "Guardar cambios" lo reemplaza sin persistir.
+  // El rol guardado; "Guardar cambios" lo reemplaza por el que devuelve la base.
   const [saved, setSaved] = useState(role);
   const original = toFormValues(saved);
   const [values, setValues] = useState(original);
@@ -134,6 +166,8 @@ function EditForm({
   const [deleted, setDeleted] = useState(false);
   // El aviso del alta se cierra al cambiar cualquier campo.
   const [createdOpen, setCreatedOpen] = useState(created);
+  const [serverResult, setServerResult] = useState<ServerResult | null>(null);
+  const [pending, startTransition] = useTransition();
 
   const locked = isAdminRole(saved);
   const users = getRoleUsers(roleUsers, saved.id);
@@ -142,38 +176,58 @@ function EditForm({
     changes.added.length > 0 || changes.removed.length > 0;
   const dirty = changes.name || changes.description || permissionsChanged;
   const nameErrorCode = getRoleNameError(roles, values.name, saved.id);
-  const nameError =
-    tried && nameErrorCode ? NAME_MESSAGES[nameErrorCode] : undefined;
   const descriptionInvalid = Boolean(
     getRoleFieldErrors(roleFieldsSchema.safeParse(values)).description,
   );
+  const serverErrors = getServerErrors(serverResult, values);
+  const nameError =
+    (tried && nameErrorCode ? NAME_MESSAGES[nameErrorCode] : undefined) ??
+    serverErrors.name;
   const descriptionError =
-    tried && descriptionInvalid ? "Máximo 255 caracteres." : undefined;
+    (tried && descriptionInvalid ? DESCRIPTION_TOO_LONG : undefined) ??
+    serverErrors.description;
 
   function change(patch: Partial<RoleFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
     setCreatedOpen(false);
   }
 
+  /** Si falla, la pantalla no cambia: se conservan los valores y se avisa. */
   function save() {
+    if (pending) return;
     if (nameErrorCode || descriptionInvalid) {
       setTried(true);
       return;
     }
-    const next = { ...values, name: values.name.trim() };
-    setSaved({ ...saved, ...next, updatedAt: new Date().toISOString() });
-    setValues(next);
-    setTried(false);
-    setNotice(
-      permissionsChanged && users.length > 0
-        ? `Rol «${next.name}» actualizado. Afecta a ${pluralize(users.length, "usuario", "usuarios")}.`
-        : `Rol «${next.name}» actualizado.`,
-    );
+    const submitted = values;
+    const affectsUsers = permissionsChanged && users.length > 0;
+    startTransition(async () => {
+      const result = await updateRole({ id: saved.id, ...submitted });
+      if (!result.ok || !result.role) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.ok ? {} : (result.fieldErrors ?? {}),
+          formError: result.ok ? "" : (result.formError ?? ""),
+        });
+        return;
+      }
+      const next = result.role;
+      setSaved(next);
+      setValues(toFormValues(next));
+      setTried(false);
+      setServerResult(null);
+      setNotice(
+        affectsUsers
+          ? `Rol «${next.name}» actualizado. Afecta a ${pluralize(users.length, "usuario", "usuarios")}.`
+          : `Rol «${next.name}» actualizado.`,
+      );
+    });
   }
 
   function discard() {
     setValues(original);
     setTried(false);
+    setServerResult(null);
   }
 
   /** Sin persistencia: bloquea la pantalla y enlaza al listado. */
@@ -225,13 +279,21 @@ function EditForm({
           <button
             type="submit"
             className="crm-btn crm-btn-primary"
-            disabled={!dirty || deleted}
+            disabled={!dirty || deleted || pending}
           >
             <CheckIcon />
-            Guardar cambios
+            {pending ? "Guardando…" : "Guardar cambios"}
           </button>
         </div>
       </div>
+
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
+      {serverErrors.permissions && !pending && (
+        <Alert variant="danger">{serverErrors.permissions}</Alert>
+      )}
 
       {dirty && (
         <div
