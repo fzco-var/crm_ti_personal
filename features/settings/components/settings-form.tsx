@@ -14,10 +14,13 @@ import { DEFAULT_SETTINGS } from "@/features/settings/constants";
 import { AppearanceSection } from "@/features/settings/components/appearance-section";
 import { RegionalSection } from "@/features/settings/components/regional-section";
 import { SecuritySection } from "@/features/settings/components/security-section";
+import {
+  getSettingsFieldErrors,
+  settingsSchema,
+} from "@/features/settings/schemas";
 import type { SettingsValues } from "@/features/settings/types/settings";
 import {
   getChangeNames,
-  getMinPasswordLengthError,
   getSettingsChanges,
   MIN_PASSWORD_LENGTH_ERRORS,
 } from "@/features/settings/utils";
@@ -58,8 +61,11 @@ function Form({ today }: { today: string }) {
   const changes = getSettingsChanges(saved, values);
   const changeNames = getChangeNames(changes);
   const dirty = changeNames.length > 0;
-  const lengthErrorCode = getMinPasswordLengthError(
-    values.security.minPasswordLength,
+  const { minPasswordLength: lengthErrorCode } = getSettingsFieldErrors(
+    settingsSchema.safeParse({
+      regional: values.regional,
+      security: values.security,
+    }),
   );
   const lengthError =
     tried && lengthErrorCode
