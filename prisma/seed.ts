@@ -1,5 +1,6 @@
-// Siembra `rol`, `rol_permission` y `users` con los datos de ejemplo. Se ejecuta con
-// `npx prisma db seed` y se puede repetir: hace upsert por UUID.
+// Siembra `rol`, `rol_permission` y `users` con los datos de ejemplo, y
+// restablece la fila única de `settings`. Se ejecuta con `npx prisma db seed`
+// y se puede repetir: hace upsert por UUID.
 import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -8,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import { roles } from "@/data/roles";
 import { users } from "@/data/users";
 import { DEMO_PASSWORD } from "@/features/auth/constants";
+import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
 import { hashPassword } from "@/lib/password";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -86,12 +88,27 @@ async function main() {
       });
     }
 
+    // Restablece los ajustes por defecto: borra lo guardado desde la app.
+    const settings = {
+      time_zone: DEFAULT_SETTINGS.regional.timeZone,
+      date_format: DEFAULT_SETTINGS.regional.dateFormat,
+      require_two_factor: DEFAULT_SETTINGS.security.requireTwoFactor,
+      min_password_length: Number(DEFAULT_SETTINGS.security.minPasswordLength),
+      idle_timeout_minutes: DEFAULT_SETTINGS.security.idleTimeoutMinutes,
+      updated_at: now,
+    };
+    await db.settings.upsert({
+      where: { id_settings: SETTINGS_ID },
+      create: { id_settings: SETTINGS_ID, ...settings },
+      update: settings,
+    });
+
     const permissionCount = roles.reduce(
       (total, role) => total + role.permissions.length,
       0,
     );
     console.log(
-      `Seed: ${roles.length} roles, ${permissionCount} permisos y ${users.length} usuarios.`,
+      `Seed: ${roles.length} roles, ${permissionCount} permisos y ${users.length} usuarios, y ajustes por defecto.`,
     );
   } finally {
     await db.$disconnect();
