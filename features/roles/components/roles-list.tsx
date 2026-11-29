@@ -140,7 +140,7 @@ export function RolesList({
         {visibleRoles.length > 0 ? (
           <ul>
             {visibleRoles.map((role) => {
-              const editable = Boolean(findRoleById(role.id));
+              const editable = Boolean(findRoleById(roles, role.id));
               return (
                 <RoleRow
                   key={role.id}

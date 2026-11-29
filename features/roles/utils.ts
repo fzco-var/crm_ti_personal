@@ -1,4 +1,3 @@
-import { roles } from "@/data/roles";
 import {
   ADMIN_ROLE_KEY,
   PERMISSION_ACTIONS,
@@ -18,8 +17,11 @@ import { normalizeText } from "@/lib/text";
 
 // Roles
 
-export function findRoleById(id: string) {
-  return roles.find((role) => role.id === id);
+export function findRoleById<T extends Pick<Role, "id">>(
+  list: T[],
+  id: string,
+) {
+  return list.find((role) => role.id === id);
 }
 
 export function getRoleTone({ key }: Pick<Role, "key">) {
@@ -27,8 +29,8 @@ export function getRoleTone({ key }: Pick<Role, "key">) {
 }
 
 /** "Técnico", o "" si el rol no existe. */
-export function getRoleName(roleId: string) {
-  return findRoleById(roleId)?.name ?? "";
+export function getRoleName(list: Pick<Role, "id" | "name">[], roleId: string) {
+  return findRoleById(list, roleId)?.name ?? "";
 }
 
 export function isAdminRole({ key }: Pick<Role, "key">) {
@@ -206,33 +208,44 @@ export type RoleKeyError = "empty" | "taken";
 
 export const ROLE_NAME_MAX_LENGTH = 20;
 
-/** Otro rol lo tiene, sin mayúsculas ni tildes; `excludeId` es el propio. */
-export function isRoleNameTaken(name: string, excludeId?: string) {
+type RoleNames = Pick<Role, "id" | "name">[];
+type RoleKeys = Pick<Role, "key">[];
+
+/** Otro rol de `list` lo tiene, sin mayúsculas ni tildes; `excludeId` es el propio. */
+export function isRoleNameTaken(
+  list: RoleNames,
+  name: string,
+  excludeId?: string,
+) {
   const text = normalizeText(name);
-  return roles.some(
+  return list.some(
     (role) => role.id !== excludeId && normalizeText(role.name) === text,
   );
 }
 
-export function isRoleKeyTaken(key: string) {
-  return roles.some((role) => role.key === key);
+export function isRoleKeyTaken(list: RoleKeys, key: string) {
+  return list.some((role) => role.key === key);
 }
 
 export function getRoleNameError(
+  list: RoleNames,
   name: string,
   excludeId?: string,
 ): RoleNameError | undefined {
   const text = name.trim();
   if (!text) return "empty";
   if (text.length > ROLE_NAME_MAX_LENGTH) return "tooLong";
-  if (isRoleNameTaken(text, excludeId)) return "taken";
+  if (isRoleNameTaken(list, text, excludeId)) return "taken";
   return undefined;
 }
 
 /** Solo en el alta: la edición no cambia la clave. */
-export function getRoleKeyError(key: string): RoleKeyError | undefined {
+export function getRoleKeyError(
+  list: RoleKeys,
+  key: string,
+): RoleKeyError | undefined {
   if (!key) return "empty";
-  if (isRoleKeyTaken(key)) return "taken";
+  if (isRoleKeyTaken(list, key)) return "taken";
   return undefined;
 }
 

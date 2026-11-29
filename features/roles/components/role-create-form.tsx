@@ -10,7 +10,7 @@ import { CheckIcon } from "@/components/icons";
 import { PermissionMatrix } from "@/features/roles/components/permission-matrix";
 import { PermissionPresets } from "@/features/roles/components/permission-presets";
 import { RoleSummary } from "@/features/roles/components/role-summary";
-import type { RoleFormValues } from "@/features/roles/types/role";
+import type { Role, RoleFormValues } from "@/features/roles/types/role";
 import {
   type RoleKeyError,
   type RoleNameError,
@@ -22,9 +22,9 @@ import {
 } from "@/features/roles/utils";
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
-export function RoleCreateForm() {
+export function RoleCreateForm({ roles }: { roles: Role[] }) {
   const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} />;
+  return <CreateForm key={bfcacheId} roles={roles} />;
 }
 
 const EMPTY_VALUES: RoleFormValues = {
@@ -40,10 +40,10 @@ const NAME_MESSAGES: Record<RoleNameError, string> = {
 };
 
 /** Un solo error, en el orden de prioridad del nombre y luego de la clave. */
-function getNameError(name: string, key: string) {
-  const nameError = getRoleNameError(name);
+function getNameError(roles: Role[], name: string, key: string) {
+  const nameError = getRoleNameError(roles, name);
   if (nameError) return NAME_MESSAGES[nameError];
-  const keyError: RoleKeyError | undefined = getRoleKeyError(key);
+  const keyError: RoleKeyError | undefined = getRoleKeyError(roles, key);
   if (keyError === "empty") {
     return "El nombre necesita al menos una letra o un número.";
   }
@@ -51,7 +51,7 @@ function getNameError(name: string, key: string) {
   return undefined;
 }
 
-function CreateForm() {
+function CreateForm({ roles }: { roles: Role[] }) {
   const id = useId();
   const [values, setValues] = useState(EMPTY_VALUES);
   // `null` cuando se toca la matriz: ninguna plantilla queda pulsada.
@@ -63,7 +63,7 @@ function CreateForm() {
   } | null>(null);
 
   const key = generateRoleKey(values.name);
-  const nameError = getNameError(values.name, key);
+  const nameError = getNameError(roles, values.name, key);
 
   function change(changes: Partial<RoleFormValues>) {
     setValues((current) => ({ ...current, ...changes }));

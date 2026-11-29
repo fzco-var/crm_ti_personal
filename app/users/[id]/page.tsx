@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { roles } from "@/data/roles";
+import { getSampleRoles } from "@/features/roles/sample-roles";
 import { UserEditForm } from "@/features/users/components/user-edit-form";
 import { getUserById } from "@/features/users/queries";
 
@@ -44,5 +44,11 @@ async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
   const user = await getUserById(id);
   if (!user) notFound();
 
-  return <UserEditForm user={user} roles={roles} created={created === "1"} />;
+  return (
+    <UserEditForm
+      user={user}
+      roles={getSampleRoles()}
+      created={created === "1"}
+    />
+  );
 }

@@ -26,6 +26,7 @@ import {
   isAdminRole,
 } from "@/features/roles/utils";
 import { addDays, formatDate } from "@/features/tickets/utils";
+import { daysSince } from "@/features/users/utils";
 
 const NAME_MESSAGES: Record<RoleNameError, string> = {
   empty: "El nombre no puede quedar vacío.",
@@ -73,9 +74,12 @@ function getChangesText(changes: ReturnType<typeof getRoleFormChanges>) {
  */
 export function RoleEditForm({
   role,
+  roles,
   roleUsers,
 }: {
   role: Role;
+  /** Todos los roles, para validar el nombre repetido. */
+  roles: Role[];
   /** Usuarios de la base; se filtran por este rol. */
   roleUsers: RoleUser[];
 }) {
@@ -92,16 +96,24 @@ export function RoleEditForm({
     );
   }
   return (
-    <EditForm key={bfcacheId} role={role} roleUsers={roleUsers} today={today} />
+    <EditForm
+      key={bfcacheId}
+      role={role}
+      roles={roles}
+      roleUsers={roleUsers}
+      today={today}
+    />
   );
 }
 
 function EditForm({
   role,
+  roles,
   roleUsers,
   today,
 }: {
   role: Role;
+  roles: Role[];
   roleUsers: RoleUser[];
   today: string;
 }) {
@@ -120,7 +132,7 @@ function EditForm({
   const permissionsChanged =
     changes.added.length > 0 || changes.removed.length > 0;
   const dirty = changes.name || changes.description || permissionsChanged;
-  const nameErrorCode = getRoleNameError(values.name, saved.id);
+  const nameErrorCode = getRoleNameError(roles, values.name, saved.id);
   const nameError =
     tried && nameErrorCode ? NAME_MESSAGES[nameErrorCode] : undefined;
 
@@ -134,7 +146,7 @@ function EditForm({
       return;
     }
     const next = { ...values, name: values.name.trim() };
-    setSaved({ ...saved, ...next, updatedDaysAgo: 0 });
+    setSaved({ ...saved, ...next, updatedAt: new Date().toISOString() });
     setValues(next);
     setTried(false);
     setNotice(
@@ -184,9 +196,11 @@ function EditForm({
             )}
           </div>
           <span className="text-sm text-ink-muted">
-            Creado el {formatDate(addDays(today, -saved.createdDaysAgo))} ·
-            última modificación {formatDaysAgo(today, saved.updatedDaysAgo)} por
-            Martín Vidal
+            Creado el{" "}
+            {formatDate(addDays(today, -daysSince(today, saved.createdAt)))} ·
+            última modificación{" "}
+            {formatDaysAgo(today, daysSince(today, saved.updatedAt))} por Martín
+            Vidal
           </span>
         </div>
         <div className="flex flex-wrap gap-2.5">

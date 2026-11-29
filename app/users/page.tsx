@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { roles } from "@/data/roles";
+import { getSampleRoles } from "@/features/roles/sample-roles";
 import { UsersList } from "@/features/users/components/users-list";
 import { listUsers } from "@/features/users/queries";
 
@@ -27,5 +27,5 @@ export default function UsersPage() {
 async function UsersData() {
   await connection();
   const users = await listUsers();
-  return <UsersList users={users} roles={roles} />;
+  return <UsersList users={users} roles={getSampleRoles()} />;
 }

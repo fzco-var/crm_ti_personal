@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { PencilIcon, ResetIcon } from "@/components/icons";
 import { RoleBadge } from "@/features/roles/components/role-badge";
+import type { Role } from "@/features/roles/types/role";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import type { User } from "@/features/users/types/user";
@@ -25,10 +26,12 @@ const COLUMNS = [
 /** `today` sale de `useToday`: los días de la contraseña se calculan en el navegador. */
 export function UsersTable({
   users,
+  roles,
   today,
   onResetPassword,
 }: {
   users: User[];
+  roles: Role[];
   today: string;
   onResetPassword: (user: User) => void;
 }) {
@@ -57,6 +60,7 @@ export function UsersTable({
             <UserRow
               key={user.id}
               user={user}
+              role={getUserRole(roles, user)}
               today={today}
               onResetPassword={() => onResetPassword(user)}
             />
@@ -69,16 +73,17 @@ export function UsersTable({
 
 function UserRow({
   user,
+  role,
   today,
   onResetPassword,
 }: {
   user: User;
+  role: Role | undefined;
   today: string;
   onResetPassword: () => void;
 }) {
   const name = getFullName(user);
   const isCurrent = user.id === CURRENT_USER_ID;
-  const role = getUserRole(user);
 
   return (
     <tr>

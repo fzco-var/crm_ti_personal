@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { roles } from "@/data/roles";
 import { RoleEditForm } from "@/features/roles/components/role-edit-form";
+import { getSampleRoles } from "@/features/roles/sample-roles";
 import { findRoleById } from "@/features/roles/utils";
 import { listRoleUsers } from "@/features/users/queries";
 
@@ -15,7 +16,9 @@ export async function generateMetadata({
   params,
 }: PageProps<"/roles/[id]">): Promise<Metadata> {
   const { id } = await params;
-  return { title: findRoleById(id) ? "Editar rol" : "Rol no encontrado" };
+  return {
+    title: findRoleById(roles, id) ? "Editar rol" : "Rol no encontrado",
+  };
 }
 
 export default function EditRolePage({ params }: PageProps<"/roles/[id]">) {
@@ -37,9 +40,10 @@ export default function EditRolePage({ params }: PageProps<"/roles/[id]">) {
 /** El rol sale de data/roles.ts; sus usuarios, de la base en cada petición. */
 async function RoleData({ params }: Pick<PageProps<"/roles/[id]">, "params">) {
   const { id } = await params;
-  const role = findRoleById(id);
-  if (!role) notFound();
   await connection();
+  const list = getSampleRoles();
+  const role = findRoleById(list, id);
+  if (!role) notFound();
   const roleUsers = await listRoleUsers();
-  return <RoleEditForm role={role} roleUsers={roleUsers} />;
+  return <RoleEditForm role={role} roles={list} roleUsers={roleUsers} />;
 }
