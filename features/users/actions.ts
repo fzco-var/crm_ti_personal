@@ -208,6 +208,40 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
 }
 
 /**
+ * Borra al usuario. En una transacción, primero deja sin usuario sus tickets
+ * asignados y su historial (todas las relaciones son `NoAction`), y así los
+ * conserva. La cuenta propia no se puede eliminar.
+ */
+export async function deleteUser(id: string): Promise<UserActionResult> {
+  const parsedId = userIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: USER_GONE };
+  const userId = parsedId.data;
+  if (userId === CURRENT_USER_ID) {
+    return { ok: false, formError: "No puedes eliminar tu propia cuenta." };
+  }
+
+  try {
+    await db.$transaction([
+      db.tickets.updateMany({
+        where: { assignee_id: userId },
+        data: { assignee_id: null },
+      }),
+      db.ticket_activity.updateMany({
+        where: { id_user: userId },
+        data: { id_user: null },
+      }),
+      db.users.delete({ where: { id_user: userId } }),
+    ]);
+  } catch (error) {
+    return handleWriteError("deleteUser", error);
+  }
+  // Sin revalidatePath: haría que Next volviera a pedir la página actual, que
+  // ya no encuentra al usuario y sustituye el aviso por "Usuario no encontrado".
+  // /users y /roles leen la base en cada petición, así que al volver ya no aparece.
+  return { ok: true };
+}
+
+/**
  * Actualiza los campos. Con `temporaryPassword`, cambia la contraseña y la
  * marca como temporal desde ahora. La cuenta propia no puede cambiar su rol.
  */

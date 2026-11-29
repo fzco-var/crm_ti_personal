@@ -174,7 +174,7 @@ Reglas comunes:
 - El error `P2002` de Prisma pasa a "Ese nombre de usuario ya existe." o "Ese email ya está en uso.", según la restricción.
 - Cualquier otro error de la base da `formError` "No pudimos guardar los cambios. Inténtalo de nuevo.", y el error se registra en el servidor sin los valores del formulario.
 - Con `id = CURRENT_USER_ID`, `updateUser` rechaza un `roleId` distinto del guardado con "No puedes cambiar el rol de tu propia cuenta.", `setUserActive(false)` con "No puedes desactivar tu propia cuenta." y `deleteUser` con "No puedes eliminar tu propia cuenta.".
-- Tras escribir, `revalidatePath("/users", "layout")` y `revalidatePath("/roles", "layout")`.
+- Tras escribir, `revalidatePath("/users", "layout")` y `revalidatePath("/roles", "layout")`, salvo en `deleteUser`: cualquier `revalidatePath` en la acción vuelve a pedir la página actual, que ya no encuentra al usuario y sustituye el aviso por "Usuario no encontrado". `/users` y `/roles` leen la base en cada petición, así que al volver a ellas ya no aparece (decidido al implementar el paso 12).
 
 ### Consultas
 

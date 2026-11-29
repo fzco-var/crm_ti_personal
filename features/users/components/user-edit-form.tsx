@@ -577,6 +577,7 @@ function EditForm({
           </RolePicker>
 
           <UserDangerZone
+            userId={account.id}
             active={account.active}
             username={account.username}
             isCurrentUser={isCurrentUser}
@@ -589,11 +590,13 @@ function EditForm({
                   : "Cuenta reactivada.",
               )
             }
-            onDelete={() => {
-              // Sin persistencia: bloquea la pantalla y enlaza al listado.
+            onDeleteStart={() => setFormError("")}
+            onDeleted={() => {
+              // Bloquea la pantalla y enlaza al listado.
               setDeleted(true);
               setNotice(`Usuario @${account.username} eliminado.`);
             }}
+            onDeleteError={setFormError}
           />
         </div>
         <UserSecurity
