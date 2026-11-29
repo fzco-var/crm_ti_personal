@@ -1,3 +1,10 @@
+import type { z } from "zod";
+import type {
+  createUserSchema,
+  updateUserSchema,
+  userFieldsSchema,
+} from "@/features/users/schemas";
+
 export interface UserSession {
   device: string; // "Chrome · macOS"
   ip: string;
@@ -9,7 +16,8 @@ export interface UserActivity {
   daysAgo: number;
 }
 
-export interface User {
+// Usuario de data/users.ts, solo para el seed y el login simulado.
+export interface SampleUser {
   id: string; // UUID
   firstName: string;
   lastName: string;
@@ -26,16 +34,45 @@ export interface User {
   lastAccessDaysAgo: number | null; // null es "nunca"
 }
 
-// Valores editables; el alta admite `roleId` vacío.
-export interface UserFormValues {
+// Usuario de la base, tal como lo recibe el frontend.
+export interface User {
+  id: string; // UUID
   firstName: string;
   lastName: string;
-  username: string;
-  email: string;
-  roleId: string;
+  username: string; // sin "@", en minúsculas
+  email: string; // en minúsculas
+  roleId: string; // "" si id_rol es null
+  active: boolean;
+  passwordTemporary: boolean;
+  passwordChangedAt: string; // ISO 8601
+  twoFactorActive: boolean; // false es "Pendiente"
+  createdAt: string; // ISO 8601
+  lastAccessAt: string | null; // null es "nunca"
 }
 
-export interface UserCreateValues extends UserFormValues {
-  password: string;
-  forcePasswordChange: boolean;
-}
+// Campos que puede marcar el servidor. Los errores son códigos
+// ("empty", "invalid", "tooLong", "tooShort", "taken") que traduce cada formulario.
+export type UserActionField =
+  | "firstName"
+  | "lastName"
+  | "username"
+  | "email"
+  | "roleId"
+  | "password"
+  | "temporaryPassword";
+
+// Resultado de las acciones de features/users/actions.ts. Nunca lleva `password`.
+export type UserActionResult =
+  | { ok: true; user?: User }
+  | {
+      ok: false;
+      fieldErrors?: Partial<Record<UserActionField, string>>;
+      formError?: string;
+    };
+
+// Valores editables; el alta admite `roleId` vacío hasta validar.
+export type UserFormValues = z.input<typeof userFieldsSchema>;
+
+export type UserCreateValues = z.input<typeof createUserSchema>;
+
+export type UserUpdateValues = z.input<typeof updateUserSchema>;

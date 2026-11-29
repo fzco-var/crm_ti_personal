@@ -7,6 +7,7 @@ import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import type { User } from "@/features/users/types/user";
 import {
+  daysSince,
   formatPasswordAge,
   getFullName,
   getUserRole,
@@ -21,11 +22,14 @@ const COLUMNS = [
   { label: "Rol", className: "" },
 ];
 
+/** `today` sale de `useToday`: los días de la contraseña se calculan en el navegador. */
 export function UsersTable({
   users,
+  today,
   onResetPassword,
 }: {
   users: User[];
+  today: string;
   onResetPassword: (user: User) => void;
 }) {
   return (
@@ -53,6 +57,7 @@ export function UsersTable({
             <UserRow
               key={user.id}
               user={user}
+              today={today}
               onResetPassword={() => onResetPassword(user)}
             />
           ))}
@@ -64,9 +69,11 @@ export function UsersTable({
 
 function UserRow({
   user,
+  today,
   onResetPassword,
 }: {
   user: User;
+  today: string;
   onResetPassword: () => void;
 }) {
   const name = getFullName(user);
@@ -121,7 +128,7 @@ function UserRow({
             >
               {user.passwordTemporary
                 ? "Temporal, aún sin cambiar"
-                : `Cambiada ${formatPasswordAge(user.passwordChangedDaysAgo)}`}
+                : `Cambiada ${formatPasswordAge(daysSince(today, user.passwordChangedAt))}`}
             </span>
           </span>
           <button

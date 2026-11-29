@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { TextField } from "@/components/form-field";
@@ -12,13 +12,16 @@ import { RolePicker } from "@/features/users/components/role-picker";
 import { UserPreview } from "@/features/users/components/user-preview";
 import { UsernameField } from "@/features/users/components/username-field";
 import type { Role } from "@/features/roles/types/role";
-import { getRoleName } from "@/features/roles/utils";
-import type { UserCreateValues } from "@/features/users/types/user";
+import { createUser } from "@/features/users/actions";
+import type {
+  UserActionField,
+  UserCreateValues,
+} from "@/features/users/types/user";
 import {
   type UserField,
   type UserFieldError,
+  getPasswordError,
   getUserFieldErrors,
-  isValidPassword,
   suggestUsername,
 } from "@/features/users/utils";
 
@@ -38,13 +41,16 @@ const EMPTY_VALUES: UserCreateValues = {
   forcePasswordChange: true,
 };
 
-// Nombre y apellido solo pueden quedar vacíos.
+// "taken" solo lo da el servidor.
 const FIELD_MESSAGES: Record<
   UserField,
   Partial<Record<UserFieldError, string>>
 > = {
-  firstName: { empty: "Escribe el nombre." },
-  lastName: { empty: "Escribe el apellido." },
+  firstName: { empty: "Escribe el nombre.", tooLong: "Máximo 30 caracteres." },
+  lastName: {
+    empty: "Escribe el apellido.",
+    tooLong: "Máximo 30 caracteres.",
+  },
   username: {
     empty: "Elige un nombre de usuario.",
     invalid:
@@ -54,11 +60,70 @@ const FIELD_MESSAGES: Record<
   email: {
     empty: "Escribe el email.",
     invalid: "Ese email no parece válido.",
+    tooLong: "Máximo 255 caracteres.",
     taken: "Ese email ya está en uso.",
   },
 };
 
+function getPasswordMessage(password: string) {
+  switch (getPasswordError(password)) {
+    case "empty":
+      return "Escribe o genera una contraseña.";
+    case "tooShort":
+      return `Tiene ${password.length} caracteres; necesita al menos 12.`;
+    case "tooLong":
+      return "Máximo 128 caracteres.";
+  }
+}
+
 type CreateErrors = Partial<Record<UserField | "password" | "roleId", string>>;
+
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+interface ServerResult {
+  submitted: UserCreateValues;
+  fieldErrors: Partial<Record<UserActionField, string>>;
+  formError: string;
+}
+
+/** Traduce los códigos del servidor con los mismos textos que el cliente. */
+function getServerMessage(field: keyof CreateErrors, code: string) {
+  if (field === "roleId") return "Elige un rol válido.";
+  if (field === "password") {
+    return code === "tooLong"
+      ? "Máximo 128 caracteres."
+      : "Necesita al menos 12 caracteres.";
+  }
+  return (
+    FIELD_MESSAGES[field][code as UserFieldError] ??
+    FIELD_MESSAGES[field].invalid ??
+    FIELD_MESSAGES[field].empty
+  );
+}
+
+const CREATE_FIELDS: (keyof CreateErrors)[] = [
+  "firstName",
+  "lastName",
+  "username",
+  "email",
+  "password",
+  "roleId",
+];
+
+/** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
+function getServerErrors(
+  result: ServerResult | null,
+  values: UserCreateValues,
+): CreateErrors {
+  const errors: CreateErrors = {};
+  if (!result) return errors;
+  for (const field of CREATE_FIELDS) {
+    const code = result.fieldErrors[field];
+    if (code && values[field] === result.submitted[field]) {
+      errors[field] = getServerMessage(field, code);
+    }
+  }
+  return errors;
+}
 
 /** Los errores aparecen al primer intento de guardar. */
 function getErrors(values: UserCreateValues): CreateErrors {
@@ -68,11 +133,8 @@ function getErrors(values: UserCreateValues): CreateErrors {
     const error = fieldErrors[field];
     if (error) errors[field] = FIELD_MESSAGES[field][error];
   }
-  if (!values.password) {
-    errors.password = "Escribe o genera una contraseña.";
-  } else if (!isValidPassword(values.password)) {
-    errors.password = `Tiene ${values.password.length} caracteres; necesita al menos 12.`;
-  }
+  const passwordMessage = getPasswordMessage(values.password);
+  if (passwordMessage) errors.password = passwordMessage;
   if (!values.roleId) errors.roleId = "Elige un rol para el usuario.";
   return errors;
 }
@@ -83,7 +145,8 @@ function CreateForm({ roles }: { roles: Role[] }) {
   // El usuario se sugiere a partir del nombre hasta que se edita el campo.
   const [usernameEdited, setUsernameEdited] = useState(false);
   const [tried, setTried] = useState(false);
-  const [savedText, setSavedText] = useState("");
+  const [serverResult, setServerResult] = useState<ServerResult | null>(null);
+  const [pending, startTransition] = useTransition();
 
   const effective: UserCreateValues = usernameEdited
     ? values
@@ -93,22 +156,30 @@ function CreateForm({ roles }: { roles: Role[] }) {
       };
   const allErrors = getErrors(effective);
   const isValid = Object.keys(allErrors).length === 0;
-  const errors = tried ? allErrors : {};
+  const serverErrors = getServerErrors(serverResult, effective);
+  const errors = { ...serverErrors, ...(tried ? allErrors : {}) };
+  const hasFieldErrors = Object.keys(errors).length > 0;
 
   function change(changes: Partial<UserCreateValues>) {
     setValues((current) => ({ ...current, ...changes }));
-    setSavedText("");
   }
 
-  /** Sin persistencia: muestra el aviso, conserva los valores y no añade el usuario. */
+  /** Si el servidor crea el usuario, redirige a su edición con `?created=1`. */
   function save() {
     // La sugerencia solo se detiene al editar el campo, no al guardar.
     setTried(true);
-    setSavedText(
-      isValid
-        ? `Usuario @${effective.username} creado con el rol ${getRoleName(effective.roleId)}.`
-        : "",
-    );
+    if (!isValid || pending) return;
+    const submitted = effective;
+    startTransition(async () => {
+      const result = await createUser(submitted);
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+      }
+    });
   }
 
   return (
@@ -135,30 +206,22 @@ function CreateForm({ roles }: { roles: Role[] }) {
           <Link href="/users" className="crm-btn crm-btn-secondary">
             Cancelar
           </Link>
-          <button type="submit" className="crm-btn crm-btn-primary">
+          <button
+            type="submit"
+            className="crm-btn crm-btn-primary"
+            disabled={pending}
+          >
             <CheckIcon />
-            Crear usuario
+            {pending ? "Creando…" : "Crear usuario"}
           </button>
         </div>
       </div>
 
-      {savedText && (
-        <Alert
-          variant="success"
-          action={
-            <Link
-              href="/users"
-              className="crm-hit font-bold text-tone-green-fg underline"
-            >
-              Ver listado
-            </Link>
-          }
-        >
-          {savedText}
-        </Alert>
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
-      {tried && !isValid && (
+      {tried && hasFieldErrors && (
         <Alert variant="danger">
           Revisa los campos marcados antes de crear el usuario.
         </Alert>

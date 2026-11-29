@@ -1,5 +1,4 @@
 import { roles } from "@/data/roles";
-import { users } from "@/data/users";
 import {
   ADMIN_ROLE_KEY,
   PERMISSION_ACTIONS,
@@ -13,6 +12,7 @@ import type {
   PermissionModule,
   Role,
   RoleFormValues,
+  RoleUser,
 } from "@/features/roles/types/role";
 import { normalizeText } from "@/lib/text";
 
@@ -35,12 +35,9 @@ export function isAdminRole({ key }: Pick<Role, "key">) {
   return key === ADMIN_ROLE_KEY;
 }
 
-/** Usuarios de `data/users.ts` con ese rol, en su orden, activos o no. */
-/** Usuario de `data/users.ts`; el tipo sale de los datos para no importar `features/users/types`. */
-export type RoleUser = (typeof users)[number];
-
-export function getRoleUsers(roleId: string) {
-  return users.filter((user) => user.roleId === roleId);
+/** Usuarios de `list` con ese rol, en su orden, activos o no. */
+export function getRoleUsers(list: RoleUser[], roleId: string) {
+  return list.filter((user) => user.roleId === roleId);
 }
 
 /** Ni del sistema ni con usuarios. */

@@ -14,9 +14,8 @@ import {
   PERMISSION_MODULES,
   PERMISSION_TOTAL,
 } from "@/features/roles/constants";
-import type { Role } from "@/features/roles/types/role";
+import type { Role, RoleUser } from "@/features/roles/types/role";
 import {
-  type RoleUser,
   canDeleteRole,
   countModulePermissions,
   getModuleSummary,

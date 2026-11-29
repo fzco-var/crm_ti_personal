@@ -1,4 +1,4 @@
-import type { User } from "@/features/users/types/user";
+import type { SampleUser } from "@/features/users/types/user";
 
 // UUID de data/roles.ts; este archivo solo importa tipos.
 const ADMIN_ROLE_ID = "28dd3057-0fda-4407-bce7-8f251136b529";
@@ -16,9 +16,9 @@ const DEFAULTS = {
   activity: [],
   createdDaysAgo: 120,
   lastAccessDaysAgo: 1,
-} satisfies Partial<User>;
+} satisfies Partial<SampleUser>;
 
-export const users: User[] = [
+export const users: SampleUser[] = [
   {
     ...DEFAULTS,
     // CURRENT_USER_ID

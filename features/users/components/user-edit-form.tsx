@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { TextField } from "@/components/form-field";
@@ -17,17 +17,29 @@ import { UsernameField } from "@/features/users/components/username-field";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import type { Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
-import type { User, UserFormValues } from "@/features/users/types/user";
+import {
+  resetTwoFactor,
+  setUserActive,
+  updateUser,
+} from "@/features/users/actions";
+import type {
+  User,
+  UserActionField,
+  UserActionResult,
+  UserFormValues,
+} from "@/features/users/types/user";
 import {
   type UserField,
   type UserFieldError,
+  daysSince,
   formatLastAccess,
   formatPasswordAge,
   getFullName,
+  getPasswordError,
   getUserFieldErrors,
-  isValidPassword,
+  toLocalDateKey,
 } from "@/features/users/utils";
-import { addDays, formatDate } from "@/features/tickets/utils";
+import { formatDate } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
 
 type ChangeKey = keyof UserFormValues;
@@ -41,13 +53,20 @@ const CHANGE_LABELS: [ChangeKey, string][] = [
   ["roleId", "rol"],
 ];
 
-// Mensajes de la plantilla de edición, más los de repetidos del alta.
+// Mensajes de la plantilla de edición, más los de repetidos del alta, que
+// solo da el servidor.
 const FIELD_MESSAGES: Record<
   UserField,
   Partial<Record<UserFieldError, string>>
 > = {
-  firstName: { empty: "El nombre no puede quedar vacío." },
-  lastName: { empty: "El apellido no puede quedar vacío." },
+  firstName: {
+    empty: "El nombre no puede quedar vacío.",
+    tooLong: "Máximo 30 caracteres.",
+  },
+  lastName: {
+    empty: "El apellido no puede quedar vacío.",
+    tooLong: "Máximo 30 caracteres.",
+  },
   username: {
     empty: "De 3 a 24 caracteres: minúsculas, números, punto o guion bajo.",
     invalid: "De 3 a 24 caracteres: minúsculas, números, punto o guion bajo.",
@@ -56,11 +75,59 @@ const FIELD_MESSAGES: Record<
   email: {
     empty: "Ese email no parece válido.",
     invalid: "Ese email no parece válido.",
+    tooLong: "Máximo 255 caracteres.",
     taken: "Ese email ya está en uso.",
   },
 };
 
-type EditErrors = Partial<Record<UserField | "tempPassword", string>>;
+type EditErrors = Partial<
+  Record<UserField | "roleId" | "tempPassword", string>
+>;
+
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+interface ServerResult {
+  submitted: UserFormValues & { tempPassword: string };
+  fieldErrors: Partial<Record<UserActionField, string>>;
+}
+
+const SERVER_FIELDS: [UserActionField, keyof EditErrors][] = [
+  ["firstName", "firstName"],
+  ["lastName", "lastName"],
+  ["username", "username"],
+  ["email", "email"],
+  ["roleId", "roleId"],
+  ["temporaryPassword", "tempPassword"],
+];
+
+function getServerMessage(field: keyof EditErrors, code: string) {
+  if (field === "roleId") return "Elige un rol válido.";
+  if (field === "tempPassword") {
+    return code === "tooLong"
+      ? "Máximo 128 caracteres."
+      : "Necesita al menos 12 caracteres.";
+  }
+  return (
+    FIELD_MESSAGES[field][code as UserFieldError] ??
+    FIELD_MESSAGES[field].invalid ??
+    FIELD_MESSAGES[field].empty
+  );
+}
+
+/** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
+function getServerErrors(
+  result: ServerResult | null,
+  current: ServerResult["submitted"],
+): EditErrors {
+  const errors: EditErrors = {};
+  if (!result) return errors;
+  for (const [serverField, field] of SERVER_FIELDS) {
+    const code = result.fieldErrors[serverField];
+    if (code && current[field] === result.submitted[field]) {
+      errors[field] = getServerMessage(field, code);
+    }
+  }
+  return errors;
+}
 
 function toFormValues(user: User): UserFormValues {
   return {
@@ -88,19 +155,18 @@ function getChanges(
 }
 
 /** Una contraseña temporal vacía no cuenta; con menos de 12 caracteres, impide guardar. */
-function getErrors(
-  values: UserFormValues,
-  userId: string,
-  tempPassword: string,
-): EditErrors {
+function getErrors(values: UserFormValues, tempPassword: string): EditErrors {
   const errors: EditErrors = {};
-  const fieldErrors = getUserFieldErrors(values, userId);
+  const fieldErrors = getUserFieldErrors(values);
   for (const field of Object.keys(fieldErrors) as UserField[]) {
     const error = fieldErrors[field];
     if (error) errors[field] = FIELD_MESSAGES[field][error];
   }
-  if (tempPassword && !isValidPassword(tempPassword)) {
+  const passwordError = tempPassword ? getPasswordError(tempPassword) : null;
+  if (passwordError === "tooShort") {
     errors.tempPassword = "Necesita al menos 12 caracteres.";
+  } else if (passwordError === "tooLong") {
+    errors.tempPassword = "Máximo 128 caracteres.";
   }
   return errors;
 }
@@ -109,7 +175,16 @@ function getErrors(
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function UserEditForm({ user, roles }: { user: User; roles: Role[] }) {
+export function UserEditForm({
+  user,
+  roles,
+  created = false,
+}: {
+  user: User;
+  roles: Role[];
+  /** Viene del alta: muestra "Usuario @… creado con el rol …". */
+  created?: boolean;
+}) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -122,17 +197,27 @@ export function UserEditForm({ user, roles }: { user: User; roles: Role[] }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} user={user} roles={roles} today={today} />;
+  return (
+    <EditForm
+      key={bfcacheId}
+      user={user}
+      roles={roles}
+      today={today}
+      created={created}
+    />
+  );
 }
 
 function EditForm({
   user,
   roles,
   today,
+  created,
 }: {
   user: User;
   roles: Role[];
   today: string;
+  created: boolean;
 }) {
   const id = useId();
   // El usuario guardado. Las acciones inmediatas lo cambian sin pasar por "Guardar".
@@ -144,17 +229,28 @@ function EditForm({
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
   const [deleted, setDeleted] = useState(false);
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [createdOpen, setCreatedOpen] = useState(created);
+  const [serverResult, setServerResult] = useState<ServerResult | null>(null);
+  const [formError, setFormError] = useState("");
+  const [pending, startTransition] = useTransition();
 
   const isCurrentUser = account.id === CURRENT_USER_ID;
   const activeTempPassword = tempOpen ? tempPassword : "";
   const changes = getChanges(values, original, Boolean(activeTempPassword));
-  const allErrors = getErrors(values, account.id, activeTempPassword);
+  const allErrors = getErrors(values, activeTempPassword);
   const isValid = Object.keys(allErrors).length === 0;
-  const errors = tried ? allErrors : {};
+  const serverErrors = getServerErrors(serverResult, {
+    ...values,
+    tempPassword: activeTempPassword,
+  });
+  const errors = { ...serverErrors, ...(tried ? allErrors : {}) };
+  const hasFieldErrors = Object.keys(errors).length > 0;
   const fullName = getFullName(account);
 
   function change(patch: Partial<UserFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    setCreatedOpen(false);
   }
 
   function closeTempPassword() {
@@ -162,30 +258,65 @@ function EditForm({
     setTempPassword("");
   }
 
+  /** Al guardar, el usuario que devuelve el servidor pasa a ser el guardado. */
   function save() {
     if (!isValid) {
       setTried(true);
       return;
     }
-    // Con contraseña temporal, pasa a temporal "hoy" y se cierran las sesiones.
-    setAccount({
-      ...account,
-      ...values,
-      ...(activeTempPassword && {
-        passwordTemporary: true,
-        passwordChangedDaysAgo: 0,
-        sessions: [],
-      }),
+    if (pending) return;
+    const submitted = { ...values, tempPassword: activeTempPassword };
+    const count = changes.length;
+    setFormError("");
+    startTransition(async () => {
+      const result = await updateUser({
+        id: account.id,
+        ...values,
+        ...(activeTempPassword && { temporaryPassword: activeTempPassword }),
+      });
+      if (!result.ok) {
+        setServerResult({ submitted, fieldErrors: result.fieldErrors ?? {} });
+        setFormError(result.formError ?? "");
+        setTried(true);
+        return;
+      }
+      if (result.user) {
+        setAccount(result.user);
+        setValues(toFormValues(result.user));
+      }
+      setServerResult(null);
+      setNotice(`Cambios guardados (${count}).`);
+      closeTempPassword();
+      setTried(false);
     });
-    setNotice(`Cambios guardados (${changes.length}).`);
-    closeTempPassword();
-    setTried(false);
+  }
+
+  /**
+   * Acciones que no pasan por "Guardar". El aviso solo aparece si responden
+   * `ok`; si fallan, se muestra su `formError` y la pantalla no cambia.
+   */
+  function runImmediate(
+    action: () => Promise<UserActionResult>,
+    successNotice: string,
+  ) {
+    if (pending) return;
+    setFormError("");
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) {
+        setFormError(result.formError ?? "");
+        return;
+      }
+      if (result.user) setAccount(result.user);
+      setNotice(successNotice);
+    });
   }
 
   function discard() {
     setValues(original);
     closeTempPassword();
     setTried(false);
+    setServerResult(null);
   }
 
   return (
@@ -220,9 +351,14 @@ function EditForm({
               <span className="text-sm text-ink-muted">
                 {fullName} ·{" "}
                 <span className="font-mono">@{account.username}</span> · creado
-                el {formatDate(addDays(today, -account.createdDaysAgo))} ·
-                último acceso{" "}
-                {formatLastAccess(today, account.lastAccessDaysAgo)}
+                el {formatDate(toLocalDateKey(account.createdAt))} · último
+                acceso{" "}
+                {formatLastAccess(
+                  today,
+                  account.lastAccessAt === null
+                    ? null
+                    : daysSince(today, account.lastAccessAt),
+                )}
               </span>
             </div>
           </div>
@@ -233,10 +369,10 @@ function EditForm({
             <button
               type="submit"
               className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || deleted}
+              disabled={changes.length === 0 || deleted || pending}
             >
               <CheckIcon />
-              Guardar cambios
+              {pending ? "Guardando…" : "Guardar cambios"}
             </button>
           </div>
         </div>
@@ -265,6 +401,13 @@ function EditForm({
         </div>
       )}
 
+      {createdOpen && (
+        <Alert variant="success" onClose={() => setCreatedOpen(false)}>
+          Usuario @{account.username} creado con el rol{" "}
+          {getRoleName(account.roleId)}.
+        </Alert>
+      )}
+
       {notice && (
         <Alert
           variant="success"
@@ -284,7 +427,9 @@ function EditForm({
         </Alert>
       )}
 
-      {tried && !isValid && (
+      {formError && !pending && <Alert variant="danger">{formError}</Alert>}
+
+      {tried && hasFieldErrors && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
         </Alert>
@@ -358,7 +503,7 @@ function EditForm({
                 <p className="text-sm text-ink-muted">
                   {account.passwordTemporary
                     ? "Temporal, aún sin cambiar."
-                    : `Cambiada ${formatPasswordAge(account.passwordChangedDaysAgo)}. Por seguridad no se puede ver.`}
+                    : `Cambiada ${formatPasswordAge(daysSince(today, account.passwordChangedAt))}. Por seguridad no se puede ver.`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -400,7 +545,10 @@ function EditForm({
                   value={tempPassword}
                   error={errors.tempPassword}
                   disabled={deleted}
-                  onChange={setTempPassword}
+                  onChange={(password) => {
+                    setTempPassword(password);
+                    setCreatedOpen(false);
+                  }}
                 >
                   <span className="text-compact text-ink-muted">
                     Se le pedirá cambiarla en su próximo inicio de sesión y se
@@ -415,6 +563,7 @@ function EditForm({
             roles={roles}
             value={values.roleId}
             savedRoleId={original.roleId}
+            error={errors.roleId}
             legend="Rol del usuario"
             disabled={isCurrentUser || deleted}
             onChange={(roleId) => change({ roleId })}
@@ -428,46 +577,37 @@ function EditForm({
           </RolePicker>
 
           <UserDangerZone
+            userId={account.id}
             active={account.active}
             username={account.username}
             isCurrentUser={isCurrentUser}
-            disabled={deleted}
-            onToggleActive={() => {
-              // Desactivar cierra las sesiones; reactivar no las recupera.
-              setAccount(
-                account.active
-                  ? { ...account, active: false, sessions: [] }
-                  : { ...account, active: true },
-              );
-              setNotice(
+            disabled={deleted || pending}
+            onToggleActive={() =>
+              runImmediate(
+                () => setUserActive(account.id, !account.active),
                 account.active
                   ? "Cuenta desactivada y sesiones cerradas."
                   : "Cuenta reactivada.",
-              );
-            }}
-            onDelete={() => {
-              // Sin persistencia: bloquea la pantalla y enlaza al listado.
+              )
+            }
+            onDeleteStart={() => setFormError("")}
+            onDeleted={() => {
+              // Bloquea la pantalla y enlaza al listado.
               setDeleted(true);
               setNotice(`Usuario @${account.username} eliminado.`);
             }}
+            onDeleteError={setFormError}
           />
         </div>
         <UserSecurity
           account={account}
-          today={today}
-          disabled={deleted}
-          onResetTwoFactor={() => {
-            setAccount({ ...account, twoFactorActive: false });
-            setNotice(
+          disabled={deleted || pending}
+          onResetTwoFactor={() =>
+            runImmediate(
+              () => resetTwoFactor(account.id),
               "2FA restablecida. Tendrá que configurarla de nuevo al entrar.",
-            );
-          }}
-          onCloseSessions={() => {
-            setAccount({ ...account, sessions: [] });
-            setNotice(
-              `Se cerraron todas las sesiones de @${account.username}.`,
-            );
-          }}
+            )
+          }
         />
       </div>
     </form>

@@ -95,15 +95,20 @@ model ticket_activity {
 }
 
 model users {
-  id_user         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  first_name      String            @db.VarChar(20)
-  last_name       String            @db.VarChar(25)
-  user_name       String            @unique @db.VarChar(20)
-  email           String            @db.VarChar(50)
-  password        String            @db.VarChar(255)
-  id_rol          String?           @db.Uuid
-  created_at      DateTime?         @db.Timestamp(6)
-  tickets         tickets[]
-  rol             rol?              @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
-  ticket_activity ticket_activity[]
+  id_user             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first_name          String            @db.VarChar(30)
+  last_name           String            @db.VarChar(30)
+  user_name           String            @unique @db.VarChar(24)
+  email               String            @unique @db.VarChar(255)
+  password            String            @db.VarChar(255)
+  id_rol              String?           @db.Uuid
+  created_at          DateTime?         @default(now()) @db.Timestamp(6)
+  active              Boolean           @default(true)
+  password_temporary  Boolean           @default(false)
+  password_changed_at DateTime          @default(now()) @db.Timestamp(6)
+  two_factor_active   Boolean           @default(false)
+  last_access_at      DateTime?         @db.Timestamp(6)
+  tickets             tickets[]
+  rol                 rol?              @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
+  ticket_activity     ticket_activity[]
 }

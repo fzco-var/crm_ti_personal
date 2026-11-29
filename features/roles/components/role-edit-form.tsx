@@ -13,7 +13,11 @@ import { RoleBadge } from "@/features/roles/components/role-badge";
 import { RoleChanges } from "@/features/roles/components/role-changes";
 import { RoleDangerZone } from "@/features/roles/components/role-danger-zone";
 import { RoleUsers } from "@/features/roles/components/role-users";
-import type { Role, RoleFormValues } from "@/features/roles/types/role";
+import type {
+  Role,
+  RoleFormValues,
+  RoleUser,
+} from "@/features/roles/types/role";
 import {
   type RoleNameError,
   getRoleFormChanges,
@@ -67,7 +71,14 @@ function getChangesText(changes: ReturnType<typeof getRoleFormChanges>) {
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function RoleEditForm({ role }: { role: Role }) {
+export function RoleEditForm({
+  role,
+  roleUsers,
+}: {
+  role: Role;
+  /** Usuarios de la base; se filtran por este rol. */
+  roleUsers: RoleUser[];
+}) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -80,10 +91,20 @@ export function RoleEditForm({ role }: { role: Role }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} role={role} today={today} />;
+  return (
+    <EditForm key={bfcacheId} role={role} roleUsers={roleUsers} today={today} />
+  );
 }
 
-function EditForm({ role, today }: { role: Role; today: string }) {
+function EditForm({
+  role,
+  roleUsers,
+  today,
+}: {
+  role: Role;
+  roleUsers: RoleUser[];
+  today: string;
+}) {
   const id = useId();
   // El rol guardado; "Guardar cambios" lo reemplaza sin persistir.
   const [saved, setSaved] = useState(role);
@@ -94,7 +115,7 @@ function EditForm({ role, today }: { role: Role; today: string }) {
   const [deleted, setDeleted] = useState(false);
 
   const locked = isAdminRole(saved);
-  const users = getRoleUsers(saved.id);
+  const users = getRoleUsers(roleUsers, saved.id);
   const changes = getRoleFormChanges(original, values);
   const permissionsChanged =
     changes.added.length > 0 || changes.removed.length > 0;

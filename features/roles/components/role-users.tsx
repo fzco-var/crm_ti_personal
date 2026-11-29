@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRightIcon } from "@/components/icons";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import { getFullName } from "@/features/users/utils";
-import type { RoleUser } from "@/features/roles/utils";
+import type { RoleUser } from "@/features/roles/types/role";
 import { getInitials } from "@/lib/text";
 
 /** Usuarios con el rol, enlazados a su edición. */

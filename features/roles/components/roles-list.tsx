@@ -6,7 +6,7 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { LockIcon, PlusIcon, SearchIcon } from "@/components/icons";
 import { RoleRow } from "@/features/roles/components/role-row";
-import type { Role } from "@/features/roles/types/role";
+import type { Role, RoleUser } from "@/features/roles/types/role";
 import {
   findRoleById,
   getRoleUsers,
@@ -18,7 +18,14 @@ import {
  * Copias y eliminaciones son locales; Activity las conserva al volver, junto
  * con la búsqueda y la fila abierta.
  */
-export function RolesList({ roles }: { roles: Role[] }) {
+export function RolesList({
+  roles,
+  roleUsers,
+}: {
+  roles: Role[];
+  /** Usuarios de la base; se filtran por rol. */
+  roleUsers: RoleUser[];
+}) {
   const searchId = useId();
   const [list, setList] = useState(roles);
   // "Deshacer" solo vuelve atrás el último cambio.
@@ -138,7 +145,7 @@ export function RolesList({ roles }: { roles: Role[] }) {
                 <RoleRow
                   key={role.id}
                   role={role}
-                  users={editable ? getRoleUsers(role.id) : []}
+                  users={editable ? getRoleUsers(roleUsers, role.id) : []}
                   editable={editable}
                   open={openId === role.id}
                   onToggle={() =>
