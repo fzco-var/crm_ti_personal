@@ -3,12 +3,14 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import { USER_SELECT, toUser } from "@/features/users/queries";
 import {
   createUserSchema,
   getIssueCodes,
   updateUserSchema,
+  userIdSchema,
 } from "@/features/users/schemas";
 import type {
   UserActionField,
@@ -158,6 +160,51 @@ export async function createUser(
   revalidateUsers();
   // Fuera del try: `redirect` lanza para navegar.
   redirect(`/users/${id}?created=1`);
+}
+
+/** Escribe un cambio inmediato y devuelve el usuario, o `P2025` si ya no existe. */
+async function updateFlags(
+  action: string,
+  id: string,
+  data: Prisma.usersUpdateInput,
+): Promise<UserActionResult> {
+  try {
+    const row = await db.users.update({
+      where: { id_user: id },
+      data,
+      select: USER_SELECT,
+    });
+    revalidateUsers();
+    return { ok: true, user: toUser(row) };
+  } catch (error) {
+    return handleWriteError(action, error);
+  }
+}
+
+/** Desactiva o reactiva la cuenta. La propia no se puede desactivar. */
+export async function setUserActive(
+  id: string,
+  active: boolean,
+): Promise<UserActionResult> {
+  const parsedId = userIdSchema.safeParse(id);
+  const parsedActive = z.boolean().safeParse(active);
+  if (!parsedId.success) return { ok: false, formError: USER_GONE };
+  if (!parsedActive.success) return { ok: false, formError: SAVE_ERROR };
+  if (parsedId.data === CURRENT_USER_ID && !parsedActive.data) {
+    return { ok: false, formError: "No puedes desactivar tu propia cuenta." };
+  }
+  return updateFlags("setUserActive", parsedId.data, {
+    active: parsedActive.data,
+  });
+}
+
+/** La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. */
+export async function resetTwoFactor(id: string): Promise<UserActionResult> {
+  const parsedId = userIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: USER_GONE };
+  return updateFlags("resetTwoFactor", parsedId.data, {
+    two_factor_active: false,
+  });
 }
 
 /**

@@ -17,10 +17,15 @@ import { UsernameField } from "@/features/users/components/username-field";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import type { Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
-import { updateUser } from "@/features/users/actions";
+import {
+  resetTwoFactor,
+  setUserActive,
+  updateUser,
+} from "@/features/users/actions";
 import type {
   User,
   UserActionField,
+  UserActionResult,
   UserFormValues,
 } from "@/features/users/types/user";
 import {
@@ -283,6 +288,27 @@ function EditForm({
       setNotice(`Cambios guardados (${count}).`);
       closeTempPassword();
       setTried(false);
+    });
+  }
+
+  /**
+   * Acciones que no pasan por "Guardar". El aviso solo aparece si responden
+   * `ok`; si fallan, se muestra su `formError` y la pantalla no cambia.
+   */
+  function runImmediate(
+    action: () => Promise<UserActionResult>,
+    successNotice: string,
+  ) {
+    if (pending) return;
+    setFormError("");
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) {
+        setFormError(result.formError ?? "");
+        return;
+      }
+      if (result.user) setAccount(result.user);
+      setNotice(successNotice);
     });
   }
 
@@ -554,15 +580,15 @@ function EditForm({
             active={account.active}
             username={account.username}
             isCurrentUser={isCurrentUser}
-            disabled={deleted}
-            onToggleActive={() => {
-              setAccount({ ...account, active: !account.active });
-              setNotice(
+            disabled={deleted || pending}
+            onToggleActive={() =>
+              runImmediate(
+                () => setUserActive(account.id, !account.active),
                 account.active
                   ? "Cuenta desactivada y sesiones cerradas."
                   : "Cuenta reactivada.",
-              );
-            }}
+              )
+            }
             onDelete={() => {
               // Sin persistencia: bloquea la pantalla y enlaza al listado.
               setDeleted(true);
@@ -572,13 +598,13 @@ function EditForm({
         </div>
         <UserSecurity
           account={account}
-          disabled={deleted}
-          onResetTwoFactor={() => {
-            setAccount({ ...account, twoFactorActive: false });
-            setNotice(
+          disabled={deleted || pending}
+          onResetTwoFactor={() =>
+            runImmediate(
+              () => resetTwoFactor(account.id),
               "2FA restablecida. Tendrá que configurarla de nuevo al entrar.",
-            );
-          }}
+            )
+          }
         />
       </div>
     </form>
