@@ -77,12 +77,15 @@ export function RoleEditForm({
   role,
   roles,
   roleUsers,
+  created = false,
 }: {
   role: Role;
   /** Todos los roles, para validar el nombre repetido. */
   roles: Role[];
   /** Usuarios de la base; se filtran por este rol. */
   roleUsers: RoleUser[];
+  /** Viene del alta: muestra "Rol … creado con N permisos.". */
+  created?: boolean;
 }) {
   const { bfcacheId } = useRouter();
   const today = useToday();
@@ -103,6 +106,7 @@ export function RoleEditForm({
       roles={roles}
       roleUsers={roleUsers}
       today={today}
+      created={created}
     />
   );
 }
@@ -112,11 +116,13 @@ function EditForm({
   roles,
   roleUsers,
   today,
+  created,
 }: {
   role: Role;
   roles: Role[];
   roleUsers: RoleUser[];
   today: string;
+  created: boolean;
 }) {
   const id = useId();
   // El rol guardado; "Guardar cambios" lo reemplaza sin persistir.
@@ -126,6 +132,8 @@ function EditForm({
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
   const [deleted, setDeleted] = useState(false);
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [createdOpen, setCreatedOpen] = useState(created);
 
   const locked = isAdminRole(saved);
   const users = getRoleUsers(roleUsers, saved.id);
@@ -144,6 +152,7 @@ function EditForm({
 
   function change(patch: Partial<RoleFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    setCreatedOpen(false);
   }
 
   function save() {
@@ -242,6 +251,13 @@ function EditForm({
             Descartar
           </button>
         </div>
+      )}
+
+      {createdOpen && (
+        <Alert variant="success" onClose={() => setCreatedOpen(false)}>
+          Rol <strong>{saved.name}</strong> creado con{" "}
+          {saved.permissions.length} permisos.
+        </Alert>
       )}
 
       {notice && (

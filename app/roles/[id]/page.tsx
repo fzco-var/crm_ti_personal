@@ -18,7 +18,10 @@ export async function generateMetadata({
   };
 }
 
-export default function EditRolePage({ params }: PageProps<"/roles/[id]">) {
+export default function EditRolePage({
+  params,
+  searchParams,
+}: PageProps<"/roles/[id]">) {
   return (
     <Suspense
       fallback={
@@ -29,17 +32,27 @@ export default function EditRolePage({ params }: PageProps<"/roles/[id]">) {
         </div>
       }
     >
-      <RoleData params={params} />
+      <RoleData params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-/** El rol, todos los roles (para validar el nombre) y sus usuarios. */
-async function RoleData({ params }: Pick<PageProps<"/roles/[id]">, "params">) {
-  const { id } = await params;
+/**
+ * El rol, todos los roles (para validar el nombre) y sus usuarios.
+ * `?created=1` llega desde el alta y muestra su aviso.
+ */
+async function RoleData({ params, searchParams }: PageProps<"/roles/[id]">) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
   const role = await getRoleById(id);
   if (!role) notFound();
   const [roles, roleUsers] = await Promise.all([listRoles(), listRoleUsers()]);
-  return <RoleEditForm role={role} roles={roles} roleUsers={roleUsers} />;
+  return (
+    <RoleEditForm
+      role={role}
+      roles={roles}
+      roleUsers={roleUsers}
+      created={created === "1"}
+    />
+  );
 }

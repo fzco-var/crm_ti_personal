@@ -38,3 +38,17 @@ export interface RoleFormValues {
   description: string;
   permissions: PermissionKey[];
 }
+
+// Campos que puede marcar el servidor. Los errores son códigos ("empty",
+// "tooLong", "invalid", "taken") que traduce cada formulario. `key` es la
+// clave que genera el servidor a partir del nombre.
+export type RoleActionField = "name" | "key" | "description" | "permissions";
+
+// Resultado de las acciones de features/roles/actions.ts.
+export type RoleActionResult =
+  | { ok: true; role?: Role }
+  | {
+      ok: false;
+      fieldErrors?: Partial<Record<RoleActionField, string>>;
+      formError?: string;
+    };
