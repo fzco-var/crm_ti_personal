@@ -4,6 +4,7 @@ import type {
   Appearance,
   DateFormat,
   IdleTimeout,
+  StoredSettings,
   ThemeMode,
   TimeZone,
 } from "@/features/settings/types/settings";
@@ -49,4 +50,21 @@ export const APPEARANCE_STORAGE_KEY = "crm:appearance:v1";
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
   accent: "orange",
+};
+
+// La tabla `settings` tiene una sola fila, siempre con este id.
+export const SETTINGS_ID = "00000000-0000-4000-8000-000000000001";
+
+// La apariencia no está aquí: se guarda en el navegador (`localStorage`).
+// Son también los valores por defecto de las columnas de `settings`.
+export const DEFAULT_SETTINGS: StoredSettings = {
+  regional: {
+    timeZone: "America/Santiago",
+    dateFormat: "short",
+  },
+  security: {
+    requireTwoFactor: true,
+    minPasswordLength: "8",
+    idleTimeoutMinutes: 30,
+  },
 };
