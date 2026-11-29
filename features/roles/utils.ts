@@ -3,6 +3,7 @@ import {
   PERMISSION_ACTIONS,
   PERMISSION_MODULES,
   PERMISSION_PRESETS,
+  ROLE_KEY_MAX_LENGTH,
   ROLE_TONES,
 } from "@/features/roles/constants";
 import type {
@@ -247,6 +248,38 @@ export function getRoleKeyError(
   if (!key) return "empty";
   if (isRoleKeyTaken(list, key)) return "taken";
   return undefined;
+}
+
+/** Sin espacios ni `_` al final, tras recortar. */
+function trimCopyEnd(text: string) {
+  return text.replace(/[\s_]+$/, "");
+}
+
+/**
+ * Nombre y clave libres para la copia de `role`: "Copia de <nombre>" y
+ * `<clave>_copia`, luego "Copia 2 de <nombre>" y `<clave>_copia_2`, y así.
+ * El nombre se recorta a 20 caracteres y la clave a 50. Si la clave no cabe,
+ * se recorta la del original para no perder el sufijo, que la hace única.
+ */
+export function getCopyNameAndKey(
+  list: Pick<Role, "id" | "name" | "key">[],
+  role: Pick<Role, "name" | "key">,
+) {
+  for (let n = 1; ; n += 1) {
+    const name = trimCopyEnd(
+      `Copia ${n === 1 ? "" : `${n} `}de ${role.name}`.slice(
+        0,
+        ROLE_NAME_MAX_LENGTH,
+      ),
+    );
+    const suffix = n === 1 ? "_copia" : `_copia_${n}`;
+    const key = `${trimCopyEnd(
+      role.key.slice(0, ROLE_KEY_MAX_LENGTH - suffix.length),
+    )}${suffix}`;
+    if (!isRoleNameTaken(list, name) && !isRoleKeyTaken(list, key)) {
+      return { name, key };
+    }
+  }
 }
 
 /** Campos cambiados respecto a `saved`, para el aviso de cambios sin guardar. */

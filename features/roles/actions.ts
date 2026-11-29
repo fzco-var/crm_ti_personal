@@ -8,6 +8,7 @@ import { ROLE_SELECT, toRole } from "@/features/roles/queries";
 import {
   createRoleSchema,
   getRoleFieldErrors,
+  roleIdSchema,
   updateRoleSchema,
 } from "@/features/roles/schemas";
 import type {
@@ -17,6 +18,7 @@ import type {
 } from "@/features/roles/types/role";
 import {
   generateRoleKey,
+  getCopyNameAndKey,
   getRoleKeyError,
   isRoleNameTaken,
 } from "@/features/roles/utils";
@@ -60,8 +62,8 @@ function isUniqueError(error: unknown) {
 }
 
 /** Los nombres y claves de todos los roles, para comprobar repetidos. */
-function listRoleNamesAndKeys() {
-  return db.rol
+function listRoleNamesAndKeys(client: Prisma.TransactionClient = db) {
+  return client.rol
     .findMany({ select: { id_rol: true, rol: true, intern_key: true } })
     .then((rows) =>
       rows.map((row) => ({
@@ -208,4 +210,121 @@ export async function updateRole(
     logError("updateRole", error);
     return { ok: false, formError: SAVE_ERROR };
   }
+}
+
+/**
+ * Crea una copia personalizada con la descripción y los permisos del original,
+ * con el primer nombre y clave libres de `getCopyNameAndKey`. Devuelve la copia.
+ */
+export async function duplicateRole(id: string): Promise<RoleActionResult> {
+  const parsedId = roleIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: ROLE_GONE };
+  const roleId = parsedId.data;
+
+  let copyKey = "";
+  try {
+    const row = await db.$transaction(async (tx) => {
+      const original = await tx.rol.findUnique({
+        where: { id_rol: roleId },
+        select: {
+          rol: true,
+          intern_key: true,
+          description: true,
+          rol_permission: { select: { permission: true } },
+        },
+      });
+      if (!original) throw new Rejected({ ok: false, formError: ROLE_GONE });
+
+      const copy = getCopyNameAndKey(await listRoleNamesAndKeys(tx), {
+        name: original.rol,
+        key: original.intern_key,
+      });
+      copyKey = copy.key;
+      return tx.rol.create({
+        data: {
+          rol: copy.name,
+          intern_key: copy.key,
+          description: original.description,
+          system: false,
+          rol_permission: {
+            createMany: { data: original.rol_permission },
+          },
+        },
+        select: ROLE_SELECT,
+      });
+    });
+    revalidateRoles();
+    return { ok: true, role: toRole(row) };
+  } catch (error) {
+    if (error instanceof Rejected) return error.result;
+    // Otra copia tomó la misma clave entre la lectura y la escritura.
+    if (isUniqueError(error)) {
+      return {
+        ok: false,
+        formError: `Ya existe un rol con la clave ${copyKey}.`,
+      };
+    }
+    logError("duplicateRole", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+function getReassignText(userCount: number) {
+  return userCount === 1
+    ? "Reasigna a su usuario antes de eliminarlo."
+    : `Reasigna a sus ${userCount} usuarios antes de eliminarlo.`;
+}
+
+/**
+ * Borra un rol personalizado sin usuarios. En una transacción, borra sus
+ * permisos y deja sin rol a los clientes que lo tengan (las relaciones son
+ * `NoAction`), y después el rol.
+ */
+export async function deleteRole(id: string): Promise<RoleActionResult> {
+  const parsedId = roleIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: ROLE_GONE };
+  const roleId = parsedId.data;
+
+  try {
+    await db.$transaction(async (tx) => {
+      const stored = await tx.rol.findUnique({
+        where: { id_rol: roleId },
+        select: { system: true },
+      });
+      if (!stored) throw new Rejected({ ok: false, formError: ROLE_GONE });
+      if (stored.system) {
+        throw new Rejected({
+          ok: false,
+          formError: "Los roles del sistema no se pueden eliminar.",
+        });
+      }
+      const userCount = await tx.users.count({ where: { id_rol: roleId } });
+      if (userCount > 0) {
+        throw new Rejected({
+          ok: false,
+          formError: getReassignText(userCount),
+        });
+      }
+      await tx.rol_permission.deleteMany({ where: { id_rol: roleId } });
+      await tx.client.updateMany({
+        where: { id_rol: roleId },
+        data: { id_rol: null },
+      });
+      await tx.rol.delete({ where: { id_rol: roleId } });
+    });
+  } catch (error) {
+    if (error instanceof Rejected) return error.result;
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return { ok: false, formError: ROLE_GONE };
+    }
+    logError("deleteRole", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+  // Sin revalidatePath, como `deleteUser`: haría que Next volviera a pedir la
+  // edición del rol borrado, que mostraría "Rol no encontrado" en vez del aviso.
+  // /roles y /users leen la base en cada petición, así que al volver ya no aparece.
+  return { ok: true };
 }
