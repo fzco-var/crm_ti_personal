@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type {
   createUserSchema,
+  updateUserSchema,
   userFieldsSchema,
 } from "@/features/users/schemas";
 
@@ -73,3 +74,5 @@ export type UserActionResult =
 export type UserFormValues = z.input<typeof userFieldsSchema>;
 
 export type UserCreateValues = z.input<typeof createUserSchema>;
+
+export type UserUpdateValues = z.input<typeof updateUserSchema>;

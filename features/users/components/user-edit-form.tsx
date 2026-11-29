@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { TextField } from "@/components/form-field";
@@ -17,7 +17,12 @@ import { UsernameField } from "@/features/users/components/username-field";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import type { Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
-import type { User, UserFormValues } from "@/features/users/types/user";
+import { updateUser } from "@/features/users/actions";
+import type {
+  User,
+  UserActionField,
+  UserFormValues,
+} from "@/features/users/types/user";
 import {
   type UserField,
   type UserFieldError,
@@ -70,7 +75,54 @@ const FIELD_MESSAGES: Record<
   },
 };
 
-type EditErrors = Partial<Record<UserField | "tempPassword", string>>;
+type EditErrors = Partial<
+  Record<UserField | "roleId" | "tempPassword", string>
+>;
+
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+interface ServerResult {
+  submitted: UserFormValues & { tempPassword: string };
+  fieldErrors: Partial<Record<UserActionField, string>>;
+}
+
+const SERVER_FIELDS: [UserActionField, keyof EditErrors][] = [
+  ["firstName", "firstName"],
+  ["lastName", "lastName"],
+  ["username", "username"],
+  ["email", "email"],
+  ["roleId", "roleId"],
+  ["temporaryPassword", "tempPassword"],
+];
+
+function getServerMessage(field: keyof EditErrors, code: string) {
+  if (field === "roleId") return "Elige un rol válido.";
+  if (field === "tempPassword") {
+    return code === "tooLong"
+      ? "Máximo 128 caracteres."
+      : "Necesita al menos 12 caracteres.";
+  }
+  return (
+    FIELD_MESSAGES[field][code as UserFieldError] ??
+    FIELD_MESSAGES[field].invalid ??
+    FIELD_MESSAGES[field].empty
+  );
+}
+
+/** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
+function getServerErrors(
+  result: ServerResult | null,
+  current: ServerResult["submitted"],
+): EditErrors {
+  const errors: EditErrors = {};
+  if (!result) return errors;
+  for (const [serverField, field] of SERVER_FIELDS) {
+    const code = result.fieldErrors[serverField];
+    if (code && current[field] === result.submitted[field]) {
+      errors[field] = getServerMessage(field, code);
+    }
+  }
+  return errors;
+}
 
 function toFormValues(user: User): UserFormValues {
   return {
@@ -174,13 +226,21 @@ function EditForm({
   const [deleted, setDeleted] = useState(false);
   // El aviso del alta se cierra al cambiar cualquier campo.
   const [createdOpen, setCreatedOpen] = useState(created);
+  const [serverResult, setServerResult] = useState<ServerResult | null>(null);
+  const [formError, setFormError] = useState("");
+  const [pending, startTransition] = useTransition();
 
   const isCurrentUser = account.id === CURRENT_USER_ID;
   const activeTempPassword = tempOpen ? tempPassword : "";
   const changes = getChanges(values, original, Boolean(activeTempPassword));
   const allErrors = getErrors(values, activeTempPassword);
   const isValid = Object.keys(allErrors).length === 0;
-  const errors = tried ? allErrors : {};
+  const serverErrors = getServerErrors(serverResult, {
+    ...values,
+    tempPassword: activeTempPassword,
+  });
+  const errors = { ...serverErrors, ...(tried ? allErrors : {}) };
+  const hasFieldErrors = Object.keys(errors).length > 0;
   const fullName = getFullName(account);
 
   function change(patch: Partial<UserFormValues>) {
@@ -193,29 +253,44 @@ function EditForm({
     setTempPassword("");
   }
 
+  /** Al guardar, el usuario que devuelve el servidor pasa a ser el guardado. */
   function save() {
     if (!isValid) {
       setTried(true);
       return;
     }
-    // Con contraseña temporal, pasa a temporal desde ahora.
-    setAccount({
-      ...account,
-      ...values,
-      ...(activeTempPassword && {
-        passwordTemporary: true,
-        passwordChangedAt: new Date().toISOString(),
-      }),
+    if (pending) return;
+    const submitted = { ...values, tempPassword: activeTempPassword };
+    const count = changes.length;
+    setFormError("");
+    startTransition(async () => {
+      const result = await updateUser({
+        id: account.id,
+        ...values,
+        ...(activeTempPassword && { temporaryPassword: activeTempPassword }),
+      });
+      if (!result.ok) {
+        setServerResult({ submitted, fieldErrors: result.fieldErrors ?? {} });
+        setFormError(result.formError ?? "");
+        setTried(true);
+        return;
+      }
+      if (result.user) {
+        setAccount(result.user);
+        setValues(toFormValues(result.user));
+      }
+      setServerResult(null);
+      setNotice(`Cambios guardados (${count}).`);
+      closeTempPassword();
+      setTried(false);
     });
-    setNotice(`Cambios guardados (${changes.length}).`);
-    closeTempPassword();
-    setTried(false);
   }
 
   function discard() {
     setValues(original);
     closeTempPassword();
     setTried(false);
+    setServerResult(null);
   }
 
   return (
@@ -268,10 +343,10 @@ function EditForm({
             <button
               type="submit"
               className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || deleted}
+              disabled={changes.length === 0 || deleted || pending}
             >
               <CheckIcon />
-              Guardar cambios
+              {pending ? "Guardando…" : "Guardar cambios"}
             </button>
           </div>
         </div>
@@ -326,7 +401,9 @@ function EditForm({
         </Alert>
       )}
 
-      {tried && !isValid && (
+      {formError && !pending && <Alert variant="danger">{formError}</Alert>}
+
+      {tried && hasFieldErrors && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
         </Alert>
@@ -460,6 +537,7 @@ function EditForm({
             roles={roles}
             value={values.roleId}
             savedRoleId={original.roleId}
+            error={errors.roleId}
             legend="Rol del usuario"
             disabled={isCurrentUser || deleted}
             onChange={(roleId) => change({ roleId })}

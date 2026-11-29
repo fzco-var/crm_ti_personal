@@ -3,11 +3,18 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createUserSchema, getIssueCodes } from "@/features/users/schemas";
+import { CURRENT_USER_ID } from "@/features/users/constants";
+import { USER_SELECT, toUser } from "@/features/users/queries";
+import {
+  createUserSchema,
+  getIssueCodes,
+  updateUserSchema,
+} from "@/features/users/schemas";
 import type {
   UserActionField,
   UserActionResult,
   UserCreateValues,
+  UserUpdateValues,
 } from "@/features/users/types/user";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
@@ -16,6 +23,7 @@ import { hashPassword } from "@/lib/password";
 // sesión, así que solo se usan en local y en preview.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+const USER_GONE = "Este usuario ya no existe.";
 
 type FieldErrors = Partial<Record<UserActionField, string>>;
 
@@ -82,6 +90,34 @@ function isUniqueError(
   );
 }
 
+/**
+ * `P2002` pasa al campo repetido y `P2025` (la fila desapareció entre la
+ * lectura y la escritura) a "Este usuario ya no existe.". El resto se registra.
+ */
+async function handleWriteError(
+  action: string,
+  error: unknown,
+  values?: { username: string; email: string },
+  excludeId?: string,
+): Promise<UserActionResult> {
+  if (values && isUniqueError(error)) {
+    try {
+      return invalid(await getUniqueErrors(error, values, excludeId));
+    } catch (lookupError) {
+      logError(action, lookupError);
+      return { ok: false, formError: SAVE_ERROR };
+    }
+  }
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2025"
+  ) {
+    return { ok: false, formError: USER_GONE };
+  }
+  logError(action, error);
+  return { ok: false, formError: SAVE_ERROR };
+}
+
 function revalidateUsers() {
   revalidatePath("/users", "layout");
   revalidatePath("/roles", "layout");
@@ -116,19 +152,60 @@ export async function createUser(
     });
     id = created.id_user;
   } catch (error) {
-    if (isUniqueError(error)) {
-      try {
-        return invalid(await getUniqueErrors(error, values));
-      } catch (lookupError) {
-        logError("createUser", lookupError);
-        return { ok: false, formError: SAVE_ERROR };
-      }
-    }
-    logError("createUser", error);
-    return { ok: false, formError: SAVE_ERROR };
+    return handleWriteError("createUser", error, values);
   }
 
   revalidateUsers();
   // Fuera del try: `redirect` lanza para navegar.
   redirect(`/users/${id}?created=1`);
+}
+
+/**
+ * Actualiza los campos. Con `temporaryPassword`, cambia la contraseña y la
+ * marca como temporal desde ahora. La cuenta propia no puede cambiar su rol.
+ */
+export async function updateUser(
+  input: UserUpdateValues,
+): Promise<UserActionResult> {
+  const parsed = updateUserSchema.safeParse(input);
+  if (!parsed.success) return invalid(getIssueCodes(parsed.error));
+  const { id, temporaryPassword, ...values } = parsed.data;
+
+  try {
+    const stored = await db.users.findUnique({
+      where: { id_user: id },
+      select: { id_rol: true },
+    });
+    if (!stored) return { ok: false, formError: USER_GONE };
+    if (id === CURRENT_USER_ID && values.roleId !== (stored.id_rol ?? "")) {
+      return {
+        ok: false,
+        formError: "No puedes cambiar el rol de tu propia cuenta.",
+      };
+    }
+    if (!(await roleExists(values.roleId))) {
+      return invalid({ roleId: "invalid" });
+    }
+
+    const row = await db.users.update({
+      where: { id_user: id },
+      data: {
+        first_name: values.firstName,
+        last_name: values.lastName,
+        user_name: values.username,
+        email: values.email,
+        id_rol: values.roleId,
+        ...(temporaryPassword !== undefined && {
+          password: await hashPassword(temporaryPassword),
+          password_temporary: true,
+          password_changed_at: new Date(),
+        }),
+      },
+      select: USER_SELECT,
+    });
+    revalidateUsers();
+    return { ok: true, user: toUser(row) };
+  } catch (error) {
+    return handleWriteError("updateUser", error, values, id);
+  }
 }
