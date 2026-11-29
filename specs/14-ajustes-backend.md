@@ -1,6 +1,6 @@
 # SPEC 14 — Backend de ajustes
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 09, SPEC 12
 > **Fecha:** 2026-11-29
 > **Objetivo:** Que `/settings` lea y guarde los ajustes regionales y de seguridad en una fila única de Neon mediante Prisma y una Server Action validada con Zod, mientras la apariencia sigue en `localStorage`.
@@ -196,27 +196,27 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `7_settings` está aplicada en la rama de ensayo de Neon.
-- [ ] Solo `features/users/{queries,actions}.ts`, `features/roles/{queries,actions}.ts`, `features/settings/{queries,actions}.ts` y `prisma/seed.ts` importan `lib/db` o `@prisma/client`. Solo los tres `actions.ts` contienen `"use server"`.
-- [ ] `data/settings.ts` no existe y nada importa `defaultSettings`.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Tras `npx prisma db seed`, `settings` tiene 1 fila con `id_settings = SETTINGS_ID` y los valores de `DEFAULT_SETTINGS`. Ejecutarlo otra vez deja 1 fila.
-- [ ] Con la tabla vacía, `/settings` muestra "Chile continental (America/Santiago)", el formato `short`, 2FA marcada, largo "8" y "30 min".
-- [ ] Antes de cargar, `/settings` muestra "Cargando ajustes…", sin errores de hidratación en consola.
-- [ ] Guardar zona "UTC", formato `iso`, 2FA desmarcada, largo "12" y "1 h" muestra "Ajustes guardados.". Al recargar, la pantalla muestra esos valores y la fila de `settings` tiene `UTC`, `iso`, `false`, `12` y `60`.
-- [ ] Tras guardarlos, entrar a `/settings` desde el menú muestra los valores guardados, no los de `DEFAULT_SETTINGS`.
-- [ ] Cambiar solo el tema a "Oscuro" y guardar no envía ninguna petición de Server Action y deja `{"theme":"dark",…}` en `crm:appearance:v1`.
-- [ ] Llamar a `updateSettings` con largo `"16"` devuelve `fieldErrors.minPasswordLength = "outOfRange"` y la base no cambia.
-- [ ] Llamar a `updateSettings` con `timeZone: "Europe/Madrid"` o con un campo extra devuelve `formError: "invalid"` y la base no cambia.
-- [ ] Con la base caída tras cargar, cambiar el tema y la zona horaria y guardar muestra "No pudimos guardar los ajustes. Inténtalo de nuevo.", conserva el borrador y la vista previa, y `crm:appearance:v1` no cambia.
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, `/settings` muestra "No pudimos cargar los ajustes." con "Reintentar", sin la URL.
-- [ ] Con un valor `time_zone = 'X'` escrito a mano en la fila, `/settings` muestra "Chile continental (America/Santiago)" sin errores.
-- [ ] La regla de 12 caracteres de `/users/new` no cambia y las fechas de las demás pantallas siguen como "27 nov 2026" con cualquier ajuste guardado.
-- [ ] El login con `martin.vidal@example.com`, `crm-demo-2026` y `123456` sigue llevando a `/dashboard`.
-- [ ] Con Playwright, `/settings` no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en claro y en oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `7_settings` está aplicada en la rama de ensayo de Neon.
+- [x] Solo `features/users/{queries,actions}.ts`, `features/roles/{queries,actions}.ts`, `features/settings/{queries,actions}.ts` y `prisma/seed.ts` importan `lib/db` o `@prisma/client`. Solo los tres `actions.ts` contienen `"use server"`.
+- [x] `data/settings.ts` no existe y nada importa `defaultSettings`.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Tras `npx prisma db seed`, `settings` tiene 1 fila con `id_settings = SETTINGS_ID` y los valores de `DEFAULT_SETTINGS`. Ejecutarlo otra vez deja 1 fila.
+- [x] Con la tabla vacía, `/settings` muestra "Chile continental (America/Santiago)", el formato `short`, 2FA marcada, largo "8" y "30 min".
+- [x] Antes de cargar, `/settings` muestra "Cargando ajustes…", sin errores de hidratación en consola.
+- [x] Guardar zona "UTC", formato `iso`, 2FA desmarcada, largo "12" y "1 h" muestra "Ajustes guardados.". Al recargar, la pantalla muestra esos valores y la fila de `settings` tiene `UTC`, `iso`, `false`, `12` y `60`.
+- [x] Tras guardarlos, entrar a `/settings` desde el menú muestra los valores guardados, no los de `DEFAULT_SETTINGS`.
+- [x] Cambiar solo el tema a "Oscuro" y guardar no envía ninguna petición de Server Action y deja `{"theme":"dark",…}` en `crm:appearance:v1`.
+- [x] Llamar a `updateSettings` con largo `"16"` devuelve `fieldErrors.minPasswordLength = "outOfRange"` y la base no cambia.
+- [x] Llamar a `updateSettings` con `timeZone: "Europe/Madrid"` o con un campo extra devuelve `formError: "invalid"` y la base no cambia.
+- [x] Con la base caída tras cargar, cambiar el tema y la zona horaria y guardar muestra "No pudimos guardar los ajustes. Inténtalo de nuevo.", conserva el borrador y la vista previa, y `crm:appearance:v1` no cambia.
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, `/settings` muestra "No pudimos cargar los ajustes." con "Reintentar", sin la URL.
+- [x] Con un valor `time_zone = 'X'` escrito a mano en la fila, `/settings` muestra "Chile continental (America/Santiago)" sin errores.
+- [x] La regla de 12 caracteres de `/users/new` no cambia y las fechas de las demás pantallas siguen como "27 nov 2026" con cualquier ajuste guardado.
+- [x] El login con `martin.vidal@example.com`, `crm-demo-2026` y `123456` sigue llevando a `/dashboard`.
+- [x] Con Playwright, `/settings` no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en claro y en oscuro.
 
 ## Decisiones
 
