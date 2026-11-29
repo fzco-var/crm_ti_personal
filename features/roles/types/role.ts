@@ -15,6 +15,16 @@ export interface Role {
   updatedDaysAgo: number; // última modificación, siempre por Martín Vidal
 }
 
+// Usuario de un rol, leído de la base por `listRoleUsers` (features/users/queries).
+export interface RoleUser {
+  id: string; // UUID
+  firstName: string;
+  lastName: string;
+  username: string;
+  roleId: string; // "" si id_rol es null
+  active: boolean;
+}
+
 // Valores editables del alta y la edición.
 export interface RoleFormValues {
   name: string;

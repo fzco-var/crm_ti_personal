@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
+import type { RoleUser } from "@/features/roles/types/role";
 import { userIdSchema } from "@/features/users/schemas";
 import type { User } from "@/features/users/types/user";
 import { db } from "@/lib/db";
@@ -54,6 +55,29 @@ export async function listUsers(): Promise<User[]> {
     orderBy: USER_ORDER,
   });
   return rows.map(toUser);
+}
+
+/** Usuarios para `/roles`, en el mismo orden que `listUsers`. */
+export async function listRoleUsers(): Promise<RoleUser[]> {
+  const rows = await db.users.findMany({
+    select: {
+      id_user: true,
+      first_name: true,
+      last_name: true,
+      user_name: true,
+      id_rol: true,
+      active: true,
+    },
+    orderBy: USER_ORDER,
+  });
+  return rows.map((row) => ({
+    id: row.id_user,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    username: row.user_name,
+    roleId: row.id_rol ?? "",
+    active: row.active,
+  }));
 }
 
 /** `null` si el `id` no es un UUID, sin consultar la base, o si no existe. */
