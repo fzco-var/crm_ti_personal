@@ -10,7 +10,6 @@ import {
   readAppearance,
   writeAppearance,
 } from "@/features/settings/appearance";
-import { DEFAULT_SETTINGS } from "@/features/settings/constants";
 import { AppearanceSection } from "@/features/settings/components/appearance-section";
 import { RegionalSection } from "@/features/settings/components/regional-section";
 import { SecuritySection } from "@/features/settings/components/security-section";
@@ -18,7 +17,10 @@ import {
   getSettingsFieldErrors,
   settingsSchema,
 } from "@/features/settings/schemas";
-import type { SettingsValues } from "@/features/settings/types/settings";
+import type {
+  SettingsValues,
+  StoredSettings,
+} from "@/features/settings/types/settings";
 import {
   getChangeNames,
   getSettingsChanges,
@@ -28,8 +30,13 @@ import {
 /**
  * `bfcacheId` reinicia la pantalla al entrar por un enlace, no con atrás.
  * "Hoy" y la apariencia guardada solo se conocen en el navegador.
+ * `initialSettings` es lo guardado en la base: Regional y Seguridad.
  */
-export function SettingsForm() {
+export function SettingsForm({
+  initialSettings,
+}: {
+  initialSettings: StoredSettings;
+}) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -40,15 +47,22 @@ export function SettingsForm() {
       </p>
     );
   }
-  return <Form key={bfcacheId} today={today} />;
+  return (
+    <Form key={bfcacheId} today={today} initialSettings={initialSettings} />
+  );
 }
 
-function Form({ today }: { today: string }) {
+function Form({
+  today,
+  initialSettings,
+}: {
+  today: string;
+  initialSettings: StoredSettings;
+}) {
   // Solo se monta en el navegador (con `today`), así que puede leer `localStorage`.
-  // Regional y Seguridad guardados viven en este estado: se pierden al recargar.
   const [saved, setSaved] = useState<SettingsValues>(() => ({
     appearance: readAppearance(),
-    ...DEFAULT_SETTINGS,
+    ...initialSettings,
   }));
   const [values, setValues] = useState(saved);
   const [tried, setTried] = useState(false);

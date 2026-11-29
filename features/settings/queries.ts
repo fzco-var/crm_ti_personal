@@ -1,0 +1,60 @@
+import "server-only";
+
+import type { z } from "zod";
+import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
+import { settingsSchema } from "@/features/settings/schemas";
+import type { StoredSettings } from "@/features/settings/types/settings";
+import { db } from "@/lib/db";
+
+// Lectura de la fila única de `settings`.
+
+const { regional, security } = settingsSchema.shape;
+
+/** `value` si lo acepta `schema`; si no (un dato editado a mano), `fallback`. */
+function validOr<T>(schema: z.ZodType, value: unknown, fallback: T): T {
+  return schema.safeParse(value).success ? (value as T) : fallback;
+}
+
+/** Sin fila, los valores por defecto; cada campo inválido toma el suyo. */
+export async function getSettings(): Promise<StoredSettings> {
+  const row = await db.settings.findUnique({
+    where: { id_settings: SETTINGS_ID },
+    select: {
+      time_zone: true,
+      date_format: true,
+      require_two_factor: true,
+      min_password_length: true,
+      idle_timeout_minutes: true,
+    },
+  });
+  if (!row) return DEFAULT_SETTINGS;
+
+  const defaults = DEFAULT_SETTINGS;
+  return {
+    regional: {
+      timeZone: validOr(
+        regional.shape.timeZone,
+        row.time_zone,
+        defaults.regional.timeZone,
+      ),
+      dateFormat: validOr(
+        regional.shape.dateFormat,
+        row.date_format,
+        defaults.regional.dateFormat,
+      ),
+    },
+    security: {
+      requireTwoFactor: row.require_two_factor,
+      minPasswordLength: validOr(
+        security.shape.minPasswordLength,
+        String(row.min_password_length),
+        defaults.security.minPasswordLength,
+      ),
+      idleTimeoutMinutes: validOr(
+        security.shape.idleTimeoutMinutes,
+        row.idle_timeout_minutes,
+        defaults.security.idleTimeoutMinutes,
+      ),
+    },
+  };
+}
