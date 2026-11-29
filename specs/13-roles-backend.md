@@ -1,6 +1,6 @@
 # SPEC 13 — Backend de roles y permisos
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 08, SPEC 12
 > **Fecha:** 2026-11-29
 > **Objetivo:** Que `/roles`, `/roles/new` y `/roles/[id]`, y los roles que muestran las pantallas de usuarios, lean y guarden roles y permisos en Neon mediante Prisma y Server Actions validadas con Zod.
@@ -276,34 +276,34 @@ Los pasos 3, 8 y 10 superan 50 líneas por los cambios en los formularios; se ac
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `6_role_permissions` está aplicada en la rama de ensayo de Neon.
-- [ ] Solo `features/users/queries.ts`, `features/users/actions.ts`, `features/roles/queries.ts`, `features/roles/actions.ts` y `prisma/seed.ts` importan `lib/db` o `@prisma/client`. Solo los dos `actions.ts` contienen `"use server"`.
-- [ ] Solo `prisma/seed.ts` importa `data/roles.ts`.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Tras `npx prisma db seed`, `rol` tiene 4 filas y `rol_permission` 50 (30 + 10 + 6 + 4). Ejecutarlo otra vez deja las mismas filas.
-- [ ] `/roles` muestra "4 roles · 2 del sistema, 2 personalizados", 30/30, 10/30, 6/30 y 4/30, y "1 usuario", "3 usuarios", "2 usuarios" y "Sin usuarios", como en el SPEC 08.
-- [ ] Antes de cargar, `/roles` muestra "Cargando roles…", sin errores de hidratación en consola.
-- [ ] Crear "Soporte nivel 2" con la plantilla Solo lectura redirige a `/roles/<uuid>?created=1` con "Rol Soporte nivel 2 creado con 6 permisos.". Al recargar `/roles`, aparece al final con 6/30.
-- [ ] Crear otro rol "soporte NIVEL 2" muestra "Ya existe un rol con ese nombre." y la base no cambia.
-- [ ] Tras crearlo, el selector de `/users/new` muestra 5 roles y crear un usuario con "Soporte nivel 2" funciona.
-- [ ] En Técnico, quitar "Crear en Servicios" y guardar muestra "Rol «Técnico» actualizado. Afecta a 3 usuarios.". Al recargar, Técnico muestra 9/30 y "última modificación hoy".
-- [ ] Renombrar Solo lectura enviando el nombre desde DevTools muestra "Los roles del sistema no se pueden renombrar." y la base no cambia.
-- [ ] Quitar `disabled` a una casilla del Administrador desde DevTools, desmarcarla y guardar muestra "El rol Administrador siempre tiene todos los permisos." y la base no cambia.
-- [ ] "Duplicar" en Soporte externo añade al final "Copia de Soporte ext", con `soporte_externo_copia`, 4/30, "Sin usuarios" y lápiz. Duplicarlo otra vez añade "Copia 2 de Soporte e" con `soporte_externo_copia_2`.
-- [ ] Tras recargar, las copias siguen y su lápiz abre su edición.
-- [ ] "Deshacer" tras duplicar quita la copia, muestra "Cambio deshecho." y al recargar ya no está.
-- [ ] Eliminar Soporte externo en el listado muestra "Rol «Soporte externo» eliminado."; al recargar no está.
-- [ ] "Deshacer" tras eliminarlo lo recrea con el mismo UUID, 4/30 y la misma fecha de creación; `/roles/<uuid de Soporte externo>` vuelve a abrir.
-- [ ] Llamar a `deleteRole` con el UUID de Técnico muestra "Reasigna a sus 3 usuarios antes de eliminarlo." y con el de Administrador "Los roles del sistema no se pueden eliminar.". La base no cambia.
-- [ ] Eliminar "Soporte nivel 2" desde su edición, tras reasignar a su usuario, muestra el aviso y el bloqueo del SPEC 08, y `rol_permission` ya no tiene filas de ese rol.
-- [ ] `/roles/not-found` y `/roles/00000000-0000-0000-0000-000000000000` muestran la página de rol no encontrado.
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, `/roles` muestra "No pudimos cargar los roles." con "Reintentar", sin la URL.
-- [ ] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
-- [ ] El login con `martin.vidal@example.com`, `crm-demo-2026` y `123456` sigue llevando a `/dashboard`.
-- [ ] Con Playwright, `/roles`, `/roles/new`, `/roles/[id]`, `/users` y `/users/new` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `6_role_permissions` está aplicada en la rama de ensayo de Neon.
+- [x] Solo `features/users/queries.ts`, `features/users/actions.ts`, `features/roles/queries.ts`, `features/roles/actions.ts` y `prisma/seed.ts` importan `lib/db` o `@prisma/client`. Solo los dos `actions.ts` contienen `"use server"`.
+- [x] Solo `prisma/seed.ts` importa `data/roles.ts`.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Tras `npx prisma db seed`, `rol` tiene 4 filas y `rol_permission` 50 (30 + 10 + 6 + 4). Ejecutarlo otra vez deja las mismas filas.
+- [x] `/roles` muestra "4 roles · 2 del sistema, 2 personalizados", 30/30, 10/30, 6/30 y 4/30, y "1 usuario", "3 usuarios", "2 usuarios" y "Sin usuarios", como en el SPEC 08.
+- [x] Antes de cargar, `/roles` muestra "Cargando roles…", sin errores de hidratación en consola.
+- [x] Crear "Soporte nivel 2" con la plantilla Solo lectura redirige a `/roles/<uuid>?created=1` con "Rol Soporte nivel 2 creado con 6 permisos.". Al recargar `/roles`, aparece al final con 6/30.
+- [x] Crear otro rol "soporte NIVEL 2" muestra "Ya existe un rol con ese nombre." y la base no cambia.
+- [x] Tras crearlo, el selector de `/users/new` muestra 5 roles y crear un usuario con "Soporte nivel 2" funciona.
+- [x] En Técnico, quitar "Crear en Servicios" y guardar muestra "Rol «Técnico» actualizado. Afecta a 3 usuarios.". Al recargar, Técnico muestra 9/30 y "última modificación hoy".
+- [x] Renombrar Solo lectura enviando el nombre desde DevTools muestra "Los roles del sistema no se pueden renombrar." y la base no cambia.
+- [x] Quitar `disabled` a una casilla del Administrador desde DevTools, desmarcarla y guardar muestra "El rol Administrador siempre tiene todos los permisos." y la base no cambia.
+- [x] "Duplicar" en Soporte externo añade al final "Copia de Soporte ext", con `soporte_externo_copia`, 4/30, "Sin usuarios" y lápiz. Duplicarlo otra vez añade "Copia 2 de Soporte e" con `soporte_externo_copia_2`.
+- [x] Tras recargar, las copias siguen y su lápiz abre su edición.
+- [x] "Deshacer" tras duplicar quita la copia, muestra "Cambio deshecho." y al recargar ya no está.
+- [x] Eliminar Soporte externo en el listado muestra "Rol «Soporte externo» eliminado."; al recargar no está.
+- [x] "Deshacer" tras eliminarlo lo recrea con el mismo UUID, 4/30 y la misma fecha de creación; `/roles/<uuid de Soporte externo>` vuelve a abrir.
+- [x] Llamar a `deleteRole` con el UUID de Técnico muestra "Reasigna a sus 3 usuarios antes de eliminarlo." y con el de Administrador "Los roles del sistema no se pueden eliminar.". La base no cambia.
+- [x] Eliminar "Soporte nivel 2" desde su edición, tras reasignar a su usuario, muestra el aviso y el bloqueo del SPEC 08, y `rol_permission` ya no tiene filas de ese rol.
+- [x] `/roles/not-found` y `/roles/00000000-0000-0000-0000-000000000000` muestran la página de rol no encontrado.
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, `/roles` muestra "No pudimos cargar los roles." con "Reintentar", sin la URL.
+- [x] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
+- [x] El login con `martin.vidal@example.com`, `crm-demo-2026` y `123456` sigue llevando a `/dashboard`.
+- [x] Con Playwright, `/roles`, `/roles/new`, `/roles/[id]`, `/users` y `/users/new` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
 
 ## Decisiones
 
