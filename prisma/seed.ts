@@ -1,4 +1,4 @@
-// Siembra `rol` y `users` con los datos de ejemplo. Se ejecuta con
+// Siembra `rol`, `rol_permission` y `users` con los datos de ejemplo. Se ejecuta con
 // `npx prisma db seed` y se puede repetir: hace upsert por UUID.
 import "dotenv/config";
 
@@ -26,18 +26,40 @@ async function main() {
   const now = new Date();
 
   try {
-    for (const role of roles) {
-      const data = {
-        rol: role.name,
-        intern_key: role.key,
-        description: role.description,
-      };
-      await db.rol.upsert({
-        where: { id_rol: role.id },
-        create: { id_rol: role.id, ...data },
-        update: data,
-      });
-    }
+    // Restablece los 4 roles de ejemplo con sus permisos; los roles creados
+    // desde la app no se tocan. Las fechas suman tantos milisegundos como la
+    // posición del rol, para que el orden por created_at sea el de
+    // data/roles.ts aunque compartan createdDaysAgo.
+    await db.$transaction(
+      roles.flatMap((role, index) => {
+        const data = {
+          rol: role.name,
+          intern_key: role.key,
+          description: role.description || null,
+          system: role.system,
+          created_at: new Date(
+            daysAgo(now, role.createdDaysAgo).getTime() + index,
+          ),
+          updated_at: new Date(
+            daysAgo(now, role.updatedDaysAgo).getTime() + index,
+          ),
+        };
+        return [
+          db.rol.upsert({
+            where: { id_rol: role.id },
+            create: { id_rol: role.id, ...data },
+            update: data,
+          }),
+          db.rol_permission.deleteMany({ where: { id_rol: role.id } }),
+          db.rol_permission.createMany({
+            data: role.permissions.map((permission) => ({
+              id_rol: role.id,
+              permission,
+            })),
+          }),
+        ];
+      }),
+    );
 
     for (const user of users) {
       const data = {
@@ -64,7 +86,13 @@ async function main() {
       });
     }
 
-    console.log(`Seed: ${roles.length} roles y ${users.length} usuarios.`);
+    const permissionCount = roles.reduce(
+      (total, role) => total + role.permissions.length,
+      0,
+    );
+    console.log(
+      `Seed: ${roles.length} roles, ${permissionCount} permisos y ${users.length} usuarios.`,
+    );
   } finally {
     await db.$disconnect();
   }

@@ -1,6 +1,6 @@
-import type { Role } from "@/features/roles/types/role";
+import type { SampleRole } from "@/features/roles/types/role";
 
-export const roles: Role[] = [
+export const roles: SampleRole[] = [
   {
     id: "28dd3057-0fda-4407-bce7-8f251136b529",
     key: "administrador",

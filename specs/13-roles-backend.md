@@ -89,7 +89,7 @@ model rol_permission {
 `prisma/seed.ts` cambia solo en los roles:
 
 - Hace `upsert` completo por UUID de los 4 roles de `data/roles.ts`: `rol`, `intern_key`, `description`, `system`, `created_at` y `updated_at` vuelven a los valores de ejemplo.
-- Las fechas salen de restar `createdDaysAgo` y `updatedDaysAgo` a la fecha de ejecución.
+- Las fechas salen de restar `createdDaysAgo` y `updatedDaysAgo` a la fecha de ejecución, más tantos milisegundos como la posición del rol en `data/roles.ts`: así el orden por `created_at` es Administrador, Técnico, Solo lectura y Soporte externo, aunque los tres primeros comparten `createdDaysAgo`.
 - En la misma transacción, borra los permisos de cada uno de esos 4 roles y crea los de `data/roles.ts`.
 - Los roles creados desde la app no se tocan.
 - Los roles se siembran antes que los usuarios, como hoy.

@@ -15,6 +15,12 @@ export interface Role {
   updatedDaysAgo: number; // última modificación, siempre por Martín Vidal
 }
 
+// Rol de data/roles.ts, solo para el seed.
+export interface SampleRole extends Omit<Role, "createdAt" | "updatedAt"> {
+  createdDaysAgo: number;
+  updatedDaysAgo: number;
+}
+
 // Usuario de un rol, leído de la base por `listRoleUsers` (features/users/queries).
 export interface RoleUser {
   id: string; // UUID
