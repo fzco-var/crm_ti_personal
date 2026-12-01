@@ -1,36 +1,57 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getSampleActivity, sampleClients } from "@/app/clients/sample-clients";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { ClientEditForm } from "@/features/clients/components/client-edit-form";
-import { findClientById } from "@/features/clients/utils";
+import {
+  getClientById,
+  listClientActivity,
+  listClients,
+} from "@/features/clients/queries";
 
-export function generateStaticParams() {
-  return sampleClients.map(({ id }) => ({ id }));
-}
-
+// Lee `params` y la base, así que se resuelve en cada petición, junto con la
+// página. `getClientById` usa `cache`: la página no repite la consulta.
 export async function generateMetadata({
   params,
 }: PageProps<"/clients/[id]">): Promise<Metadata> {
   const { id } = await params;
+  await connection();
   return {
-    title: findClientById(sampleClients, id)
+    title: (await getClientById(id))
       ? "Editar cliente"
       : "Cliente no encontrado",
   };
 }
 
-export default async function EditClientPage({
+export default function EditClientPage({ params }: PageProps<"/clients/[id]">) {
+  return (
+    <Suspense
+      fallback={
+        <div className="crm-content">
+          <p role="status" className="text-sm text-ink-muted">
+            Cargando cliente…
+          </p>
+        </div>
+      }
+    >
+      <ClientData params={params} />
+    </Suspense>
+  );
+}
+
+async function ClientData({
   params,
-}: PageProps<"/clients/[id]">) {
+}: Pick<PageProps<"/clients/[id]">, "params">) {
   const { id } = await params;
-  const client = findClientById(sampleClients, id);
+  await connection();
+  const [client, clients, activity] = await Promise.all([
+    getClientById(id),
+    listClients(),
+    listClientActivity(id),
+  ]);
   if (!client) notFound();
 
   return (
-    <ClientEditForm
-      client={client}
-      clients={sampleClients}
-      activity={getSampleActivity(id)}
-    />
+    <ClientEditForm client={client} clients={clients} activity={activity} />
   );
 }
