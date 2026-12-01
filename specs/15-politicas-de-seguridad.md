@@ -1,6 +1,6 @@
 # SPEC 15 — Aplicar las políticas de seguridad
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 09, SPEC 11, SPEC 12, SPEC 14
 > **Fecha:** 2026-11-30
 > **Objetivo:** Que el largo mínimo de contraseña, la 2FA obligatoria y el cierre por inactividad guardados en `/settings` se apliquen en las contraseñas de `/users`, en el login simulado y en las pantallas del CRM.
@@ -167,32 +167,32 @@ Solo `app/users/new/page.tsx`, `app/users/[id]/page.tsx`, `app/login/password/pa
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `8_min_password_length_12` está aplicada en la rama de ensayo de Neon.
-- [ ] Tras la migración, una fila con `min_password_length = 8` queda con 12, y una con 10 sigue con 10.
-- [ ] Tras `npx prisma db seed`, la fila de `settings` tiene `min_password_length = 12`.
-- [ ] Nada importa `PASSWORD_MIN_LENGTH`.
-- [ ] Solo `features/users/actions.ts` y las cuatro páginas de `app/` citadas importan `getSecurityPolicy`. `features/auth` no importa de `features/settings`.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Con largo mínimo 12, `/users/new` muestra "Mínimo 12 caracteres" y rechaza una contraseña de 11 con "Tiene 11 caracteres; necesita al menos 12.".
-- [ ] Tras guardar largo mínimo 8 en `/settings`, `/users/new` muestra "Mínimo 8 caracteres" y crea un usuario con una contraseña de 8.
-- [ ] Con largo mínimo 15, la contraseña temporal de `/users/[id]` rechaza una de 14 con "Necesita al menos 15 caracteres.".
-- [ ] Si se guarda largo mínimo 15 con `/users/new` abierto en otra pestaña con mínimo 8, crear con una contraseña de 10 devuelve `tooShort` y no crea el usuario.
-- [ ] Con 2FA exigida, `valentina.soto@example.com` con `crm-demo-2026` pasa por `/login/verify`, y `123456` lleva a `/dashboard`.
-- [ ] Con 2FA desmarcada, `valentina.soto@example.com` con `crm-demo-2026` va directo a `/dashboard`.
-- [ ] Con 2FA exigida y un dispositivo de confianza vigente para Martín Vidal, su contraseña lleva directo a `/dashboard`.
-- [ ] Con la base caída, `/login/password` sigue funcionando con la 2FA exigida y el servidor registra `getSecurityPolicy falló` sin la URL.
-- [ ] Tras iniciar sesión, `crm:last-activity:v1` tiene una hora ISO de los últimos segundos.
-- [ ] Con sesión y plazo de 15 min, fijar `crm:last-activity:v1` a hace 16 minutos lleva, en 30 s o menos, a `/login?reason=idle` con "Cerramos tu sesión por inactividad.", y `crm:session:v1` ya no existe.
-- [ ] Tras ese cierre, `crm:remembered-email:v1` y `crm:trusted-devices:v1` no cambian.
-- [ ] Con dos pestañas abiertas y sesión, mover el ratón en una cada pocos minutos mantiene la sesión en ambas pasado el plazo.
-- [ ] Con dos pestañas y el plazo cumplido, ambas terminan en `/login?reason=idle`.
-- [ ] Sin sesión, fijar `crm:last-activity:v1` a hace un día no cambia de pantalla.
-- [ ] `/login` sin `reason` no muestra el aviso.
-- [ ] La tarjeta Seguridad de `/settings` muestra "Se aplican al crear usuarios, al asignar contraseñas temporales y en el inicio de sesión de prueba.".
-- [ ] Con Playwright, `/login`, `/login/password`, `/users/new` y `/settings` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en claro y en oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `8_min_password_length_12` está aplicada en la rama de ensayo de Neon.
+- [x] Tras la migración, una fila con `min_password_length = 8` queda con 12, y una con 10 sigue con 10.
+- [x] Tras `npx prisma db seed`, la fila de `settings` tiene `min_password_length = 12`.
+- [x] Nada importa `PASSWORD_MIN_LENGTH`.
+- [x] Solo `features/users/actions.ts` y las cuatro páginas de `app/` citadas importan `getSecurityPolicy`. `features/auth` no importa de `features/settings`.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Con largo mínimo 12, `/users/new` muestra "Mínimo 12 caracteres" y rechaza una contraseña de 11 con "Tiene 11 caracteres; necesita al menos 12.".
+- [x] Tras guardar largo mínimo 8 en `/settings`, `/users/new` muestra "Mínimo 8 caracteres" y crea un usuario con una contraseña de 8.
+- [x] Con largo mínimo 15, la contraseña temporal de `/users/[id]` rechaza una de 14 con "Necesita al menos 15 caracteres.".
+- [x] Si se guarda largo mínimo 15 con `/users/new` abierto en otra pestaña con mínimo 8, crear con una contraseña de 10 devuelve `tooShort` y no crea el usuario.
+- [x] Con 2FA exigida, `valentina.soto@example.com` con `crm-demo-2026` pasa por `/login/verify`, y `123456` lleva a `/dashboard`.
+- [x] Con 2FA desmarcada, `valentina.soto@example.com` con `crm-demo-2026` va directo a `/dashboard`.
+- [x] Con 2FA exigida y un dispositivo de confianza vigente para Martín Vidal, su contraseña lleva directo a `/dashboard`.
+- [x] Con la base caída, `/login/password` sigue funcionando con la 2FA exigida y el servidor registra `getSecurityPolicy falló` sin la URL.
+- [x] Tras iniciar sesión, `crm:last-activity:v1` tiene una hora ISO de los últimos segundos.
+- [x] Con sesión y plazo de 15 min, fijar `crm:last-activity:v1` a hace 16 minutos lleva, en 30 s o menos, a `/login?reason=idle` con "Cerramos tu sesión por inactividad.", y `crm:session:v1` ya no existe.
+- [x] Tras ese cierre, `crm:remembered-email:v1` y `crm:trusted-devices:v1` no cambian.
+- [x] Con dos pestañas abiertas y sesión, mover el ratón en una cada pocos minutos mantiene la sesión en ambas pasado el plazo.
+- [x] Con dos pestañas y el plazo cumplido, ambas terminan en `/login?reason=idle`.
+- [x] Sin sesión, fijar `crm:last-activity:v1` a hace un día no cambia de pantalla.
+- [x] `/login` sin `reason` no muestra el aviso.
+- [x] La tarjeta Seguridad de `/settings` muestra "Se aplican al crear usuarios, al asignar contraseñas temporales y en el inicio de sesión de prueba.".
+- [x] Con Playwright, `/login`, `/login/password`, `/users/new` y `/settings` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en claro y en oscuro.
 
 ## Decisiones
 
