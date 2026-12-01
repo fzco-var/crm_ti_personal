@@ -1,11 +1,12 @@
-// Siembra `rol`, `rol_permission` y `users` con los datos de ejemplo, y
-// restablece la fila única de `settings`. Se ejecuta con `npx prisma db seed`
-// y se puede repetir: hace upsert por UUID.
+// Siembra `rol`, `rol_permission`, `users`, `client` y `client_activity` con
+// los datos de ejemplo, y restablece la fila única de `settings`. Se ejecuta
+// con `npx prisma db seed` y se puede repetir: hace upsert por UUID.
 import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
+import { clients } from "@/data/clients";
 import { roles } from "@/data/roles";
 import { users } from "@/data/users";
 import { DEMO_PASSWORD } from "@/features/auth/constants";
@@ -88,6 +89,47 @@ async function main() {
       });
     }
 
+    // Restablece los 8 clientes de ejemplo y su historial, aunque se hayan
+    // editado, archivado o eliminado desde la app; los creados desde la app
+    // no se tocan. created_at suma la posición en milisegundos, como en los
+    // roles, para que el orden por created_at sea el de data/clients.ts.
+    await db.$transaction(
+      clients.flatMap((client, index) => {
+        const data = {
+          first_name: client.firstName,
+          last_name: client.lastName,
+          company: client.company,
+          number: client.phone.replace(/\D/g, ""),
+          prefix_number: client.phonePrefix,
+          email: client.email,
+          address: client.street,
+          office: client.unit || null,
+          city: client.city,
+          region: client.region,
+          contact_role: client.role,
+          notes: client.notes || null,
+          created_at: new Date(new Date(client.createdAt).getTime() + index),
+          archived_at: null,
+        };
+        return [
+          db.client.upsert({
+            where: { id_client: client.id },
+            create: { id_client: client.id, ...data },
+            update: data,
+          }),
+          db.client_activity.deleteMany({ where: { id_client: client.id } }),
+          db.client_activity.createMany({
+            data: client.activity.map((entry) => ({
+              id_client: client.id,
+              action: entry.action,
+              text: entry.text,
+              created_at: new Date(entry.createdAt),
+            })),
+          }),
+        ];
+      }),
+    );
+
     // Restablece los ajustes por defecto: borra lo guardado desde la app.
     const settings = {
       time_zone: DEFAULT_SETTINGS.regional.timeZone,
@@ -107,8 +149,12 @@ async function main() {
       (total, role) => total + role.permissions.length,
       0,
     );
+    const activityCount = clients.reduce(
+      (total, client) => total + client.activity.length,
+      0,
+    );
     console.log(
-      `Seed: ${roles.length} roles, ${permissionCount} permisos y ${users.length} usuarios, y ajustes por defecto.`,
+      `Seed: ${roles.length} roles, ${permissionCount} permisos, ${users.length} usuarios, ${clients.length} clientes con ${activityCount} entradas de historial y ajustes por defecto.`,
     );
   } finally {
     await db.$disconnect();
