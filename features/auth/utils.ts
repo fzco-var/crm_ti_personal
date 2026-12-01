@@ -85,6 +85,17 @@ export function shouldSkipCodeStep(
   return !user.twoFactorActive;
 }
 
+// ── Inactividad ───────────────────────────────────────────────────────────
+
+/** `true` si desde `lastActivity` pasaron al menos `idleTimeoutMinutes`. */
+export function isIdleExpired(
+  lastActivity: Date,
+  now: Date,
+  idleTimeoutMinutes: number,
+) {
+  return now.getTime() - lastActivity.getTime() >= idleTimeoutMinutes * 60_000;
+}
+
 // ── Cabecera y saludo ─────────────────────────────────────────────────────
 
 /** "Buenos días" antes de las 12, "Buenas tardes" antes de las 20 y "Buenas noches" desde las 20. */

@@ -8,6 +8,13 @@ export const REMEMBERED_EMAIL_KEY = "crm:remembered-email:v1";
 export const TRUSTED_DEVICES_KEY = "crm:trusted-devices:v1";
 // sessionStorage: JSON de PendingLogin.
 export const PENDING_LOGIN_KEY = "crm:login-pending:v1";
+// localStorage: la hora ISO de la última actividad, compartida por las pestañas.
+export const LAST_ACTIVITY_KEY = "crm:last-activity:v1";
+
+// Cierre por inactividad: como mucho, una escritura de la actividad cada 15 s
+// y una comprobación del plazo cada 30 s.
+export const ACTIVITY_WRITE_INTERVAL_MS = 15_000;
+export const IDLE_CHECK_INTERVAL_MS = 30_000;
 
 // La contraseña de todas las cuentas de ejemplo.
 export const DEMO_PASSWORD = "crm-demo-2026";
