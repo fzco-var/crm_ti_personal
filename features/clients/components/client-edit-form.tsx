@@ -17,9 +17,15 @@ import type {
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleBadge } from "@/features/clients/components/role-badge";
 import { RoleFields } from "@/features/clients/components/role-fields";
-import type { Client, ClientFormValues } from "@/features/clients/types/client";
+import type {
+  Client,
+  ClientActivity,
+  ClientFormValues,
+} from "@/features/clients/types/client";
 import {
   formatPhone,
+  formatSince,
+  getChangedGroups,
   getInvalidFields,
   getPhoneDigits,
   getPhoneLengthError,
@@ -44,37 +50,33 @@ function getErrors(values: ClientFormValues): ClientFormErrors {
   );
 }
 
-/** Nombres de los cambios; el teléfono y la dirección cuentan como uno. */
+/** Nombres de los cambios para el aviso; el rol muestra el antes y el después. */
 function getChanges(values: ClientFormValues, original: ClientFormValues) {
-  const groups: [string, (keyof ClientFormValues)[]][] = [
-    ["nombre", ["firstName"]],
-    ["apellido", ["lastName"]],
-    ["empresa", ["company"]],
-    ["teléfono", ["phonePrefix", "phone"]],
-    ["correo", ["email"]],
-    ["dirección", ["street", "unit", "city", "region"]],
-    [`rol (${original.role} → ${values.role})`, ["role"]],
-    ["notas", ["notes"]],
-  ];
-  return groups
-    .filter(([, fields]) =>
-      fields.some((field) => values[field] !== original[field]),
-    )
-    .map(([label]) => label);
+  return getChangedGroups(values, original).map((group) =>
+    group === "rol" ? `rol (${original.role} → ${values.role})` : group,
+  );
+}
+
+interface ClientEditFormProps {
+  client: Client;
+  /** Todos los clientes: otros contactos, sugerencias y correo repetido. */
+  clients: Client[];
+  /** De la entrada más reciente a la más antigua. */
+  activity: ClientActivity[];
 }
 
 /** `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás. */
-export function ClientEditForm({ client }: { client: Client }) {
+export function ClientEditForm(props: ClientEditFormProps) {
   const { bfcacheId } = useRouter();
-  return <EditForm key={bfcacheId} client={client} />;
+  return <EditForm key={bfcacheId} {...props} />;
 }
 
-function EditForm({ client }: { client: Client }) {
+function EditForm({ client, clients, activity }: ClientEditFormProps) {
   const [values, setValues] = useState<ClientFormValues>(client);
   const [original, setOriginal] = useState<ClientFormValues>(client);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
-  const [archived, setArchived] = useState(false);
+  const [archived, setArchived] = useState(client.archivedAt !== null);
   const [deleted, setDeleted] = useState(false);
 
   const errors = tried ? getErrors(values) : {};
@@ -108,6 +110,7 @@ function EditForm({ client }: { client: Client }) {
   const fieldsProps: ClientFieldsProps = {
     values,
     errors,
+    clients,
     original: { ...original, id: client.id },
     onChange: (patch) => setValues((current) => ({ ...current, ...patch })),
   };
@@ -124,7 +127,7 @@ function EditForm({ client }: { client: Client }) {
       <EditHeader
         original={original}
         initials={getInitials(values.firstName, values.lastName)}
-        since={client.since}
+        since={formatSince(client.createdAt)}
         archived={archived}
         canSave={changes.length > 0 && !deleted}
       />
@@ -199,6 +202,8 @@ function EditForm({ client }: { client: Client }) {
         </div>
         <ClientSidebar
           client={client}
+          clients={clients}
+          activity={activity}
           company={original.company}
           deleted={deleted}
         />
@@ -216,7 +221,7 @@ function EditHeader({
 }: {
   original: ClientFormValues;
   initials: string;
-  since?: string;
+  since: string;
   archived: boolean;
   canSave: boolean;
 }) {
@@ -246,9 +251,7 @@ function EditHeader({
               )}
             </div>
             <span className="text-sm text-ink-muted">
-              {[fullName, company, since && `cliente desde ${since}`]
-                .filter(Boolean)
-                .join(" · ")}
+              {[fullName, company, `cliente desde ${since}`].join(" · ")}
             </span>
           </div>
         </div>

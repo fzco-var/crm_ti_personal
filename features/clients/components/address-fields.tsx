@@ -8,9 +8,9 @@ import { REGIONS } from "@/features/clients/constants";
 import { findCompany } from "@/features/clients/utils";
 
 export function AddressFields(props: ClientFieldsProps) {
-  const { values, errors, onChange, original } = props;
+  const { values, errors, onChange, clients, original } = props;
   const headingId = useId();
-  const company = original ? undefined : findCompany(values.company);
+  const company = original ? undefined : findCompany(clients, values.company);
   const modified =
     original &&
     (values.street !== original.street ||

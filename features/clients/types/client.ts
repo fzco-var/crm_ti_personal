@@ -17,9 +17,25 @@ export interface ClientFormValues {
   notes: string;
 }
 
+// Cliente de la base, tal como lo recibe el frontend.
 export interface Client extends ClientFormValues {
   id: string; // UUID
-  role: ClientRole;
-  since?: string; // "mar 2025"
-  history: string[];
+  role: ClientRole; // client.contact_role
+  createdAt: string; // ISO 8601; "cliente desde"
+  archivedAt: string | null; // ISO 8601; null es activo
+}
+
+export type ClientActivityAction =
+  "created" | "updated" | "archived" | "restored" | "ticket_closed";
+
+export interface ClientActivity {
+  id: string; // UUID
+  action: ClientActivityAction;
+  text: string; // sin la fecha
+  createdAt: string; // ISO 8601
+}
+
+// Cliente de data/clients.ts: el seed y los demás módulos.
+export interface SampleClient extends Omit<Client, "archivedAt"> {
+  activity: Omit<ClientActivity, "id">[]; // de la más reciente a la más antigua
 }

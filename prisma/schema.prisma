@@ -7,23 +7,37 @@ datasource db {
 }
 
 model client {
-  id_client     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  first_name    String     @db.VarChar(20)
-  last_name     String     @db.VarChar(25)
-  company       String     @db.VarChar(40)
-  number        String?    @db.VarChar(20)
-  prefix_number String?    @db.VarChar(5)
-  email         String     @db.VarChar(50)
-  address       String?    @db.VarChar(255)
-  office        String?    @db.VarChar(20)
-  city          String?    @db.VarChar(50)
-  region        String?    @db.VarChar(50)
-  id_rol        String?    @db.Uuid
-  rol           rol?       @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
-  notes         String?    @db.VarChar(255)
-  project       project[]
-  services      services[]
-  tickets       tickets[]
+  id_client       String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first_name      String            @db.VarChar(20)
+  last_name       String            @db.VarChar(25)
+  company         String            @db.VarChar(40)
+  number          String?           @db.VarChar(20) // solo dígitos
+  prefix_number   String?           @db.VarChar(5)
+  email           String            @db.VarChar(255) // sin @unique: un repetido solo advierte
+  address         String?           @db.VarChar(255)
+  office          String?           @db.VarChar(20)
+  city            String?           @db.VarChar(50)
+  region          String?           @db.VarChar(50)
+  contact_role    String            @db.VarChar(20) // ClientRole; lo valida Zod
+  notes           String?           @db.VarChar(1000)
+  created_at      DateTime          @default(now()) @db.Timestamp(6)
+  archived_at     DateTime?         @db.Timestamp(6) // NULL es activo
+  project         project[]
+  services        services[]
+  tickets         tickets[]
+  client_activity client_activity[]
+}
+
+// Una entrada del panel "Historial" por fila.
+model client_activity {
+  id_activity String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id_client   String   @db.Uuid
+  action      String   @db.VarChar(20) // "created" | "updated" | "archived" | "restored" | "ticket_closed"
+  text        String   @db.VarChar(255)
+  created_at  DateTime @default(now()) @db.Timestamp(6)
+  client      client   @relation(fields: [id_client], references: [id_client], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([id_client, created_at])
 }
 
 model project {
@@ -48,7 +62,6 @@ model rol {
   system         Boolean          @default(false)
   created_at     DateTime         @default(now()) @db.Timestamp(6)
   updated_at     DateTime         @default(now()) @db.Timestamp(6)
-  client         client[]
   users          users[]
   rol_permission rol_permission[]
 }

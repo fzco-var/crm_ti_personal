@@ -15,7 +15,7 @@ import type {
 } from "@/features/clients/components/form-field";
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleFields } from "@/features/clients/components/role-fields";
-import type { ClientFormValues } from "@/features/clients/types/client";
+import type { Client, ClientFormValues } from "@/features/clients/types/client";
 import {
   findCompany,
   getInvalidFields,
@@ -58,12 +58,12 @@ function getErrors(values: ClientFormValues): ClientFormErrors {
 }
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
-export function ClientCreateForm() {
+export function ClientCreateForm({ clients }: { clients: Client[] }) {
   const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} />;
+  return <CreateForm key={bfcacheId} clients={clients} />;
 }
 
-function CreateForm() {
+function CreateForm({ clients }: { clients: Client[] }) {
   const [values, setValues] = useState(EMPTY_VALUES);
   const [tried, setTried] = useState(false);
   const [savedText, setSavedText] = useState("");
@@ -79,7 +79,7 @@ function CreateForm() {
     }
 
     const company = values.company.trim();
-    const text = `${values.firstName.trim()} ${values.lastName.trim()} quedó guardado en ${company}${findCompany(company) ? "." : " (empresa nueva)."}`;
+    const text = `${values.firstName.trim()} ${values.lastName.trim()} quedó guardado en ${company}${findCompany(clients, company) ? "." : " (empresa nueva)."}`;
     setTried(false);
 
     if (createAnother) {
@@ -102,6 +102,7 @@ function CreateForm() {
   const fieldsProps: ClientFieldsProps = {
     values,
     errors,
+    clients,
     onChange: (changes) => {
       setValues((current) => ({ ...current, ...changes }));
       setSavedText("");

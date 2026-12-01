@@ -6,6 +6,7 @@ import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import type { ClientFieldsProps } from "@/features/clients/components/form-field";
 import { PHONE_PREFIXES } from "@/features/clients/constants";
+import type { Client } from "@/features/clients/types/client";
 import {
   findClientByEmail,
   findCompany,
@@ -65,10 +66,11 @@ function CompanyField({
   values,
   errors,
   onChange,
+  clients,
   original,
 }: ClientFieldsProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const suggestions = suggestCompanies(values.company);
+  const suggestions = suggestCompanies(clients, values.company);
 
   return (
     <TextField
@@ -116,6 +118,7 @@ function CompanyField({
         </ul>
       ) : (
         <CompanyHint
+          clients={clients}
           company={values.company}
           originalCompany={original?.company}
         />
@@ -125,13 +128,15 @@ function CompanyField({
 }
 
 function CompanyHint({
+  clients,
   company,
   originalCompany,
 }: {
+  clients: Client[];
   company: string;
   originalCompany?: string;
 }) {
-  const match = findCompany(company);
+  const match = findCompany(clients, company);
 
   if (!company.trim() || company === originalCompany) return null;
 
@@ -221,8 +226,14 @@ function PhoneField({ values, errors, onChange, original }: ClientFieldsProps) {
   );
 }
 
-function EmailField({ values, errors, onChange, original }: ClientFieldsProps) {
-  const duplicate = findClientByEmail(values.email, original?.id);
+function EmailField({
+  values,
+  errors,
+  onChange,
+  clients,
+  original,
+}: ClientFieldsProps) {
+  const duplicate = findClientByEmail(clients, values.email, original?.id);
   const duplicateName =
     duplicate && `${duplicate.firstName} ${duplicate.lastName}`;
 
