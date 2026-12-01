@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useId, useState, type FormEvent } from "react";
+import { Alert } from "@/components/alert";
 import { ChevronRightIcon } from "@/components/icons";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import {
@@ -38,6 +39,16 @@ function AccountGate() {
       initialRemember={remembered !== null}
     />
   );
+}
+
+/**
+ * El aviso de `/login?reason=idle`, que deja `IdleLogout`. Solo se pinta en el
+ * navegador, con el formulario, así que el prerender de `/login` no cambia.
+ */
+function IdleNotice() {
+  const searchParams = useSearchParams();
+  if (searchParams.get("reason") !== "idle") return null;
+  return <Alert variant="warning">Cerramos tu sesión por inactividad.</Alert>;
 }
 
 function AccountForm({
@@ -93,6 +104,10 @@ function AccountForm({
 
   return (
     <LoginCard step={0} onSubmit={handleSubmit}>
+      <Suspense fallback={null}>
+        <IdleNotice />
+      </Suspense>
+
       <StepHeading title="Inicia sesión">
         Este panel es privado. Usa el correo de tu cuenta de administrador.
       </StepHeading>
