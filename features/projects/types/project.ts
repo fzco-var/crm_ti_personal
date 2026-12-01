@@ -2,6 +2,14 @@ export type ProjectStatus =
   "Planificado" | "En curso" | "En pausa" | "Completado";
 export type ProjectPriority = "Baja" | "Media" | "Alta";
 
+export type ProjectActivityAction =
+  | "created"
+  | "status_changed"
+  | "end_moved"
+  | "milestone_done"
+  | "archived"
+  | "restored";
+
 export interface ProjectHistoryEntry {
   text: string; // "Hito «MVP» completado"
   daysAgo: number; // 0 se muestra como "ahora"
