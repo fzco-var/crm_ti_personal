@@ -2,23 +2,30 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, MailIcon, PhoneIcon } from "@/components/icons";
+import { updateClient } from "@/features/clients/actions";
 import { AddressFields } from "@/features/clients/components/address-fields";
 import { ClientDangerZone } from "@/features/clients/components/client-danger-zone";
 import { ClientSidebar } from "@/features/clients/components/client-sidebar";
 import { ContactFields } from "@/features/clients/components/contact-fields";
 import {
+  getServerErrors,
   translateClientErrors,
+  type ClientErrorMessages,
   type ClientFieldsProps,
   type ClientFormErrors,
+  type ClientServerResult,
 } from "@/features/clients/components/form-field";
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleBadge } from "@/features/clients/components/role-badge";
 import { RoleFields } from "@/features/clients/components/role-fields";
-import { getClientFieldErrors } from "@/features/clients/schemas";
+import {
+  getClientFieldErrors,
+  type ClientFieldErrors,
+} from "@/features/clients/schemas";
 import type {
   Client,
   ClientActivity,
@@ -34,9 +41,9 @@ import {
 import { getTicketsByRequester } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
 
-function getErrors(values: ClientFormValues): ClientFormErrors {
+function getMessages(values: ClientFormValues): ClientErrorMessages {
   const phoneError = getPhoneLengthError(values.phonePrefix, values.phone);
-  return translateClientErrors(getClientFieldErrors(values), {
+  return {
     firstName: { empty: "El nombre no puede quedar vacío." },
     lastName: { empty: "El apellido no puede quedar vacío." },
     company: { empty: "Indica la empresa del contacto." },
@@ -46,7 +53,32 @@ function getErrors(values: ClientFormValues): ClientFormErrors {
     city: { empty: "Escribe la comuna o ciudad." },
     region: { empty: "Elige la región." },
     role: { empty: "Elige el rol del contacto." },
-  });
+  };
+}
+
+function getErrors(values: ClientFormValues): ClientFormErrors {
+  return translateClientErrors(
+    getClientFieldErrors(values),
+    getMessages(values),
+  );
+}
+
+/** Los campos editables de un cliente guardado. */
+function toFormValues(client: Client): ClientFormValues {
+  return {
+    firstName: client.firstName,
+    lastName: client.lastName,
+    company: client.company,
+    phonePrefix: client.phonePrefix,
+    phone: client.phone,
+    email: client.email,
+    street: client.street,
+    unit: client.unit,
+    city: client.city,
+    region: client.region,
+    role: client.role,
+    notes: client.notes,
+  };
 }
 
 /** Nombres de los cambios para el aviso; el rol muestra el antes y el después. */
@@ -78,31 +110,72 @@ function EditForm({
   activity,
   created = false,
 }: ClientEditFormProps) {
-  const [values, setValues] = useState<ClientFormValues>(client);
-  const [original, setOriginal] = useState<ClientFormValues>(client);
+  const [values, setValues] = useState(() => toFormValues(client));
+  // Lo guardado: la referencia de los cambios. Pasa a ser el cliente que
+  // devuelve `updateClient`.
+  const [original, setOriginal] = useState(() => toFormValues(client));
+  const [entries, setEntries] = useState(activity);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
   // El aviso del alta se cierra al cambiar cualquier campo.
   const [createdOpen, setCreatedOpen] = useState(created);
   const [archived, setArchived] = useState(client.archivedAt !== null);
   const [deleted, setDeleted] = useState(false);
+  const [serverResult, setServerResult] = useState<ClientServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
 
-  const errors = tried ? getErrors(values) : {};
+  const errors = {
+    ...getServerErrors(serverResult, values, getMessages(values)),
+    ...(tried ? getErrors(values) : {}),
+  };
   const changes = getChanges(values, original);
 
+  /**
+   * El servidor compara con lo guardado. Si escribió, devuelve la entrada del
+   * historial; si los cambios solo eran espacios o el formato del teléfono,
+   * no escribe y el formulario toma los valores guardados.
+   */
   function save() {
+    if (pending) return;
     if (Object.keys(getErrors(values)).length > 0) {
       setTried(true);
       return;
     }
-    setOriginal(values);
+    const submitted = values;
+    const previous = original;
     setTried(false);
-    setNotice(`Cambios guardados (${changes.length}).`);
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await updateClient({ ...submitted, id: client.id });
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: (result.fieldErrors ?? {}) as ClientFieldErrors,
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      if (!result.client) return;
+      const saved = toFormValues(result.client);
+      setOriginal(saved);
+      // Lo escrito mientras esperaba se conserva.
+      setValues((current) => (current === submitted ? saved : current));
+      if (result.entry) {
+        const entry = result.entry;
+        setEntries((current) => [entry, ...current]);
+        setNotice(
+          `Cambios guardados (${getChangedGroups(saved, previous).length}).`,
+        );
+      }
+    });
   }
 
   function discard() {
     setValues(original);
     setTried(false);
+    setServerResult(null);
   }
 
   function toggleArchived() {
@@ -140,7 +213,8 @@ function EditForm({
         initials={getInitials(values.firstName, values.lastName)}
         since={formatSince(client.createdAt)}
         archived={archived}
-        canSave={changes.length > 0 && !deleted}
+        canSave={changes.length > 0 && !deleted && !pending}
+        pending={pending}
       />
 
       {changes.length > 0 && (
@@ -192,6 +266,10 @@ function EditForm({
         </Alert>
       )}
 
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
       {Object.keys(errors).length > 0 && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
@@ -221,7 +299,7 @@ function EditForm({
         <ClientSidebar
           client={client}
           clients={clients}
-          activity={activity}
+          activity={entries}
           company={original.company}
           deleted={deleted}
         />
@@ -236,12 +314,14 @@ function EditHeader({
   since,
   archived,
   canSave,
+  pending,
 }: {
   original: ClientFormValues;
   initials: string;
   since: string;
   archived: boolean;
   canSave: boolean;
+  pending: boolean;
 }) {
   const fullName = `${original.firstName} ${original.lastName}`;
   const { phonePrefix, phone, email, company, role } = original;
@@ -296,7 +376,7 @@ function EditHeader({
             disabled={!canSave}
           >
             <CheckIcon />
-            Guardar cambios
+            {pending ? "Guardando…" : "Guardar cambios"}
           </button>
         </div>
       </div>

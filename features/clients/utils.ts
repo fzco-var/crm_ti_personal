@@ -163,6 +163,41 @@ export function getChangedGroups(
   ).map(([group]) => group);
 }
 
+const GROUP_ARTICLES: Record<ClientChangeGroup, string> = {
+  nombre: "el nombre",
+  apellido: "el apellido",
+  empresa: "la empresa",
+  teléfono: "el teléfono",
+  correo: "el correo",
+  dirección: "la dirección",
+  rol: "el rol",
+  notas: "las notas",
+};
+
+/** "a", "a y b", "a, b y c". */
+function joinWithY(items: string[]) {
+  return items.length <= 1
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
+}
+
+/**
+ * Texto de la entrada `updated` del historial: "Cambiaste el teléfono y la
+ * dirección". El rol lleva el antes y el después.
+ */
+export function getUpdateText(
+  groups: ClientChangeGroup[],
+  original: Pick<ClientFormValues, "role">,
+  values: Pick<ClientFormValues, "role">,
+) {
+  const parts = groups.map((group) =>
+    group === "rol"
+      ? `${GROUP_ARTICLES.rol} (${original.role} → ${values.role})`
+      : GROUP_ARTICLES[group],
+  );
+  return `Cambiaste ${joinWithY(parts)}`;
+}
+
 const SHORT_MONTHS = [
   "ene",
   "feb",

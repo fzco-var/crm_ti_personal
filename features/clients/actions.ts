@@ -8,23 +8,29 @@ import {
   ACTIVITY_SELECT,
   CLIENT_SELECT,
   toClient,
+  toClientActivity,
 } from "@/features/clients/queries";
 import {
   createClientSchema,
   getIssueCodes,
+  updateClientSchema,
   type ClientFields,
 } from "@/features/clients/schemas";
 import type {
   Client,
   ClientActionResult,
+  ClientActivity,
   ClientCreateValues,
+  ClientUpdateValues,
 } from "@/features/clients/types/client";
+import { getChangedGroups, getUpdateText } from "@/features/clients/utils";
 import { db } from "@/lib/db";
 
 // Endpoints POST públicos: hasta el spec de autenticación no comprueban la
 // sesión, así que solo se usan en local y en preview.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+const CLIENT_GONE = "Este contacto ya no existe.";
 
 /**
  * Los errores de campo van como códigos. Uno sin campo (una clave de más o
@@ -108,4 +114,65 @@ export async function createClient(
   // Fuera del try: `redirect` lanza para navegar.
   if (!createAnother) redirect(`/clients/${client.id}?created=1`);
   return { ok: true, client };
+}
+
+/** Lanzado dentro de una transacción si el cliente ya no existe. */
+class ClientGoneError extends Error {}
+
+/** `P2025` (la fila desapareció entre la lectura y la escritura) o la propia. */
+function isGone(error: unknown) {
+  return (
+    error instanceof ClientGoneError ||
+    (error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025")
+  );
+}
+
+/**
+ * Compara con lo guardado, no con lo que el formulario cree que había: el
+ * historial solo dice lo que de verdad cambió. Si nada cambió, devuelve el
+ * cliente sin escribir.
+ */
+export async function updateClient(
+  input: ClientUpdateValues,
+): Promise<ClientActionResult> {
+  const parsed = updateClientSchema.safeParse(input);
+  if (!parsed.success) return invalid(getIssueCodes(parsed.error));
+  const { id, ...values } = parsed.data;
+
+  let result: { client: Client; entry?: ClientActivity };
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.client.findUnique({
+        where: { id_client: id },
+        select: CLIENT_SELECT,
+      });
+      if (!row) throw new ClientGoneError();
+      const original = toClient(row);
+      const groups = getChangedGroups(values, original);
+      if (groups.length === 0) return { client: original };
+
+      const updated = await tx.client.update({
+        where: { id_client: id },
+        data: toClientData(values),
+        select: CLIENT_SELECT,
+      });
+      const entry = await tx.client_activity.create({
+        data: {
+          id_client: id,
+          action: "updated",
+          text: getUpdateText(groups, original, values),
+        },
+        select: ACTIVITY_SELECT,
+      });
+      return { client: toClient(updated), entry: toClientActivity(entry) };
+    });
+  } catch (error) {
+    if (isGone(error)) return { ok: false, formError: CLIENT_GONE };
+    logError("updateClient", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+
+  if (result.entry) revalidateClients();
+  return { ok: true, ...result };
 }

@@ -31,6 +31,30 @@ export function translateClientErrors(
   return errors;
 }
 
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+export interface ClientServerResult {
+  submitted: ClientFormValues;
+  fieldErrors: ClientFieldErrors;
+  formError: string;
+}
+
+/** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
+export function getServerErrors(
+  result: ClientServerResult | null,
+  values: ClientFormValues,
+  messages: ClientErrorMessages,
+): ClientFormErrors {
+  if (!result) return {};
+  const codes: ClientFieldErrors = {};
+  for (const [field, code] of Object.entries(result.fieldErrors) as [
+    keyof ClientFormValues,
+    ClientFieldError,
+  ][]) {
+    if (values[field] === result.submitted[field]) codes[field] = code;
+  }
+  return translateClientErrors(codes, messages);
+}
+
 export interface ClientFieldsProps {
   values: ClientFormValues;
   errors: ClientFormErrors;

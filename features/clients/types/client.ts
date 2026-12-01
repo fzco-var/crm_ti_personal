@@ -40,6 +40,11 @@ export interface ClientCreateValues extends ClientFormValues {
   createAnother: boolean;
 }
 
+// Entrada de `updateClient`: el cliente y sus campos.
+export interface ClientUpdateValues extends ClientFormValues {
+  id: string;
+}
+
 // Resultado de las acciones de features/clients/actions.ts. `fieldErrors`
 // lleva códigos ("empty", "invalid", "tooLong") que traduce cada formulario;
 // `formError`, un texto listo para mostrar.

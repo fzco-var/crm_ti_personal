@@ -11,10 +11,12 @@ import { AddressFields } from "@/features/clients/components/address-fields";
 import { ClientPreview } from "@/features/clients/components/client-preview";
 import { ContactFields } from "@/features/clients/components/contact-fields";
 import {
+  getServerErrors,
   translateClientErrors,
   type ClientErrorMessages,
   type ClientFieldsProps,
   type ClientFormErrors,
+  type ClientServerResult,
 } from "@/features/clients/components/form-field";
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleFields } from "@/features/clients/components/role-fields";
@@ -67,29 +69,6 @@ function getErrors(values: ClientFormValues): ClientFormErrors {
   );
 }
 
-// Lo que respondió el servidor, junto con los valores que se le enviaron.
-interface ServerResult {
-  submitted: ClientFormValues;
-  fieldErrors: ClientFieldErrors;
-  formError: string;
-}
-
-/** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
-function getServerErrors(
-  result: ServerResult | null,
-  values: ClientFormValues,
-): ClientFormErrors {
-  if (!result) return {};
-  const codes: ClientFieldErrors = {};
-  for (const [field, code] of Object.entries(result.fieldErrors) as [
-    keyof ClientFormValues,
-    ClientFieldErrors[keyof ClientFormValues],
-  ][]) {
-    if (values[field] === result.submitted[field]) codes[field] = code;
-  }
-  return translateClientErrors(codes, getMessages(values));
-}
-
 type SaveMode = "save" | "another";
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
@@ -102,12 +81,14 @@ function CreateForm({ clients }: { clients: Client[] }) {
   const [values, setValues] = useState(EMPTY_VALUES);
   const [tried, setTried] = useState(false);
   const [savedText, setSavedText] = useState("");
-  const [serverResult, setServerResult] = useState<ServerResult | null>(null);
+  const [serverResult, setServerResult] = useState<ClientServerResult | null>(
+    null,
+  );
   const [pendingMode, setPendingMode] = useState<SaveMode | null>(null);
   const [pending, startTransition] = useTransition();
 
   const errors = {
-    ...getServerErrors(serverResult, values),
+    ...getServerErrors(serverResult, values, getMessages(values)),
     ...(tried ? getErrors(values) : {}),
   };
   const errorCount = Object.keys(errors).length;
