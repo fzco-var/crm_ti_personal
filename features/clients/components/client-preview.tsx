@@ -2,20 +2,29 @@
 
 import { useId, type ReactNode } from "react";
 import { RoleBadge } from "@/features/clients/components/role-badge";
+import { getClientFieldErrors } from "@/features/clients/schemas";
 import type { ClientFormValues } from "@/features/clients/types/client";
-import {
-  formatPhone,
-  getInvalidFields,
-  isValidPhone,
-} from "@/features/clients/utils";
+import { formatPhone, isValidPhone } from "@/features/clients/utils";
 import { getInitials } from "@/lib/text";
 
+// Los obligatorios; la comuna y la región cuentan como un solo campo.
+const REQUIRED_FIELDS: (keyof ClientFormValues)[] = [
+  "firstName",
+  "lastName",
+  "company",
+  "phone",
+  "email",
+  "street",
+  "city",
+  "region",
+  "role",
+];
 const TOTAL_FIELDS = 8;
 
-/** La comuna y la región cuentan como un solo campo. */
 function countCompleteFields(values: ClientFormValues) {
+  const errors = getClientFieldErrors(values);
   const invalid = new Set(
-    getInvalidFields(values).map((field) =>
+    REQUIRED_FIELDS.filter((field) => errors[field]).map((field) =>
       field === "region" ? "city" : field,
     ),
   );

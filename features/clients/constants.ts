@@ -28,6 +28,18 @@ export const REGIONS = [
   "Magallanes",
 ] as const;
 
+/** Largo máximo de los campos de texto: el de su columna en `client`. */
+export const CLIENT_MAX_LENGTH = {
+  firstName: 20,
+  lastName: 25,
+  company: 40,
+  email: 255,
+  street: 255,
+  unit: 20,
+  city: 50,
+  notes: 1000,
+} as const;
+
 export const CLIENT_ROLES: {
   value: ClientRole;
   description: string;

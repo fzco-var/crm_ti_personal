@@ -9,19 +9,16 @@ import { CheckIcon } from "@/components/icons";
 import { AddressFields } from "@/features/clients/components/address-fields";
 import { ClientPreview } from "@/features/clients/components/client-preview";
 import { ContactFields } from "@/features/clients/components/contact-fields";
-import type {
-  ClientFieldsProps,
-  ClientFormErrors,
+import {
+  translateClientErrors,
+  type ClientFieldsProps,
+  type ClientFormErrors,
 } from "@/features/clients/components/form-field";
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleFields } from "@/features/clients/components/role-fields";
+import { getClientFieldErrors } from "@/features/clients/schemas";
 import type { Client, ClientFormValues } from "@/features/clients/types/client";
-import {
-  findCompany,
-  getInvalidFields,
-  getPhoneDigits,
-  getPhoneLengthError,
-} from "@/features/clients/utils";
+import { findCompany, getPhoneLengthError } from "@/features/clients/utils";
 
 const EMPTY_VALUES: ClientFormValues = {
   firstName: "",
@@ -39,22 +36,23 @@ const EMPTY_VALUES: ClientFormValues = {
 };
 
 function getErrors(values: ClientFormValues): ClientFormErrors {
-  const messages: ClientFormErrors = {
-    firstName: "Escribe el nombre.",
-    lastName: "Escribe el apellido.",
-    company: "Indica la empresa del contacto.",
-    phone: getPhoneDigits(values.phone)
-      ? getPhoneLengthError(values.phonePrefix, values.phone)
-      : "Escribe el número de teléfono.",
-    email: values.email ? "Ese correo no parece válido." : "Escribe el correo.",
-    street: "Escribe la calle y el número.",
-    city: "Escribe la comuna o ciudad.",
-    region: "Elige la región.",
-    role: "Elige el rol del contacto.",
-  };
-  return Object.fromEntries(
-    getInvalidFields(values).map((field) => [field, messages[field]]),
-  );
+  return translateClientErrors(getClientFieldErrors(values), {
+    firstName: { empty: "Escribe el nombre." },
+    lastName: { empty: "Escribe el apellido." },
+    company: { empty: "Indica la empresa del contacto." },
+    phone: {
+      empty: "Escribe el número de teléfono.",
+      invalid: getPhoneLengthError(values.phonePrefix, values.phone),
+    },
+    email: {
+      empty: "Escribe el correo.",
+      invalid: "Ese correo no parece válido.",
+    },
+    street: { empty: "Escribe la calle y el número." },
+    city: { empty: "Escribe la comuna o ciudad." },
+    region: { empty: "Elige la región." },
+    role: { empty: "Elige el rol del contacto." },
+  });
 }
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
@@ -72,7 +70,7 @@ function CreateForm({ clients }: { clients: Client[] }) {
   const errorCount = Object.keys(errors).length;
 
   function save(createAnother: boolean) {
-    if (getInvalidFields(values).length > 0) {
+    if (Object.keys(getErrors(values)).length > 0) {
       setTried(true);
       setSavedText("");
       return;

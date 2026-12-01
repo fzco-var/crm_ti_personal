@@ -1,14 +1,18 @@
 "use client";
 
 import { useId } from "react";
+import { FieldError } from "@/components/form-field";
 import type { ClientFieldsProps } from "@/features/clients/components/form-field";
+import { CLIENT_MAX_LENGTH } from "@/features/clients/constants";
 
 export function NotesField({
   values,
+  errors,
   onChange,
   original,
-}: Pick<ClientFieldsProps, "values" | "onChange" | "original">) {
+}: Pick<ClientFieldsProps, "values" | "errors" | "onChange" | "original">) {
   const id = useId();
+  const errorId = `${id}-error`;
   const modified = original && values.notes !== original.notes;
 
   return (
@@ -35,8 +39,12 @@ export function NotesField({
             : "Horario preferido, cómo prefiere que lo contactes, accesos al edificio…"
         }
         value={values.notes}
+        maxLength={CLIENT_MAX_LENGTH.notes}
+        aria-invalid={errors.notes ? true : undefined}
+        aria-describedby={errors.notes ? errorId : undefined}
         onChange={(event) => onChange({ notes: event.target.value })}
       />
+      <FieldError id={errorId}>{errors.notes}</FieldError>
     </section>
   );
 }

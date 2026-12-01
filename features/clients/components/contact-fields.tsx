@@ -5,7 +5,10 @@ import { useId, useRef } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import type { ClientFieldsProps } from "@/features/clients/components/form-field";
-import { PHONE_PREFIXES } from "@/features/clients/constants";
+import {
+  CLIENT_MAX_LENGTH,
+  PHONE_PREFIXES,
+} from "@/features/clients/constants";
 import type { Client } from "@/features/clients/types/client";
 import {
   findClientByEmail,
@@ -38,6 +41,7 @@ export function ContactFields(props: ClientFieldsProps) {
           label="Nombre"
           placeholder={original ? undefined : "Ej. Andrea"}
           value={values.firstName}
+          maxLength={CLIENT_MAX_LENGTH.firstName}
           error={errors.firstName}
           modified={original && values.firstName !== original.firstName}
           onChange={(event) => onChange({ firstName: event.target.value })}
@@ -46,6 +50,7 @@ export function ContactFields(props: ClientFieldsProps) {
           label="Apellido"
           placeholder={original ? undefined : "Ej. Valdés"}
           value={values.lastName}
+          maxLength={CLIENT_MAX_LENGTH.lastName}
           error={errors.lastName}
           modified={original && values.lastName !== original.lastName}
           onChange={(event) => onChange({ lastName: event.target.value })}
@@ -80,6 +85,7 @@ function CompanyField({
         original ? undefined : "Escribe para buscar o crear una empresa"
       }
       value={values.company}
+      maxLength={CLIENT_MAX_LENGTH.company}
       error={errors.company}
       modified={original && values.company !== original.company}
       onChange={(event) => onChange({ company: event.target.value })}
@@ -243,6 +249,7 @@ function EmailField({
       type="email"
       placeholder={original ? undefined : "nombre@empresa.com"}
       value={values.email}
+      maxLength={CLIENT_MAX_LENGTH.email}
       error={errors.email}
       modified={original && values.email !== original.email}
       onChange={(event) => onChange({ email: event.target.value })}

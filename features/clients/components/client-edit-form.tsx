@@ -10,13 +10,15 @@ import { AddressFields } from "@/features/clients/components/address-fields";
 import { ClientDangerZone } from "@/features/clients/components/client-danger-zone";
 import { ClientSidebar } from "@/features/clients/components/client-sidebar";
 import { ContactFields } from "@/features/clients/components/contact-fields";
-import type {
-  ClientFieldsProps,
-  ClientFormErrors,
+import {
+  translateClientErrors,
+  type ClientFieldsProps,
+  type ClientFormErrors,
 } from "@/features/clients/components/form-field";
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleBadge } from "@/features/clients/components/role-badge";
 import { RoleFields } from "@/features/clients/components/role-fields";
+import { getClientFieldErrors } from "@/features/clients/schemas";
 import type {
   Client,
   ClientActivity,
@@ -26,7 +28,6 @@ import {
   formatPhone,
   formatSince,
   getChangedGroups,
-  getInvalidFields,
   getPhoneDigits,
   getPhoneLengthError,
 } from "@/features/clients/utils";
@@ -34,20 +35,18 @@ import { getTicketsByRequester } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
 
 function getErrors(values: ClientFormValues): ClientFormErrors {
-  const messages: ClientFormErrors = {
-    firstName: "El nombre no puede quedar vacío.",
-    lastName: "El apellido no puede quedar vacío.",
-    company: "Indica la empresa del contacto.",
-    phone: getPhoneLengthError(values.phonePrefix, values.phone),
-    email: "Ese correo no parece válido.",
-    street: "Escribe la calle y el número.",
-    city: "Escribe la comuna o ciudad.",
-    region: "Elige la región.",
-    role: "Elige el rol del contacto.",
-  };
-  return Object.fromEntries(
-    getInvalidFields(values).map((field) => [field, messages[field]]),
-  );
+  const phoneError = getPhoneLengthError(values.phonePrefix, values.phone);
+  return translateClientErrors(getClientFieldErrors(values), {
+    firstName: { empty: "El nombre no puede quedar vacío." },
+    lastName: { empty: "El apellido no puede quedar vacío." },
+    company: { empty: "Indica la empresa del contacto." },
+    phone: { empty: phoneError, invalid: phoneError },
+    email: { empty: "Ese correo no parece válido." },
+    street: { empty: "Escribe la calle y el número." },
+    city: { empty: "Escribe la comuna o ciudad." },
+    region: { empty: "Elige la región." },
+    role: { empty: "Elige el rol del contacto." },
+  });
 }
 
 /** Nombres de los cambios para el aviso; el rol muestra el antes y el después. */
@@ -83,7 +82,7 @@ function EditForm({ client, clients, activity }: ClientEditFormProps) {
   const changes = getChanges(values, original);
 
   function save() {
-    if (getInvalidFields(values).length > 0) {
+    if (Object.keys(getErrors(values)).length > 0) {
       setTried(true);
       return;
     }
