@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   },
   security: {
     requireTwoFactor: true,
-    minPasswordLength: "8",
+    minPasswordLength: "12",
     idleTimeoutMinutes: 30,
   },
 };
