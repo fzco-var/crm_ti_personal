@@ -32,13 +32,20 @@ import {
   shouldSkipCodeStep,
 } from "@/features/auth/utils";
 
-/** `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás. */
-export function PasswordStep() {
+/**
+ * `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás.
+ * `requireTwoFactor` es la política de Seguridad de `/settings`.
+ */
+export function PasswordStep({
+  requireTwoFactor,
+}: {
+  requireTwoFactor: boolean;
+}) {
   const { bfcacheId } = useRouter();
-  return <PasswordGate key={bfcacheId} />;
+  return <PasswordGate key={bfcacheId} requireTwoFactor={requireTwoFactor} />;
 }
 
-function PasswordGate() {
+function PasswordGate({ requireTwoFactor }: { requireTwoFactor: boolean }) {
   const gate = useLoginGate(1);
   // La guarda solo está lista con un correo de una cuenta activa.
   const user =
@@ -53,7 +60,12 @@ function PasswordGate() {
       userId={user.id}
       name={getGreetingName(user)}
       // Solo en el navegador: la guarda no está lista en el servidor.
-      skipCode={shouldSkipCodeStep(user, readTrustedDevices(), new Date())}
+      skipCode={shouldSkipCodeStep(
+        user,
+        readTrustedDevices(),
+        new Date(),
+        requireTwoFactor,
+      )}
     />
   );
 }
