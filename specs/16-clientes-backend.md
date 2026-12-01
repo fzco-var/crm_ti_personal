@@ -1,6 +1,6 @@
 # SPEC 16 — Backend de clientes
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 03, SPEC 12, SPEC 13
 > **Fecha:** 2026-11-30
 > **Objetivo:** Que `/clients`, `/clients/new` y `/clients/[id]` lean y guarden los contactos, su archivado y su historial en Neon mediante Prisma y Server Actions validadas con Zod.
@@ -333,38 +333,38 @@ Los pasos 2, 6 y 7 superan 50 líneas por los cambios en los formularios; se ace
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `9_client_backend` está aplicada en la rama de ensayo de Neon.
-- [ ] Solo los `queries.ts` y `actions.ts` de `features/users`, `features/roles`, `features/settings` y `features/clients`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo los cuatro `actions.ts` contienen `"use server"`.
-- [ ] Ningún archivo de `features/clients` ni de `app/clients` importa `data/clients.ts`.
-- [ ] `client` ya no tiene `id_rol` y `features/roles/actions.ts` no menciona `client`.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Tras `npx prisma db seed`, `client` tiene 8 filas y `client_activity` 10 (3 + 7). Ejecutarlo otra vez deja las mismas filas.
-- [ ] `/clients` muestra 8 filas, ordenadas por apellido, "8 contactos · 5 empresas" y el chip "Archivados" con 0.
-- [ ] Antes de cargar, `/clients` muestra "Cargando clientes…", sin errores de hidratación en consola.
-- [ ] La edición de Andrea Valdés muestra "cliente desde mar 2025" y, en "Historial", "Cambiaste el teléfono · 18 oct 2026" primero y "Contacto creado por Martín Vidal · 11 mar 2025" al final.
-- [ ] La edición de Paula Navarro muestra "cliente desde sep 2025".
-- [ ] "Guardar cliente" con un alta completa de "Lucía Fernández" en "Andes Logística SpA" redirige a `/clients/<uuid>?created=1` con "Lucía Fernández quedó guardado en Andes Logística SpA.". Al recargar `/clients`, aparece y el resumen dice "9 contactos · 5 empresas".
-- [ ] "Guardar y crear otro" con un alta completa en la empresa "Nueva Empresa SpA" muestra "(empresa nueva)", conserva empresa, dirección y prefijo, y escribir "Nueva" en la empresa ya la sugiere.
-- [ ] Un correo de 256 caracteres o unas notas de 1001 muestran "Máximo 255 caracteres." o "Máximo 1000 caracteres." y no llaman al servidor.
-- [ ] Enviar a `createClient` desde DevTools un rol "Gerente" devuelve un error de campo y la base no cambia.
-- [ ] El correo `andrea.valdes@example.com` advierte del duplicado en el alta y deja guardar.
-- [ ] En Rodrigo Paredes, cambiar el teléfono y la región y guardar muestra "Cambios guardados (2)." y la entrada "Cambiaste el teléfono y la dirección · <hoy>". Al recargar, se conservan.
-- [ ] Cambiar el rol de Rodrigo a Facturación y guardar añade "Cambiaste el rol (Contacto técnico → Facturación)".
-- [ ] Archivar a Paula Navarro muestra "Contacto archivado.", la etiqueta "Archivado" y "Archivaste el contacto". En `/clients` no aparece, el resumen dice "7 contactos · 4 empresas" y el chip "Archivados" muestra 1.
-- [ ] Con el chip "Archivados" pulsado, el listado muestra solo a Paula con la etiqueta "Archivado"; sin archivados muestra "Sin contactos archivados.".
-- [ ] Con Paula archivada, escribir "Ferretería" en el alta no sugiere "Ferretería El Roble", y `paula.navarro@example.com` sigue advirtiendo como repetido.
-- [ ] Archivar a Ignacio Sepúlveda quita a Ignacio de "Otros contactos en Pacífico Abogados" en la edición de Catalina Morales.
-- [ ] Restaurar a Paula muestra "Contacto restaurado.", añade "Restauraste el contacto" y la devuelve al listado.
-- [ ] Eliminar a Lucía Fernández muestra el aviso y el bloqueo del SPEC 03; al recargar `/clients` no está y `client_activity` no tiene filas suyas.
-- [ ] `/clients/not-found` y `/clients/00000000-0000-0000-0000-000000000000` muestran la página de cliente no encontrado.
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, `/clients` muestra "No pudimos cargar los clientes." con "Reintentar", sin la URL.
-- [ ] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
-- [ ] `/tickets/new?client=<uuid de Andrea>`, `/projects` y `/services` siguen mostrando los clientes de `data/clients.ts`.
-- [ ] `/roles` sigue funcionando y eliminar un rol sin usuarios funciona sin tocar `client`.
-- [ ] Con Playwright, `/clients`, `/clients/new` y `/clients/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `9_client_backend` está aplicada en la rama de ensayo de Neon.
+- [x] Solo los `queries.ts` y `actions.ts` de `features/users`, `features/roles`, `features/settings` y `features/clients`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo los cuatro `actions.ts` contienen `"use server"`.
+- [x] Ningún archivo de `features/clients` ni de `app/clients` importa `data/clients.ts`.
+- [x] `client` ya no tiene `id_rol` y `features/roles/actions.ts` no menciona `client`.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Tras `npx prisma db seed`, `client` tiene 8 filas y `client_activity` 10 (3 + 7). Ejecutarlo otra vez deja las mismas filas.
+- [x] `/clients` muestra 8 filas, ordenadas por apellido, "8 contactos · 5 empresas" y el chip "Archivados" con 0.
+- [x] Antes de cargar, `/clients` muestra "Cargando clientes…", sin errores de hidratación en consola.
+- [x] La edición de Andrea Valdés muestra "cliente desde mar 2025" y, en "Historial", "Cambiaste el teléfono · 18 oct 2026" primero y "Contacto creado por Martín Vidal · 11 mar 2025" al final.
+- [x] La edición de Paula Navarro muestra "cliente desde sep 2025".
+- [x] "Guardar cliente" con un alta completa de "Lucía Fernández" en "Andes Logística SpA" redirige a `/clients/<uuid>?created=1` con "Lucía Fernández quedó guardado en Andes Logística SpA.". Al recargar `/clients`, aparece y el resumen dice "9 contactos · 5 empresas".
+- [x] "Guardar y crear otro" con un alta completa en la empresa "Nueva Empresa SpA" muestra "(empresa nueva)", conserva empresa, dirección y prefijo, y escribir "Nueva" en la empresa ya la sugiere.
+- [x] Un correo de 256 caracteres o unas notas de 1001 muestran "Máximo 255 caracteres." o "Máximo 1000 caracteres." y no llaman al servidor.
+- [x] Enviar a `createClient` desde DevTools un rol "Gerente" devuelve un error de campo y la base no cambia.
+- [x] El correo `andrea.valdes@example.com` advierte del duplicado en el alta y deja guardar.
+- [x] En Rodrigo Paredes, cambiar el teléfono y la región y guardar muestra "Cambios guardados (2)." y la entrada "Cambiaste el teléfono y la dirección · <hoy>". Al recargar, se conservan.
+- [x] Cambiar el rol de Rodrigo a Facturación y guardar añade "Cambiaste el rol (Contacto técnico → Facturación)".
+- [x] Archivar a Paula Navarro muestra "Contacto archivado.", la etiqueta "Archivado" y "Archivaste el contacto". En `/clients` no aparece, el resumen dice "7 contactos · 4 empresas" y el chip "Archivados" muestra 1.
+- [x] Con el chip "Archivados" pulsado, el listado muestra solo a Paula con la etiqueta "Archivado"; sin archivados muestra "Sin contactos archivados.".
+- [x] Con Paula archivada, escribir "Ferretería" en el alta no sugiere "Ferretería El Roble", y `paula.navarro@example.com` sigue advirtiendo como repetido.
+- [x] Archivar a Ignacio Sepúlveda quita a Ignacio de "Otros contactos en Pacífico Abogados" en la edición de Catalina Morales.
+- [x] Restaurar a Paula muestra "Contacto restaurado.", añade "Restauraste el contacto" y la devuelve al listado.
+- [x] Eliminar a Lucía Fernández muestra el aviso y el bloqueo del SPEC 03; al recargar `/clients` no está y `client_activity` no tiene filas suyas.
+- [x] `/clients/not-found` y `/clients/00000000-0000-0000-0000-000000000000` muestran la página de cliente no encontrado.
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, `/clients` muestra "No pudimos cargar los clientes." con "Reintentar", sin la URL.
+- [x] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
+- [x] `/tickets/new?client=<uuid de Andrea>`, `/projects` y `/services` siguen mostrando los clientes de `data/clients.ts`.
+- [x] `/roles` sigue funcionando y eliminar un rol sin usuarios funciona sin tocar `client`.
+- [x] Con Playwright, `/clients`, `/clients/new` y `/clients/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
 
 ## Decisiones
 
