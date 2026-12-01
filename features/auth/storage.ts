@@ -1,5 +1,6 @@
 import { users } from "@/data/users";
 import {
+  LAST_ACTIVITY_KEY,
   PENDING_LOGIN_KEY,
   REMEMBERED_EMAIL_KEY,
   SESSION_STORAGE_KEY,
@@ -81,10 +82,33 @@ export function clearSession() {
   removeItem(local, SESSION_STORAGE_KEY);
 }
 
-/** Termina el flujo: escribe la sesión y borra el progreso entre pasos. */
+/**
+ * Termina el flujo: escribe la sesión, borra el progreso entre pasos y marca
+ * la actividad, para que una hora vieja no cierre la sesión recién abierta.
+ */
 export function startSession(userId: string, method: LoginMethod) {
-  writeSession({ userId, method, startedAt: new Date().toISOString() });
+  const now = new Date();
+  writeSession({ userId, method, startedAt: now.toISOString() });
+  writeLastActivity(now);
   clearPendingLogin();
+}
+
+// ── Última actividad ──────────────────────────────────────────────────────
+
+/** La hora de la última actividad; ausente o inválida, `null`. */
+export function readLastActivity(): Date | null {
+  try {
+    const raw = localStorage.getItem(LAST_ACTIVITY_KEY);
+    if (!raw) return null;
+    const date = new Date(raw);
+    return Number.isNaN(date.getTime()) ? null : date;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastActivity(date: Date) {
+  writeItem(local, LAST_ACTIVITY_KEY, date.toISOString());
 }
 
 // ── Progreso del flujo ────────────────────────────────────────────────────

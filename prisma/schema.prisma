@@ -131,7 +131,7 @@ model settings {
   time_zone            String   @default("America/Santiago") @db.VarChar(40)
   date_format          String   @default("short") @db.VarChar(10)
   require_two_factor   Boolean  @default(true)
-  min_password_length  Int      @default(8) @db.SmallInt
+  min_password_length  Int      @default(12) @db.SmallInt
   idle_timeout_minutes Int      @default(30) @db.SmallInt
   updated_at           DateTime @default(now()) @db.Timestamp(6)
 }

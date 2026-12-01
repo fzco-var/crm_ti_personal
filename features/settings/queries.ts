@@ -1,10 +1,13 @@
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
 import { settingsSchema } from "@/features/settings/schemas";
-import type { StoredSettings } from "@/features/settings/types/settings";
+import type {
+  SecurityPolicy,
+  StoredSettings,
+} from "@/features/settings/types/settings";
 import { db } from "@/lib/db";
 
 // Lectura de la fila única de `settings`.
@@ -67,4 +70,33 @@ export async function getSettings(): Promise<StoredSettings> {
     select: SETTINGS_SELECT,
   });
   return row ? toStoredSettings(row) : DEFAULT_SETTINGS;
+}
+
+function toSecurityPolicy({ security }: StoredSettings): SecurityPolicy {
+  return {
+    requireTwoFactor: security.requireTwoFactor,
+    minPasswordLength: Number(security.minPasswordLength),
+    idleTimeoutMinutes: security.idleTimeoutMinutes,
+  };
+}
+
+/**
+ * Las políticas de Seguridad que aplican usuarios, el login y el cierre por
+ * inactividad. Nunca falla: si la base falla, devuelve las de
+ * `DEFAULT_SETTINGS`, que son las estrictas.
+ */
+export async function getSecurityPolicy(): Promise<SecurityPolicy> {
+  try {
+    return toSecurityPolicy(await getSettings());
+  } catch (error) {
+    // Sin los valores ni la URL de la base.
+    const detail =
+      error instanceof Prisma.PrismaClientKnownRequestError
+        ? `Prisma ${error.code}`
+        : error instanceof Error
+          ? error.name
+          : typeof error;
+    console.error(`[settings] getSecurityPolicy falló: ${detail}`);
+    return toSecurityPolicy(DEFAULT_SETTINGS);
+  }
 }

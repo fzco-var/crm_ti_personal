@@ -2,7 +2,7 @@ import type { Role } from "@/features/roles/types/role";
 import { findRoleById } from "@/features/roles/utils";
 import {
   getIssueCodes,
-  passwordSchema,
+  getPasswordSchema,
   userFieldsSchema,
 } from "@/features/users/schemas";
 import type { User, UserFormValues } from "@/features/users/types/user";
@@ -117,8 +117,11 @@ export function getUserFieldErrors(
 }
 
 /** El error de una contraseña nueva según el esquema, o `undefined` si es válida. */
-export function getPasswordError(password: string): PasswordError | undefined {
-  const result = passwordSchema.safeParse(password);
+export function getPasswordError(
+  password: string,
+  minLength: number,
+): PasswordError | undefined {
+  const result = getPasswordSchema(minLength).safeParse(password);
   return result.success
     ? undefined
     : (result.error.issues[0].message as PasswordError);

@@ -25,10 +25,16 @@ import {
   suggestUsername,
 } from "@/features/users/utils";
 
+interface CreateFormProps {
+  roles: Role[];
+  /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
+  minPasswordLength: number;
+}
+
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
-export function UserCreateForm({ roles }: { roles: Role[] }) {
+export function UserCreateForm(props: CreateFormProps) {
   const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} roles={roles} />;
+  return <CreateForm key={bfcacheId} {...props} />;
 }
 
 const EMPTY_VALUES: UserCreateValues = {
@@ -65,12 +71,12 @@ const FIELD_MESSAGES: Record<
   },
 };
 
-function getPasswordMessage(password: string) {
-  switch (getPasswordError(password)) {
+function getPasswordMessage(password: string, minLength: number) {
+  switch (getPasswordError(password, minLength)) {
     case "empty":
       return "Escribe o genera una contraseña.";
     case "tooShort":
-      return `Tiene ${password.length} caracteres; necesita al menos 12.`;
+      return `Tiene ${password.length} caracteres; necesita al menos ${minLength}.`;
     case "tooLong":
       return "Máximo 128 caracteres.";
   }
@@ -86,12 +92,16 @@ interface ServerResult {
 }
 
 /** Traduce los códigos del servidor con los mismos textos que el cliente. */
-function getServerMessage(field: keyof CreateErrors, code: string) {
+function getServerMessage(
+  field: keyof CreateErrors,
+  code: string,
+  minPasswordLength: number,
+) {
   if (field === "roleId") return "Elige un rol válido.";
   if (field === "password") {
     return code === "tooLong"
       ? "Máximo 128 caracteres."
-      : "Necesita al menos 12 caracteres.";
+      : `Necesita al menos ${minPasswordLength} caracteres.`;
   }
   return (
     FIELD_MESSAGES[field][code as UserFieldError] ??
@@ -113,33 +123,40 @@ const CREATE_FIELDS: (keyof CreateErrors)[] = [
 function getServerErrors(
   result: ServerResult | null,
   values: UserCreateValues,
+  minPasswordLength: number,
 ): CreateErrors {
   const errors: CreateErrors = {};
   if (!result) return errors;
   for (const field of CREATE_FIELDS) {
     const code = result.fieldErrors[field];
     if (code && values[field] === result.submitted[field]) {
-      errors[field] = getServerMessage(field, code);
+      errors[field] = getServerMessage(field, code, minPasswordLength);
     }
   }
   return errors;
 }
 
 /** Los errores aparecen al primer intento de guardar. */
-function getErrors(values: UserCreateValues): CreateErrors {
+function getErrors(
+  values: UserCreateValues,
+  minPasswordLength: number,
+): CreateErrors {
   const errors: CreateErrors = {};
   const fieldErrors = getUserFieldErrors(values);
   for (const field of Object.keys(fieldErrors) as UserField[]) {
     const error = fieldErrors[field];
     if (error) errors[field] = FIELD_MESSAGES[field][error];
   }
-  const passwordMessage = getPasswordMessage(values.password);
+  const passwordMessage = getPasswordMessage(
+    values.password,
+    minPasswordLength,
+  );
   if (passwordMessage) errors.password = passwordMessage;
   if (!values.roleId) errors.roleId = "Elige un rol para el usuario.";
   return errors;
 }
 
-function CreateForm({ roles }: { roles: Role[] }) {
+function CreateForm({ roles, minPasswordLength }: CreateFormProps) {
   const id = useId();
   const [values, setValues] = useState(EMPTY_VALUES);
   // El usuario se sugiere a partir del nombre hasta que se edita el campo.
@@ -154,9 +171,13 @@ function CreateForm({ roles }: { roles: Role[] }) {
         ...values,
         username: suggestUsername(values.firstName, values.lastName),
       };
-  const allErrors = getErrors(effective);
+  const allErrors = getErrors(effective, minPasswordLength);
   const isValid = Object.keys(allErrors).length === 0;
-  const serverErrors = getServerErrors(serverResult, effective);
+  const serverErrors = getServerErrors(
+    serverResult,
+    effective,
+    minPasswordLength,
+  );
   const errors = { ...serverErrors, ...(tried ? allErrors : {}) };
   const hasFieldErrors = Object.keys(errors).length > 0;
 
@@ -295,7 +316,7 @@ function CreateForm({ roles }: { roles: Role[] }) {
 
             <PasswordField
               label="Contraseña inicial"
-              hint="Mínimo 12 caracteres"
+              hint={`Mínimo ${minPasswordLength} caracteres`}
               revealable
               value={values.password}
               error={errors.password}

@@ -65,6 +65,7 @@ export async function updateSettings(
     return { ok: false, formError: "server" };
   }
 
-  revalidatePath("/settings");
+  // La política la leen layouts de todo el CRM, no solo `/settings`.
+  revalidatePath("/", "layout");
   return { ok: true, settings: toStoredSettings(row) };
 }

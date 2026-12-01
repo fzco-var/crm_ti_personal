@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type {
-  createUserSchema,
-  updateUserSchema,
+  getCreateUserSchema,
+  getUpdateUserSchema,
   userFieldsSchema,
 } from "@/features/users/schemas";
 
@@ -73,6 +73,6 @@ export type UserActionResult =
 // Valores editables; el alta admite `roleId` vacío hasta validar.
 export type UserFormValues = z.input<typeof userFieldsSchema>;
 
-export type UserCreateValues = z.input<typeof createUserSchema>;
+export type UserCreateValues = z.input<ReturnType<typeof getCreateUserSchema>>;
 
-export type UserUpdateValues = z.input<typeof updateUserSchema>;
+export type UserUpdateValues = z.input<ReturnType<typeof getUpdateUserSchema>>;

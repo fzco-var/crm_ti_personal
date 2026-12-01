@@ -70,13 +70,30 @@ export function isTrustedDevice(
   return !Number.isNaN(time) && time > now.getTime();
 }
 
-/** Se salta con la 2FA pendiente o en un dispositivo de confianza. */
+/**
+ * Con un dispositivo de confianza vigente, se salta siempre. Si no, con la 2FA
+ * exigida (`/settings`) no se salta, y sin ella se salta con la 2FA pendiente.
+ */
 export function shouldSkipCodeStep(
   user: Pick<User, "id" | "twoFactorActive">,
   devices: TrustedDevices,
   now: Date,
+  requireTwoFactor: boolean,
 ) {
-  return !user.twoFactorActive || isTrustedDevice(user.id, devices, now);
+  if (isTrustedDevice(user.id, devices, now)) return true;
+  if (requireTwoFactor) return false;
+  return !user.twoFactorActive;
+}
+
+// ── Inactividad ───────────────────────────────────────────────────────────
+
+/** `true` si desde `lastActivity` pasaron al menos `idleTimeoutMinutes`. */
+export function isIdleExpired(
+  lastActivity: Date,
+  now: Date,
+  idleTimeoutMinutes: number,
+) {
+  return now.getTime() - lastActivity.getTime() >= idleTimeoutMinutes * 60_000;
 }
 
 // ── Cabecera y saludo ─────────────────────────────────────────────────────
