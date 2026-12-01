@@ -10,7 +10,7 @@ export const PASSWORD_STRENGTH_LEVELS: { label: string; tone: Tone | null }[] =
     { label: "Fuerte", tone: "green" },
   ];
 
-export const PASSWORD_MIN_LENGTH = 12;
+// El largo mínimo es el de la política de Seguridad (`/settings`).
 // Limita el coste de scrypt ante entradas enormes.
 export const PASSWORD_MAX_LENGTH = 128;
 

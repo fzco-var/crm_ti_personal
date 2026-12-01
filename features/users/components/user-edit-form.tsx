@@ -99,12 +99,16 @@ const SERVER_FIELDS: [UserActionField, keyof EditErrors][] = [
   ["temporaryPassword", "tempPassword"],
 ];
 
-function getServerMessage(field: keyof EditErrors, code: string) {
+function getServerMessage(
+  field: keyof EditErrors,
+  code: string,
+  minPasswordLength: number,
+) {
   if (field === "roleId") return "Elige un rol válido.";
   if (field === "tempPassword") {
     return code === "tooLong"
       ? "Máximo 128 caracteres."
-      : "Necesita al menos 12 caracteres.";
+      : `Necesita al menos ${minPasswordLength} caracteres.`;
   }
   return (
     FIELD_MESSAGES[field][code as UserFieldError] ??
@@ -117,13 +121,14 @@ function getServerMessage(field: keyof EditErrors, code: string) {
 function getServerErrors(
   result: ServerResult | null,
   current: ServerResult["submitted"],
+  minPasswordLength: number,
 ): EditErrors {
   const errors: EditErrors = {};
   if (!result) return errors;
   for (const [serverField, field] of SERVER_FIELDS) {
     const code = result.fieldErrors[serverField];
     if (code && current[field] === result.submitted[field]) {
-      errors[field] = getServerMessage(field, code);
+      errors[field] = getServerMessage(field, code, minPasswordLength);
     }
   }
   return errors;
@@ -155,17 +160,23 @@ function getChanges(
   return hasTempPassword ? [...changes, "contraseña temporal"] : changes;
 }
 
-/** Una contraseña temporal vacía no cuenta; con menos de 12 caracteres, impide guardar. */
-function getErrors(values: UserFormValues, tempPassword: string): EditErrors {
+/** Una contraseña temporal vacía no cuenta; más corta que el mínimo, impide guardar. */
+function getErrors(
+  values: UserFormValues,
+  tempPassword: string,
+  minPasswordLength: number,
+): EditErrors {
   const errors: EditErrors = {};
   const fieldErrors = getUserFieldErrors(values);
   for (const field of Object.keys(fieldErrors) as UserField[]) {
     const error = fieldErrors[field];
     if (error) errors[field] = FIELD_MESSAGES[field][error];
   }
-  const passwordError = tempPassword ? getPasswordError(tempPassword) : null;
+  const passwordError = tempPassword
+    ? getPasswordError(tempPassword, minPasswordLength)
+    : null;
   if (passwordError === "tooShort") {
-    errors.tempPassword = "Necesita al menos 12 caracteres.";
+    errors.tempPassword = `Necesita al menos ${minPasswordLength} caracteres.`;
   } else if (passwordError === "tooLong") {
     errors.tempPassword = "Máximo 128 caracteres.";
   }
@@ -179,10 +190,13 @@ function getErrors(values: UserFormValues, tempPassword: string): EditErrors {
 export function UserEditForm({
   user,
   roles,
+  minPasswordLength,
   created = false,
 }: {
   user: User;
   roles: Role[];
+  /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
+  minPasswordLength: number;
   /** Viene del alta: muestra "Usuario @… creado con el rol …". */
   created?: boolean;
 }) {
@@ -203,6 +217,7 @@ export function UserEditForm({
       key={bfcacheId}
       user={user}
       roles={roles}
+      minPasswordLength={minPasswordLength}
       today={today}
       created={created}
     />
@@ -212,11 +227,13 @@ export function UserEditForm({
 function EditForm({
   user,
   roles,
+  minPasswordLength,
   today,
   created,
 }: {
   user: User;
   roles: Role[];
+  minPasswordLength: number;
   today: string;
   created: boolean;
 }) {
@@ -244,12 +261,13 @@ function EditForm({
     original,
     Boolean(activeTempPassword),
   );
-  const allErrors = getErrors(values, activeTempPassword);
+  const allErrors = getErrors(values, activeTempPassword, minPasswordLength);
   const isValid = Object.keys(allErrors).length === 0;
-  const serverErrors = getServerErrors(serverResult, {
-    ...values,
-    tempPassword: activeTempPassword,
-  });
+  const serverErrors = getServerErrors(
+    serverResult,
+    { ...values, tempPassword: activeTempPassword },
+    minPasswordLength,
+  );
   const errors = { ...serverErrors, ...(tried ? allErrors : {}) };
   const hasFieldErrors = Object.keys(errors).length > 0;
   const fullName = getFullName(account);
@@ -546,7 +564,7 @@ function EditForm({
               <div className="rounded-xl border border-line bg-surface-muted p-4">
                 <PasswordField
                   label="Contraseña temporal"
-                  placeholder="Mínimo 12 caracteres"
+                  placeholder={`Mínimo ${minPasswordLength} caracteres`}
                   emptyLabel="Escribe o genera una"
                   value={tempPassword}
                   error={errors.tempPassword}

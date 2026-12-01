@@ -3,7 +3,6 @@ import {
   EMAIL_MAX_LENGTH,
   NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
 } from "@/features/users/constants";
 
 // Esquemas compartidos por el cliente y el servidor. El mensaje de cada
@@ -33,11 +32,14 @@ const emailSchema = z
   .max(EMAIL_MAX_LENGTH, "tooLong")
   .regex(EMAIL_PATTERN, "invalid");
 
-export const passwordSchema = z
-  .string()
-  .min(1, "empty")
-  .min(PASSWORD_MIN_LENGTH, "tooShort")
-  .max(PASSWORD_MAX_LENGTH, "tooLong");
+/** `minLength` es el largo mínimo de la política de Seguridad (de 8 a 15). */
+export function getPasswordSchema(minLength: number) {
+  return z
+    .string()
+    .min(1, "empty")
+    .min(minLength, "tooShort")
+    .max(PASSWORD_MAX_LENGTH, "tooLong");
+}
 
 export const userIdSchema = z.uuid("invalid");
 
@@ -49,17 +51,21 @@ export const userFieldsSchema = z.strictObject({
   roleId: z.uuid("invalid"),
 });
 
-export const createUserSchema = z.strictObject({
-  ...userFieldsSchema.shape,
-  password: passwordSchema,
-  forcePasswordChange: z.boolean(),
-});
+export function getCreateUserSchema(minPasswordLength: number) {
+  return z.strictObject({
+    ...userFieldsSchema.shape,
+    password: getPasswordSchema(minPasswordLength),
+    forcePasswordChange: z.boolean(),
+  });
+}
 
-export const updateUserSchema = z.strictObject({
-  id: userIdSchema,
-  ...userFieldsSchema.shape,
-  temporaryPassword: passwordSchema.optional(),
-});
+export function getUpdateUserSchema(minPasswordLength: number) {
+  return z.strictObject({
+    id: userIdSchema,
+    ...userFieldsSchema.shape,
+    temporaryPassword: getPasswordSchema(minPasswordLength).optional(),
+  });
+}
 
 /** El código del primer error de cada campo de primer nivel. */
 export function getIssueCodes(error: z.ZodError): Record<string, string> {

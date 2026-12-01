@@ -4,12 +4,13 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getSecurityPolicy } from "@/features/settings/queries";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import { USER_SELECT, toUser } from "@/features/users/queries";
 import {
-  createUserSchema,
+  getCreateUserSchema,
   getIssueCodes,
-  updateUserSchema,
+  getUpdateUserSchema,
   userIdSchema,
 } from "@/features/users/schemas";
 import type {
@@ -125,11 +126,20 @@ function revalidateUsers() {
   revalidatePath("/roles", "layout");
 }
 
+/**
+ * El largo mínimo vigente. Se relee en cada llamada: el formulario pudo
+ * abrirse con una política anterior. Nunca falla.
+ */
+async function getMinPasswordLength() {
+  return (await getSecurityPolicy()).minPasswordLength;
+}
+
 /** La entrada llega del navegador: se valida entera aunque el tipo la describa. */
 export async function createUser(
   input: UserCreateValues,
 ): Promise<UserActionResult> {
-  const parsed = createUserSchema.safeParse(input);
+  const schema = getCreateUserSchema(await getMinPasswordLength());
+  const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
   const values = parsed.data;
 
@@ -248,7 +258,8 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
 export async function updateUser(
   input: UserUpdateValues,
 ): Promise<UserActionResult> {
-  const parsed = updateUserSchema.safeParse(input);
+  const schema = getUpdateUserSchema(await getMinPasswordLength());
+  const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
   const { id, temporaryPassword, ...values } = parsed.data;
 
