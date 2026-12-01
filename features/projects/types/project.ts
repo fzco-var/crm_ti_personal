@@ -2,18 +2,13 @@ export type ProjectStatus =
   "Planificado" | "En curso" | "En pausa" | "Completado";
 export type ProjectPriority = "Baja" | "Media" | "Alta";
 
-export interface ProjectMilestone {
-  name: string;
-  dueInDays: number; // desfase respecto a hoy
-  done: boolean;
-}
-
 export interface ProjectHistoryEntry {
   text: string; // "Hito «MVP» completado"
   daysAgo: number; // 0 se muestra como "ahora"
 }
 
-export interface Project {
+// Proyecto de data/projects.ts: el seed, tickets, servicios y dashboard.
+export interface SampleProject {
   id: string; // UUID
   code: string; // "PRJ-021"
   name: string;
@@ -24,7 +19,7 @@ export interface Project {
   startInDays: number; // desfase respecto a hoy
   endInDays: number;
   createdDaysAgo: number;
-  milestones: ProjectMilestone[]; // en orden de fecha
+  milestones: { name: string; dueInDays: number; done: boolean }[]; // en orden de fecha
   history: ProjectHistoryEntry[]; // de la más reciente a la más antigua
 }
 

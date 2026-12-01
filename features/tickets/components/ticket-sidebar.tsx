@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { TONE_CLASSES } from "@/components/tone";
-import { findProjectById, getProjectCompany } from "@/features/projects/utils";
+import {
+  findProjectById,
+  getProjectCompany,
+} from "@/features/projects/sample-utils";
 import { TICKET_STATUS_TONES } from "@/features/tickets/constants";
 import type {
   Ticket,

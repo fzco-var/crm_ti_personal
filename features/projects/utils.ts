@@ -1,12 +1,19 @@
-import { clients } from "@/data/clients";
 import { projects } from "@/data/projects";
 import { PROJECT_STATUSES } from "@/features/projects/constants";
+import {
+  findProjectById,
+  findProjectClient,
+  getClientName,
+  getProjectCompany,
+  getProjectContacts,
+  isOverdue,
+} from "@/features/projects/sample-utils";
 import type {
   MilestoneFormValues,
-  Project,
   ProjectFormValues,
   ProjectHistoryEntry,
   ProjectStatus,
+  SampleProject as Project,
 } from "@/features/projects/types/project";
 import {
   addDays,
@@ -32,33 +39,15 @@ function getStatusOrder(status: ProjectStatus) {
   return PROJECT_STATUSES.indexOf(status);
 }
 
-export function findProjectById(id: string) {
-  return projects.find((project) => project.id === id);
-}
-
-/** La empresa del proyecto es la de su contacto principal. */
-export function getProjectCompany({ clientId }: Pick<Project, "clientId">) {
-  return clients.find(({ id }) => id === clientId)?.company ?? "";
-}
-
-/** Clientes de la empresa del proyecto, con el contacto principal primero. */
-export function getProjectContacts(project: Pick<Project, "clientId">) {
-  const company = getProjectCompany(project);
-  const contacts = clients.filter((client) => client.company === company);
-  return [
-    ...contacts.filter(({ id }) => id === project.clientId),
-    ...contacts.filter(({ id }) => id !== project.clientId),
-  ];
-}
-
-export function findProjectClient(clientId: string) {
-  return clients.find((client) => client.id === clientId);
-}
-
-export function getClientName(clientId: string) {
-  const client = findProjectClient(clientId);
-  return client ? `${client.firstName} ${client.lastName}` : "";
-}
+// Hasta que las pantallas de proyectos lean la base (paso 5 del SPEC 17).
+export {
+  findProjectById,
+  findProjectClient,
+  getClientName,
+  getProjectCompany,
+  getProjectContacts,
+  isOverdue,
+};
 
 export function getProjectsByClient(clientId: string) {
   return projects.filter((project) => project.clientId === clientId);
@@ -68,11 +57,7 @@ export function formatProjectCount(count: number) {
   return count === 1 ? "1 proyecto" : `${count} proyectos`;
 }
 
-// Atrasado y próximo dependen del desfase guardado, no de "hoy".
-
-export function isOverdue({ status, endInDays }: Project) {
-  return status !== "Completado" && endInDays < 0;
-}
+// Próximo depende del desfase guardado, no de "hoy".
 
 export function isDueSoon({ status, endInDays }: Project) {
   return status !== "Completado" && endInDays >= 0 && endInDays <= 7;

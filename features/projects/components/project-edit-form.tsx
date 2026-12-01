@@ -22,9 +22,9 @@ import { ProjectSidebar } from "@/features/projects/components/project-sidebar";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
 import { ProjectStatusFields } from "@/features/projects/components/project-status-fields";
 import type {
-  Project,
   ProjectFormValues,
   ProjectHistoryEntry,
+  SampleProject,
 } from "@/features/projects/types/project";
 import {
   areMilestonesEqual,
@@ -134,7 +134,7 @@ function getSaveEntries(
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function ProjectEditForm({ project }: { project: Project }) {
+export function ProjectEditForm({ project }: { project: SampleProject }) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -150,7 +150,13 @@ export function ProjectEditForm({ project }: { project: Project }) {
   return <EditForm key={bfcacheId} project={project} today={today} />;
 }
 
-function EditForm({ project, today }: { project: Project; today: string }) {
+function EditForm({
+  project,
+  today,
+}: {
+  project: SampleProject;
+  today: string;
+}) {
   const [original, setOriginal] = useState(() =>
     toProjectFormValues(project, today),
   );

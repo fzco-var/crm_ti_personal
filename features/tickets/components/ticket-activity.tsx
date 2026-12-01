@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { findProjectById } from "@/features/projects/utils";
+import { findProjectById } from "@/features/projects/sample-utils";
 import type {
   TicketActivity as ActivityEntry,
   TicketFormValues,

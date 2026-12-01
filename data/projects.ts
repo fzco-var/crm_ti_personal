@@ -1,17 +1,15 @@
-import type {
-  Project,
-  ProjectHistoryEntry,
-} from "@/features/projects/types/project";
+import type { SampleProject } from "@/features/projects/types/project";
 
 // Historial mínimo de los proyectos de ejemplo sin más actividad.
-function createdHistory(createdDaysAgo: number): ProjectHistoryEntry[] {
+function createdHistory(createdDaysAgo: number): SampleProject["history"] {
   return [
     { text: "Proyecto creado por Martín Vidal", daysAgo: createdDaysAgo },
   ];
 }
 
-// Datos de ejemplo, ficticios: se retiran al conectar la base.
-export const projects: Project[] = [
+// Datos de ejemplo, ficticios: los usan el seed, tickets, servicios y
+// dashboard (mediante `features/projects/sample-utils.ts`).
+export const projects: SampleProject[] = [
   {
     id: "3252394c-f5ea-488d-8382-89bbed999b0e",
     code: "PRJ-012",

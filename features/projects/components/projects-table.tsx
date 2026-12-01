@@ -8,7 +8,7 @@ import {
   WarningIcon,
 } from "@/components/icons";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
-import type { Project } from "@/features/projects/types/project";
+import type { SampleProject } from "@/features/projects/types/project";
 import {
   type ProjectSortKey,
   type ProjectsSort,
@@ -40,7 +40,7 @@ export function ProjectsTable({
   today,
   onSortChange,
 }: {
-  projects: Project[];
+  projects: SampleProject[];
   sort: ProjectsSort;
   today: string | null;
   onSortChange: (sort: ProjectsSort) => void;
@@ -119,7 +119,7 @@ function ProjectRow({
   project,
   today,
 }: {
-  project: Project;
+  project: SampleProject;
   today: string | null;
 }) {
   const overdue = isOverdue(project);

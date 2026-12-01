@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { clients } from "@/data/clients";
-import { findProjectById } from "@/features/projects/utils";
+import { findProjectById } from "@/features/projects/sample-utils";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import { TICKET_PRIORITIES } from "@/features/tickets/constants";
 import type { TicketFormValues } from "@/features/tickets/types/ticket";

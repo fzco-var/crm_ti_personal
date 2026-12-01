@@ -11,7 +11,10 @@ import {
   ProjectsTable,
 } from "@/features/projects/components/projects-table";
 import { PROJECT_STATUSES } from "@/features/projects/constants";
-import type { Project, ProjectStatus } from "@/features/projects/types/project";
+import type {
+  ProjectStatus,
+  SampleProject,
+} from "@/features/projects/types/project";
 import {
   type ProjectsSort,
   formatProjectCount,
@@ -27,7 +30,7 @@ const STATUS_FILTERS: StatusFilter[] = ["Todos", ...PROJECT_STATUSES];
 const SUMMARY_TILES: {
   label: string;
   tone: Tone;
-  count: (projects: Project[]) => number;
+  count: (projects: SampleProject[]) => number;
 }[] = [
   {
     label: "En curso",
@@ -51,19 +54,19 @@ const SUMMARY_TILES: {
   },
 ];
 
-function filterByStatus(projects: Project[], filter: StatusFilter) {
+function filterByStatus(projects: SampleProject[], filter: StatusFilter) {
   if (filter === "Todos") return projects;
   return projects.filter(({ status }) => status === filter);
 }
 
-function getSummary(projects: Project[]) {
+function getSummary(projects: SampleProject[]) {
   if (projects.length === 0) return "Todavía no hay proyectos.";
   const active = projects.filter(({ status }) => status !== "Completado");
   return `${formatProjectCount(projects.length)} · ${active.length} ${active.length === 1 ? "activo" : "activos"}`;
 }
 
 /** Activity conserva búsqueda, filtros y orden al volver al listado. */
-export function ProjectsList({ projects }: { projects: Project[] }) {
+export function ProjectsList({ projects }: { projects: SampleProject[] }) {
   const today = useToday();
   const searchId = useId();
   const overdueId = useId();
