@@ -28,6 +28,12 @@ export const REGIONS = [
   "Magallanes",
 ] as const;
 
+/**
+ * Texto de la entrada `created` del historial. El autor no se guarda: sin
+ * sesión real siempre sería Martín Vidal.
+ */
+export const CREATED_ACTIVITY_TEXT = "Contacto creado por Martín Vidal";
+
 /** Largo máximo de los campos de texto: el de su columna en `client`. */
 export const CLIENT_MAX_LENGTH = {
   firstName: 20,

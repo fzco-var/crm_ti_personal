@@ -23,7 +23,10 @@ export async function generateMetadata({
   };
 }
 
-export default function EditClientPage({ params }: PageProps<"/clients/[id]">) {
+export default function EditClientPage({
+  params,
+  searchParams,
+}: PageProps<"/clients/[id]">) {
   return (
     <Suspense
       fallback={
@@ -34,15 +37,17 @@ export default function EditClientPage({ params }: PageProps<"/clients/[id]">) {
         </div>
       }
     >
-      <ClientData params={params} />
+      <ClientData params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
+/** `?created=1` llega desde el alta y muestra su aviso. */
 async function ClientData({
   params,
-}: Pick<PageProps<"/clients/[id]">, "params">) {
-  const { id } = await params;
+  searchParams,
+}: PageProps<"/clients/[id]">) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
   const [client, clients, activity] = await Promise.all([
     getClientById(id),
@@ -52,6 +57,11 @@ async function ClientData({
   if (!client) notFound();
 
   return (
-    <ClientEditForm client={client} clients={clients} activity={activity} />
+    <ClientEditForm
+      client={client}
+      clients={clients}
+      activity={activity}
+      created={created === "1"}
+    />
   );
 }

@@ -35,6 +35,22 @@ export interface ClientActivity {
   createdAt: string; // ISO 8601
 }
 
+// Entrada de `createClient`: los campos y si se queda en el alta.
+export interface ClientCreateValues extends ClientFormValues {
+  createAnother: boolean;
+}
+
+// Resultado de las acciones de features/clients/actions.ts. `fieldErrors`
+// lleva códigos ("empty", "invalid", "tooLong") que traduce cada formulario;
+// `formError`, un texto listo para mostrar.
+export type ClientActionResult =
+  | { ok: true; client?: Client; entry?: ClientActivity }
+  | {
+      ok: false;
+      fieldErrors?: Partial<Record<keyof ClientFormValues, string>>;
+      formError?: string;
+    };
+
 // Cliente de data/clients.ts: el seed y los demás módulos.
 export interface SampleClient extends Omit<Client, "archivedAt"> {
   activity: Omit<ClientActivity, "id">[]; // de la más reciente a la más antigua

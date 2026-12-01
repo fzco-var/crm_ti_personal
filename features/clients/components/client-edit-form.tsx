@@ -62,6 +62,8 @@ interface ClientEditFormProps {
   clients: Client[];
   /** De la entrada más reciente a la más antigua. */
   activity: ClientActivity[];
+  /** Viene del alta (`?created=1`): muestra "… quedó guardado en …". */
+  created?: boolean;
 }
 
 /** `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás. */
@@ -70,11 +72,18 @@ export function ClientEditForm(props: ClientEditFormProps) {
   return <EditForm key={bfcacheId} {...props} />;
 }
 
-function EditForm({ client, clients, activity }: ClientEditFormProps) {
+function EditForm({
+  client,
+  clients,
+  activity,
+  created = false,
+}: ClientEditFormProps) {
   const [values, setValues] = useState<ClientFormValues>(client);
   const [original, setOriginal] = useState<ClientFormValues>(client);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [createdOpen, setCreatedOpen] = useState(created);
   const [archived, setArchived] = useState(client.archivedAt !== null);
   const [deleted, setDeleted] = useState(false);
 
@@ -111,7 +120,10 @@ function EditForm({ client, clients, activity }: ClientEditFormProps) {
     errors,
     clients,
     original: { ...original, id: client.id },
-    onChange: (patch) => setValues((current) => ({ ...current, ...patch })),
+    onChange: (patch) => {
+      setValues((current) => ({ ...current, ...patch }));
+      setCreatedOpen(false);
+    },
   };
 
   return (
@@ -152,6 +164,13 @@ function EditForm({ client, clients, activity }: ClientEditFormProps) {
             Descartar
           </button>
         </div>
+      )}
+
+      {createdOpen && (
+        <Alert variant="success" onClose={() => setCreatedOpen(false)}>
+          {client.firstName} {client.lastName} quedó guardado en{" "}
+          {client.company}.
+        </Alert>
       )}
 
       {notice && (
