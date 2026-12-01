@@ -119,7 +119,12 @@ function ClientRow({ client }: { client: Client }) {
   return (
     <tr>
       <th scope="row" className="font-bold whitespace-nowrap">
-        {client.firstName}
+        <span className="flex items-center gap-2">
+          {client.firstName}
+          {client.archivedAt !== null && (
+            <span className="crm-badge crm-badge-gray">Archivado</span>
+          )}
+        </span>
       </th>
       <td className="font-bold whitespace-nowrap">{client.lastName}</td>
       <td className="whitespace-nowrap">

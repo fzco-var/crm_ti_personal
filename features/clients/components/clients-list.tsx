@@ -53,9 +53,19 @@ function matchesSearch(client: Client, search: string) {
   );
 }
 
+function isArchived({ archivedAt }: Client) {
+  return archivedAt !== null;
+}
+
+/**
+ * Por defecto muestra los activos; el chip "Archivados" cambia la vista a
+ * los archivados. Los chips de rol, la búsqueda, el pie y el orden trabajan
+ * sobre la vista actual, pero el resumen cuenta siempre los activos.
+ */
 export function ClientsList({ clients }: { clients: Client[] }) {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("Todos");
+  const [showArchived, setShowArchived] = useState(false);
   const [sort, setSort] = useState<ClientsSort>({
     key: "lastName",
     direction: "ascending",
@@ -65,10 +75,14 @@ export function ClientsList({ clients }: { clients: Client[] }) {
   // Al salir, Activity conserva el estado; el aviso es lo único que se cierra.
   useLayoutEffect(() => () => setNotice(""), []);
 
-  const visibleClients = filterByRole(clients, roleFilter).filter((client) =>
-    matchesSearch(client, search),
+  const activeClients = clients.filter((client) => !isArchived(client));
+  const archivedClients = clients.filter(isArchived);
+  const viewClients = showArchived ? archivedClients : activeClients;
+  const visibleClients = filterByRole(viewClients, roleFilter).filter(
+    (client) => matchesSearch(client, search),
   );
-  const companyCount = new Set(clients.map(({ company }) => company)).size;
+  const companyCount = new Set(activeClients.map(({ company }) => company))
+    .size;
   const isEmpty = clients.length === 0;
 
   return (
@@ -80,7 +94,7 @@ export function ClientsList({ clients }: { clients: Client[] }) {
           <p className="text-sm text-ink-muted">
             {isEmpty
               ? "Todavía no hay contactos."
-              : `${clients.length} contactos · ${companyCount} empresas`}
+              : `${activeClients.length} contactos · ${companyCount} empresas`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -143,10 +157,21 @@ export function ClientsList({ clients }: { clients: Client[] }) {
               >
                 {filter}
                 <span className="font-mono text-xs opacity-75">
-                  {filterByRole(clients, filter).length}
+                  {filterByRole(viewClients, filter).length}
                 </span>
               </button>
             ))}
+            <button
+              type="button"
+              className="crm-chip"
+              aria-pressed={showArchived}
+              onClick={() => setShowArchived(!showArchived)}
+            >
+              Archivados
+              <span className="font-mono text-xs opacity-75">
+                {archivedClients.length}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -157,12 +182,20 @@ export function ClientsList({ clients }: { clients: Client[] }) {
             onSortChange={setSort}
           />
         ) : (
-          <EmptyState isEmpty={isEmpty} />
+          <EmptyState
+            kind={
+              isEmpty
+                ? "empty"
+                : showArchived && archivedClients.length === 0
+                  ? "noArchived"
+                  : "noResults"
+            }
+          />
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-5 py-3.5 text-compact text-ink-muted">
           <span>
-            Mostrando {visibleClients.length} de {clients.length} contactos
+            Mostrando {visibleClients.length} de {viewClients.length} contactos
           </span>
           <span className="flex gap-2">
             <button
@@ -186,19 +219,32 @@ export function ClientsList({ clients }: { clients: Client[] }) {
   );
 }
 
-function EmptyState({ isEmpty }: { isEmpty: boolean }) {
+const EMPTY_STATES = {
+  // Sin ningún contacto, activo ni archivado.
+  empty: {
+    title: "Aún no tienes clientes",
+    text: "Agrega el primero con “Nuevo cliente”.",
+  },
+  noArchived: {
+    title: "Sin contactos archivados.",
+    text: "Los contactos que archives desde su ficha aparecen aquí.",
+  },
+  noResults: {
+    title: "Sin resultados",
+    text: "Ningún cliente coincide con la búsqueda o el filtro.",
+  },
+};
+
+function EmptyState({ kind }: { kind: keyof typeof EMPTY_STATES }) {
+  const { title, text } = EMPTY_STATES[kind];
   return (
     <div className="flex flex-col items-center gap-2.5 px-6 py-14 text-center">
       <span className="flex size-12 items-center justify-center rounded-xl bg-canvas text-ink-muted">
         <ClientsIcon size={22} />
       </span>
-      <span className="text-base font-bold">
-        {isEmpty ? "Aún no tienes clientes" : "Sin resultados"}
-      </span>
+      <span className="text-base font-bold">{title}</span>
       <span className="max-w-[380px] text-sm leading-normal text-ink-muted">
-        {isEmpty
-          ? "Agrega el primero con “Nuevo cliente”."
-          : "Ningún cliente coincide con la búsqueda o el filtro."}
+        {text}
       </span>
     </div>
   );
