@@ -10,12 +10,17 @@ function getConfirmText(ticketCount: number) {
   return `¿Seguro? Se borra para siempre.${ticketCount > 0 ? tickets : ""}`;
 }
 
-/** `archivePending` deshabilita "Archivar" o "Restaurar" mientras el servidor responde. */
+/**
+ * `archivePending` y `deletePending` deshabilitan su botón mientras el
+ * servidor responde. Si la eliminación falla, la confirmación sigue abierta
+ * para reintentar.
+ */
 export function ClientDangerZone({
   ticketCount,
   archived,
   disabled,
   archivePending = false,
+  deletePending = false,
   onToggleArchived,
   onDelete,
 }: {
@@ -23,6 +28,7 @@ export function ClientDangerZone({
   archived: boolean;
   disabled: boolean;
   archivePending?: boolean;
+  deletePending?: boolean;
   onToggleArchived: () => void;
   onDelete: () => void;
 }) {
@@ -30,8 +36,8 @@ export function ClientDangerZone({
   const [confirming, setConfirming] = useState(false);
 
   function handleDelete() {
-    setConfirming(!confirming);
     if (confirming) onDelete();
+    else setConfirming(true);
   }
 
   return (
@@ -53,7 +59,7 @@ export function ClientDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger"
-          disabled={disabled || archivePending}
+          disabled={disabled || archivePending || deletePending}
           onClick={onToggleArchived}
         >
           {archived ? "Restaurar" : "Archivar"}
@@ -67,10 +73,11 @@ export function ClientDangerZone({
             : "Borra el contacto para siempre. Si solo dejó la empresa, mejor archívalo."
         }
       >
-        {confirming && (
+        {confirming && !disabled && (
           <button
             type="button"
             className="crm-btn crm-btn-md crm-btn-secondary"
+            disabled={deletePending}
             onClick={() => setConfirming(false)}
           >
             Cancelar
@@ -80,10 +87,14 @@ export function ClientDangerZone({
           key="delete"
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger-solid"
-          disabled={disabled}
+          disabled={disabled || deletePending || archivePending}
           onClick={handleDelete}
         >
-          {confirming ? "Sí, eliminar definitivamente" : "Eliminar…"}
+          {deletePending
+            ? "Eliminando…"
+            : confirming && !disabled
+              ? "Sí, eliminar definitivamente"
+              : "Eliminar…"}
         </button>
       </DangerRow>
     </section>

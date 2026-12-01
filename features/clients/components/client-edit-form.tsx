@@ -8,6 +8,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, MailIcon, PhoneIcon } from "@/components/icons";
 import {
   archiveClient,
+  deleteClient,
   unarchiveClient,
   updateClient,
 } from "@/features/clients/actions";
@@ -132,6 +133,7 @@ function EditForm({
   // Archivar, restaurar y eliminar: su error no depende de los campos.
   const [actionError, setActionError] = useState("");
   const [archivePending, startArchive] = useTransition();
+  const [deletePending, startDelete] = useTransition();
 
   const errors = {
     ...getServerErrors(serverResult, values, getMessages(values)),
@@ -206,9 +208,20 @@ function EditForm({
     });
   }
 
-  function deleteClient() {
-    setDeleted(true);
-    setNotice(`${original.firstName} ${original.lastName} fue eliminado.`);
+  /** Tras eliminar, la pantalla queda bloqueada con el aviso del SPEC 03. */
+  function removeClient() {
+    if (deletePending) return;
+    setActionError("");
+    startDelete(async () => {
+      const result = await deleteClient(client.id);
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      setDeleted(true);
+      setCreatedOpen(false);
+      setNotice(`${original.firstName} ${original.lastName} fue eliminado.`);
+    });
   }
 
   const fieldsProps: ClientFieldsProps = {
@@ -293,7 +306,7 @@ function EditForm({
         <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
-      {actionError && !archivePending && (
+      {actionError && !archivePending && !deletePending && (
         <Alert variant="danger" onClose={() => setActionError("")}>
           {actionError}
         </Alert>
@@ -322,8 +335,9 @@ function EditForm({
             archived={archived}
             disabled={deleted}
             archivePending={archivePending}
+            deletePending={deletePending}
             onToggleArchived={toggleArchived}
-            onDelete={deleteClient}
+            onDelete={removeClient}
           />
         </div>
         <ClientSidebar

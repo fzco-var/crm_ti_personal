@@ -234,6 +234,34 @@ async function setArchived(
   return { ok: true, ...result };
 }
 
+/**
+ * Borra el cliente para siempre. Las relaciones son `NoAction`: en una
+ * transacción deja sin cliente sus tickets, proyectos y servicios, borra su
+ * historial y después el cliente. No revalida: Next volvería a pedir la
+ * edición del cliente borrado, que mostraría "no encontrado" en vez del aviso.
+ */
+export async function deleteClient(id: string): Promise<ClientActionResult> {
+  const parsedId = clientIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: CLIENT_GONE };
+  const clientId = parsedId.data;
+
+  try {
+    await db.$transaction(async (tx) => {
+      const where = { id_client: clientId };
+      await tx.tickets.updateMany({ where, data: { id_client: null } });
+      await tx.project.updateMany({ where, data: { id_client: null } });
+      await tx.services.updateMany({ where, data: { id_client: null } });
+      await tx.client_activity.deleteMany({ where });
+      await tx.client.delete({ where, select: { id_client: true } });
+    });
+  } catch (error) {
+    if (isGone(error)) return { ok: false, formError: CLIENT_GONE };
+    logError("deleteClient", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+  return { ok: true };
+}
+
 export async function archiveClient(id: string): Promise<ClientActionResult> {
   return setArchived("archiveClient", id, true);
 }
