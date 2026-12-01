@@ -33,6 +33,13 @@ export interface SettingsValues {
 // Lo que se guarda en la base: todo salvo la apariencia.
 export type StoredSettings = Omit<SettingsValues, "appearance">;
 
+// Lo que aplican usuarios, el login y el cierre por inactividad.
+export type SecurityPolicy = {
+  requireTwoFactor: boolean;
+  minPasswordLength: number; // entero entre 8 y 15
+  idleTimeoutMinutes: IdleTimeout;
+};
+
 // "invalid": una entrada manipulada; "server": falló la base.
 export type SettingsFormError = "invalid" | "server";
 

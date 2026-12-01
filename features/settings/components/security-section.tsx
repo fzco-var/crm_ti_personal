@@ -45,7 +45,8 @@ export function SecuritySection({
           Seguridad
         </h2>
         <p className="text-sm text-ink-muted">
-          Estas políticas se aplicarán cuando exista el inicio de sesión.
+          Se aplican al crear usuarios, al asignar contraseñas temporales y en
+          el inicio de sesión de prueba.
         </p>
       </div>
 
