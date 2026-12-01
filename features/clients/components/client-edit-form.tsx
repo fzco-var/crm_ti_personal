@@ -2,114 +2,237 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, MailIcon, PhoneIcon } from "@/components/icons";
+import {
+  archiveClient,
+  deleteClient,
+  unarchiveClient,
+  updateClient,
+} from "@/features/clients/actions";
 import { AddressFields } from "@/features/clients/components/address-fields";
 import { ClientDangerZone } from "@/features/clients/components/client-danger-zone";
 import { ClientSidebar } from "@/features/clients/components/client-sidebar";
 import { ContactFields } from "@/features/clients/components/contact-fields";
-import type {
-  ClientFieldsProps,
-  ClientFormErrors,
+import {
+  getServerErrors,
+  translateClientErrors,
+  type ClientErrorMessages,
+  type ClientFieldsProps,
+  type ClientFormErrors,
+  type ClientServerResult,
 } from "@/features/clients/components/form-field";
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleBadge } from "@/features/clients/components/role-badge";
 import { RoleFields } from "@/features/clients/components/role-fields";
-import type { Client, ClientFormValues } from "@/features/clients/types/client";
+import {
+  getClientFieldErrors,
+  type ClientFieldErrors,
+} from "@/features/clients/schemas";
+import type {
+  Client,
+  ClientActivity,
+  ClientFormValues,
+} from "@/features/clients/types/client";
 import {
   formatPhone,
-  getInvalidFields,
+  formatSince,
+  getChangedGroups,
   getPhoneDigits,
   getPhoneLengthError,
 } from "@/features/clients/utils";
 import { getTicketsByRequester } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
 
-function getErrors(values: ClientFormValues): ClientFormErrors {
-  const messages: ClientFormErrors = {
-    firstName: "El nombre no puede quedar vacío.",
-    lastName: "El apellido no puede quedar vacío.",
-    company: "Indica la empresa del contacto.",
-    phone: getPhoneLengthError(values.phonePrefix, values.phone),
-    email: "Ese correo no parece válido.",
-    street: "Escribe la calle y el número.",
-    city: "Escribe la comuna o ciudad.",
-    region: "Elige la región.",
-    role: "Elige el rol del contacto.",
+function getMessages(values: ClientFormValues): ClientErrorMessages {
+  const phoneError = getPhoneLengthError(values.phonePrefix, values.phone);
+  return {
+    firstName: { empty: "El nombre no puede quedar vacío." },
+    lastName: { empty: "El apellido no puede quedar vacío." },
+    company: { empty: "Indica la empresa del contacto." },
+    phone: { empty: phoneError, invalid: phoneError },
+    email: { empty: "Ese correo no parece válido." },
+    street: { empty: "Escribe la calle y el número." },
+    city: { empty: "Escribe la comuna o ciudad." },
+    region: { empty: "Elige la región." },
+    role: { empty: "Elige el rol del contacto." },
   };
-  return Object.fromEntries(
-    getInvalidFields(values).map((field) => [field, messages[field]]),
+}
+
+function getErrors(values: ClientFormValues): ClientFormErrors {
+  return translateClientErrors(
+    getClientFieldErrors(values),
+    getMessages(values),
   );
 }
 
-/** Nombres de los cambios; el teléfono y la dirección cuentan como uno. */
+/** Los campos editables de un cliente guardado. */
+function toFormValues(client: Client): ClientFormValues {
+  return {
+    firstName: client.firstName,
+    lastName: client.lastName,
+    company: client.company,
+    phonePrefix: client.phonePrefix,
+    phone: client.phone,
+    email: client.email,
+    street: client.street,
+    unit: client.unit,
+    city: client.city,
+    region: client.region,
+    role: client.role,
+    notes: client.notes,
+  };
+}
+
+/** Nombres de los cambios para el aviso; el rol muestra el antes y el después. */
 function getChanges(values: ClientFormValues, original: ClientFormValues) {
-  const groups: [string, (keyof ClientFormValues)[]][] = [
-    ["nombre", ["firstName"]],
-    ["apellido", ["lastName"]],
-    ["empresa", ["company"]],
-    ["teléfono", ["phonePrefix", "phone"]],
-    ["correo", ["email"]],
-    ["dirección", ["street", "unit", "city", "region"]],
-    [`rol (${original.role} → ${values.role})`, ["role"]],
-    ["notas", ["notes"]],
-  ];
-  return groups
-    .filter(([, fields]) =>
-      fields.some((field) => values[field] !== original[field]),
-    )
-    .map(([label]) => label);
+  return getChangedGroups(values, original).map((group) =>
+    group === "rol" ? `rol (${original.role} → ${values.role})` : group,
+  );
+}
+
+interface ClientEditFormProps {
+  client: Client;
+  /** Todos los clientes: otros contactos, sugerencias y correo repetido. */
+  clients: Client[];
+  /** De la entrada más reciente a la más antigua. */
+  activity: ClientActivity[];
+  /** Viene del alta (`?created=1`): muestra "… quedó guardado en …". */
+  created?: boolean;
 }
 
 /** `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás. */
-export function ClientEditForm({ client }: { client: Client }) {
+export function ClientEditForm(props: ClientEditFormProps) {
   const { bfcacheId } = useRouter();
-  return <EditForm key={bfcacheId} client={client} />;
+  return <EditForm key={bfcacheId} {...props} />;
 }
 
-function EditForm({ client }: { client: Client }) {
-  const [values, setValues] = useState<ClientFormValues>(client);
-  const [original, setOriginal] = useState<ClientFormValues>(client);
+function EditForm({
+  client,
+  clients,
+  activity,
+  created = false,
+}: ClientEditFormProps) {
+  const [values, setValues] = useState(() => toFormValues(client));
+  // Lo guardado: la referencia de los cambios. Pasa a ser el cliente que
+  // devuelve `updateClient`.
+  const [original, setOriginal] = useState(() => toFormValues(client));
+  const [entries, setEntries] = useState(activity);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
-  const [archived, setArchived] = useState(false);
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [createdOpen, setCreatedOpen] = useState(created);
+  const [archived, setArchived] = useState(client.archivedAt !== null);
   const [deleted, setDeleted] = useState(false);
+  const [serverResult, setServerResult] = useState<ClientServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
+  // Archivar, restaurar y eliminar: su error no depende de los campos.
+  const [actionError, setActionError] = useState("");
+  const [archivePending, startArchive] = useTransition();
+  const [deletePending, startDelete] = useTransition();
 
-  const errors = tried ? getErrors(values) : {};
+  const errors = {
+    ...getServerErrors(serverResult, values, getMessages(values)),
+    ...(tried ? getErrors(values) : {}),
+  };
   const changes = getChanges(values, original);
 
+  /**
+   * El servidor compara con lo guardado. Si escribió, devuelve la entrada del
+   * historial; si los cambios solo eran espacios o el formato del teléfono,
+   * no escribe y el formulario toma los valores guardados.
+   */
   function save() {
-    if (getInvalidFields(values).length > 0) {
+    if (pending) return;
+    if (Object.keys(getErrors(values)).length > 0) {
       setTried(true);
       return;
     }
-    setOriginal(values);
+    const submitted = values;
+    const previous = original;
     setTried(false);
-    setNotice(`Cambios guardados (${changes.length}).`);
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await updateClient({ ...submitted, id: client.id });
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: (result.fieldErrors ?? {}) as ClientFieldErrors,
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      if (!result.client) return;
+      const saved = toFormValues(result.client);
+      setOriginal(saved);
+      // Lo escrito mientras esperaba se conserva.
+      setValues((current) => (current === submitted ? saved : current));
+      if (result.entry) {
+        const entry = result.entry;
+        setEntries((current) => [entry, ...current]);
+        setNotice(
+          `Cambios guardados (${getChangedGroups(saved, previous).length}).`,
+        );
+      }
+    });
   }
 
   function discard() {
     setValues(original);
     setTried(false);
+    setServerResult(null);
   }
 
+  /** Conserva los cambios sin guardar del formulario. */
   function toggleArchived() {
-    setArchived(!archived);
-    setNotice(archived ? "Contacto restaurado." : "Contacto archivado.");
+    if (archivePending) return;
+    const restoring = archived;
+    setActionError("");
+    startArchive(async () => {
+      const result = await (restoring ? unarchiveClient : archiveClient)(
+        client.id,
+      );
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      if (!result.client) return;
+      setArchived(result.client.archivedAt !== null);
+      const entry = result.entry;
+      if (entry) setEntries((current) => [entry, ...current]);
+      setNotice(restoring ? "Contacto restaurado." : "Contacto archivado.");
+    });
   }
 
-  function deleteClient() {
-    setDeleted(true);
-    setNotice(`${original.firstName} ${original.lastName} fue eliminado.`);
+  /** Tras eliminar, la pantalla queda bloqueada con el aviso del SPEC 03. */
+  function removeClient() {
+    if (deletePending) return;
+    setActionError("");
+    startDelete(async () => {
+      const result = await deleteClient(client.id);
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      setDeleted(true);
+      setCreatedOpen(false);
+      setNotice(`${original.firstName} ${original.lastName} fue eliminado.`);
+    });
   }
 
   const fieldsProps: ClientFieldsProps = {
     values,
     errors,
+    clients,
     original: { ...original, id: client.id },
-    onChange: (patch) => setValues((current) => ({ ...current, ...patch })),
+    onChange: (patch) => {
+      setValues((current) => ({ ...current, ...patch }));
+      setCreatedOpen(false);
+    },
   };
 
   return (
@@ -124,9 +247,10 @@ function EditForm({ client }: { client: Client }) {
       <EditHeader
         original={original}
         initials={getInitials(values.firstName, values.lastName)}
-        since={client.since}
+        since={formatSince(client.createdAt)}
         archived={archived}
-        canSave={changes.length > 0 && !deleted}
+        canSave={changes.length > 0 && !deleted && !pending}
+        pending={pending}
       />
 
       {changes.length > 0 && (
@@ -152,6 +276,13 @@ function EditForm({ client }: { client: Client }) {
         </div>
       )}
 
+      {createdOpen && (
+        <Alert variant="success" onClose={() => setCreatedOpen(false)}>
+          {client.firstName} {client.lastName} quedó guardado en{" "}
+          {client.company}.
+        </Alert>
+      )}
+
       {notice && (
         <Alert
           variant="success"
@@ -168,6 +299,16 @@ function EditForm({ client }: { client: Client }) {
           onClose={deleted ? undefined : () => setNotice("")}
         >
           {notice}
+        </Alert>
+      )}
+
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
+      {actionError && !archivePending && !deletePending && (
+        <Alert variant="danger" onClose={() => setActionError("")}>
+          {actionError}
         </Alert>
       )}
 
@@ -193,12 +334,16 @@ function EditForm({ client }: { client: Client }) {
             ticketCount={getTicketsByRequester(client.id).length}
             archived={archived}
             disabled={deleted}
+            archivePending={archivePending}
+            deletePending={deletePending}
             onToggleArchived={toggleArchived}
-            onDelete={deleteClient}
+            onDelete={removeClient}
           />
         </div>
         <ClientSidebar
           client={client}
+          clients={clients}
+          activity={entries}
           company={original.company}
           deleted={deleted}
         />
@@ -213,12 +358,14 @@ function EditHeader({
   since,
   archived,
   canSave,
+  pending,
 }: {
   original: ClientFormValues;
   initials: string;
-  since?: string;
+  since: string;
   archived: boolean;
   canSave: boolean;
+  pending: boolean;
 }) {
   const fullName = `${original.firstName} ${original.lastName}`;
   const { phonePrefix, phone, email, company, role } = original;
@@ -246,9 +393,7 @@ function EditHeader({
               )}
             </div>
             <span className="text-sm text-ink-muted">
-              {[fullName, company, since && `cliente desde ${since}`]
-                .filter(Boolean)
-                .join(" · ")}
+              {[fullName, company, `cliente desde ${since}`].join(" · ")}
             </span>
           </div>
         </div>
@@ -275,7 +420,7 @@ function EditHeader({
             disabled={!canSave}
           >
             <CheckIcon />
-            Guardar cambios
+            {pending ? "Guardando…" : "Guardar cambios"}
           </button>
         </div>
       </div>

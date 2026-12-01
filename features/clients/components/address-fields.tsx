@@ -4,13 +4,13 @@ import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CopyIcon } from "@/components/icons";
 import type { ClientFieldsProps } from "@/features/clients/components/form-field";
-import { REGIONS } from "@/features/clients/constants";
+import { CLIENT_MAX_LENGTH, REGIONS } from "@/features/clients/constants";
 import { findCompany } from "@/features/clients/utils";
 
 export function AddressFields(props: ClientFieldsProps) {
-  const { values, errors, onChange, original } = props;
+  const { values, errors, onChange, clients, original } = props;
   const headingId = useId();
-  const company = original ? undefined : findCompany(values.company);
+  const company = original ? undefined : findCompany(clients, values.company);
   const modified =
     original &&
     (values.street !== original.street ||
@@ -63,6 +63,7 @@ export function AddressFields(props: ClientFieldsProps) {
             label="Calle y número"
             placeholder={original ? undefined : "Ej. Av. Los Aromos 1450"}
             value={values.street}
+            maxLength={CLIENT_MAX_LENGTH.street}
             error={errors.street}
             onChange={(event) => onChange({ street: event.target.value })}
           />
@@ -76,12 +77,15 @@ export function AddressFields(props: ClientFieldsProps) {
           }
           placeholder={original ? undefined : "Ej. of. 302"}
           value={values.unit}
+          maxLength={CLIENT_MAX_LENGTH.unit}
+          error={errors.unit}
           onChange={(event) => onChange({ unit: event.target.value })}
         />
         <TextField
           label="Comuna o ciudad"
           placeholder={original ? undefined : "Ej. Providencia"}
           value={values.city}
+          maxLength={CLIENT_MAX_LENGTH.city}
           error={errors.city}
           onChange={(event) => onChange({ city: event.target.value })}
         />

@@ -2,26 +2,30 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
+import { createClient } from "@/features/clients/actions";
 import { AddressFields } from "@/features/clients/components/address-fields";
 import { ClientPreview } from "@/features/clients/components/client-preview";
 import { ContactFields } from "@/features/clients/components/contact-fields";
-import type {
-  ClientFieldsProps,
-  ClientFormErrors,
+import {
+  getServerErrors,
+  translateClientErrors,
+  type ClientErrorMessages,
+  type ClientFieldsProps,
+  type ClientFormErrors,
+  type ClientServerResult,
 } from "@/features/clients/components/form-field";
 import { NotesField } from "@/features/clients/components/notes-field";
 import { RoleFields } from "@/features/clients/components/role-fields";
-import type { ClientFormValues } from "@/features/clients/types/client";
 import {
-  findCompany,
-  getInvalidFields,
-  getPhoneDigits,
-  getPhoneLengthError,
-} from "@/features/clients/utils";
+  getClientFieldErrors,
+  type ClientFieldErrors,
+} from "@/features/clients/schemas";
+import type { Client, ClientFormValues } from "@/features/clients/types/client";
+import { findCompany, getPhoneLengthError } from "@/features/clients/utils";
 
 const EMPTY_VALUES: ClientFormValues = {
   firstName: "",
@@ -38,55 +42,96 @@ const EMPTY_VALUES: ClientFormValues = {
   notes: "",
 };
 
-function getErrors(values: ClientFormValues): ClientFormErrors {
-  const messages: ClientFormErrors = {
-    firstName: "Escribe el nombre.",
-    lastName: "Escribe el apellido.",
-    company: "Indica la empresa del contacto.",
-    phone: getPhoneDigits(values.phone)
-      ? getPhoneLengthError(values.phonePrefix, values.phone)
-      : "Escribe el número de teléfono.",
-    email: values.email ? "Ese correo no parece válido." : "Escribe el correo.",
-    street: "Escribe la calle y el número.",
-    city: "Escribe la comuna o ciudad.",
-    region: "Elige la región.",
-    role: "Elige el rol del contacto.",
+function getMessages(values: ClientFormValues): ClientErrorMessages {
+  return {
+    firstName: { empty: "Escribe el nombre." },
+    lastName: { empty: "Escribe el apellido." },
+    company: { empty: "Indica la empresa del contacto." },
+    phone: {
+      empty: "Escribe el número de teléfono.",
+      invalid: getPhoneLengthError(values.phonePrefix, values.phone),
+    },
+    email: {
+      empty: "Escribe el correo.",
+      invalid: "Ese correo no parece válido.",
+    },
+    street: { empty: "Escribe la calle y el número." },
+    city: { empty: "Escribe la comuna o ciudad." },
+    region: { empty: "Elige la región." },
+    role: { empty: "Elige el rol del contacto." },
   };
-  return Object.fromEntries(
-    getInvalidFields(values).map((field) => [field, messages[field]]),
+}
+
+function getErrors(values: ClientFormValues): ClientFormErrors {
+  return translateClientErrors(
+    getClientFieldErrors(values),
+    getMessages(values),
   );
 }
 
+type SaveMode = "save" | "another";
+
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
-export function ClientCreateForm() {
+export function ClientCreateForm({ clients }: { clients: Client[] }) {
   const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} />;
+  return <CreateForm key={bfcacheId} clients={clients} />;
 }
 
-function CreateForm() {
+function CreateForm({ clients }: { clients: Client[] }) {
   const [values, setValues] = useState(EMPTY_VALUES);
   const [tried, setTried] = useState(false);
   const [savedText, setSavedText] = useState("");
+  const [serverResult, setServerResult] = useState<ClientServerResult | null>(
+    null,
+  );
+  const [pendingMode, setPendingMode] = useState<SaveMode | null>(null);
+  const [pending, startTransition] = useTransition();
 
-  const errors = tried ? getErrors(values) : {};
+  const errors = {
+    ...getServerErrors(serverResult, values, getMessages(values)),
+    ...(tried ? getErrors(values) : {}),
+  };
   const errorCount = Object.keys(errors).length;
 
-  function save(createAnother: boolean) {
-    if (getInvalidFields(values).length > 0) {
+  /**
+   * "Guardar cliente" redirige a la edición con `?created=1`. "Guardar y
+   * crear otro" se queda y conserva empresa, dirección y prefijo.
+   */
+  function save(mode: SaveMode) {
+    if (pending) return;
+    if (Object.keys(getErrors(values)).length > 0) {
       setTried(true);
       setSavedText("");
       return;
     }
 
-    const company = values.company.trim();
-    const text = `${values.firstName.trim()} ${values.lastName.trim()} quedó guardado en ${company}${findCompany(company) ? "." : " (empresa nueva)."}`;
-    setTried(false);
+    const submitted = values;
+    // Antes de guardar: después, la empresa ya existe en la lista.
+    const company = submitted.company.trim();
+    const text = `${submitted.firstName.trim()} ${submitted.lastName.trim()} quedó guardado en ${company}${findCompany(clients, company) ? "." : " (empresa nueva)."}`;
 
-    if (createAnother) {
-      const { company, phonePrefix, street, unit, city, region } = values;
+    setTried(false);
+    setSavedText("");
+    setServerResult(null);
+    setPendingMode(mode);
+    startTransition(async () => {
+      const result = await createClient({
+        ...submitted,
+        createAnother: mode === "another",
+      });
+      setPendingMode(null);
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: (result.fieldErrors ?? {}) as ClientFieldErrors,
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      const { phonePrefix, street, unit, city, region } = submitted;
       setValues({
         ...EMPTY_VALUES,
-        company,
+        company: submitted.company,
         phonePrefix,
         street,
         unit,
@@ -94,14 +139,13 @@ function CreateForm() {
         region,
       });
       setSavedText(`${text} Puedes agregar otro contacto de la misma empresa.`);
-    } else {
-      setSavedText(text);
-    }
+    });
   }
 
   const fieldsProps: ClientFieldsProps = {
     values,
     errors,
+    clients,
     onChange: (changes) => {
       setValues((current) => ({ ...current, ...changes }));
       setSavedText("");
@@ -114,7 +158,7 @@ function CreateForm() {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        save(false);
+        save("save");
       }}
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -135,13 +179,18 @@ function CreateForm() {
           <button
             type="button"
             className="crm-btn crm-btn-secondary"
-            onClick={() => save(true)}
+            disabled={pending}
+            onClick={() => save("another")}
           >
-            Guardar y crear otro
+            {pendingMode === "another" ? "Guardando…" : "Guardar y crear otro"}
           </button>
-          <button type="submit" className="crm-btn crm-btn-primary">
+          <button
+            type="submit"
+            className="crm-btn crm-btn-primary"
+            disabled={pending}
+          >
             <CheckIcon />
-            Guardar cliente
+            {pendingMode === "save" ? "Guardando…" : "Guardar cliente"}
           </button>
         </div>
       </div>
@@ -160,6 +209,10 @@ function CreateForm() {
         >
           {savedText}
         </Alert>
+      )}
+
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
       {errorCount > 0 && (

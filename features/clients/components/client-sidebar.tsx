@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { ChevronRightIcon, PlusIcon } from "@/components/icons";
-import type { Client } from "@/features/clients/types/client";
+import type { Client, ClientActivity } from "@/features/clients/types/client";
 import { getOtherContacts } from "@/features/clients/utils";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
-import { getTicketsByRequester } from "@/features/tickets/utils";
+import { formatDate, getTicketsByRequester } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
 
 /**
@@ -15,18 +15,25 @@ import { getInitials } from "@/lib/text";
  */
 export function ClientSidebar({
   client,
+  clients,
+  activity,
   company,
   deleted,
 }: {
   client: Client;
+  clients: Client[];
+  activity: ClientActivity[];
   company: string;
   deleted: boolean;
 }) {
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
       <TicketsPanel clientId={client.id} deleted={deleted} />
-      <OtherContactsPanel id={client.id} company={company} />
-      <HistoryPanel history={client.history} />
+      <OtherContactsPanel
+        contacts={getOtherContacts(clients, { id: client.id, company })}
+        company={company}
+      />
+      <HistoryPanel activity={activity} />
     </aside>
   );
 }
@@ -127,9 +134,13 @@ function TicketsPanel({
   );
 }
 
-function OtherContactsPanel({ id, company }: { id: string; company: string }) {
-  const contacts = getOtherContacts({ id, company });
-
+function OtherContactsPanel({
+  contacts,
+  company,
+}: {
+  contacts: Client[];
+  company: string;
+}) {
   return (
     <Panel title={`Otros contactos en ${company}`}>
       {contacts.length > 0 ? (
@@ -164,13 +175,16 @@ function OtherContactsPanel({ id, company }: { id: string; company: string }) {
   );
 }
 
-function HistoryPanel({ history }: Pick<Client, "history">) {
+/** De la entrada más reciente a la más antigua. */
+function HistoryPanel({ activity }: { activity: ClientActivity[] }) {
   return (
     <Panel title="Historial">
-      {history.length > 0 ? (
+      {activity.length > 0 ? (
         <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-compact leading-[1.45] text-ink-soft">
-          {history.map((entry) => (
-            <li key={entry}>{entry}</li>
+          {activity.map(({ id, text, createdAt }) => (
+            <li key={id}>
+              {text} · {formatDate(createdAt)}
+            </li>
           ))}
         </ul>
       ) : (

@@ -1,7 +1,8 @@
-import type { Client } from "@/features/clients/types/client";
+import type { SampleClient } from "@/features/clients/types/client";
 
-// Datos de ejemplo: se retiran al conectar la base.
-export const clients: Client[] = [
+// Datos de ejemplo: los siembra prisma/seed.ts y los leen tickets, proyectos
+// y servicios. Fechas fijas a las 12:00 UTC.
+export const clients: SampleClient[] = [
   {
     id: "e34fc432-82e9-4cb2-b4a0-88d28dc6bd37",
     firstName: "Andrea",
@@ -16,11 +17,23 @@ export const clients: Client[] = [
     region: "Metropolitana de Santiago",
     role: "Decisor",
     notes: "Prefiere correo antes que llamadas. Disponible de 9 a 13 h.",
-    since: "mar 2025",
-    history: [
-      "Cambiaste el teléfono · 18 oct 2026",
-      "Se cerró el ticket #T-1037 · 02 oct 2026",
-      "Contacto creado por Martín Vidal · 11 mar 2025",
+    createdAt: "2025-03-11T12:00:00.000Z",
+    activity: [
+      {
+        action: "updated",
+        text: "Cambiaste el teléfono",
+        createdAt: "2026-10-18T12:00:00.000Z",
+      },
+      {
+        action: "ticket_closed",
+        text: "Se cerró el ticket #T-1037",
+        createdAt: "2026-10-02T12:00:00.000Z",
+      },
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2025-03-11T12:00:00.000Z",
+      },
     ],
   },
   {
@@ -37,7 +50,14 @@ export const clients: Client[] = [
     region: "Metropolitana de Santiago",
     role: "Contacto técnico",
     notes: "",
-    history: [],
+    createdAt: "2025-04-02T12:00:00.000Z",
+    activity: [
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2025-04-02T12:00:00.000Z",
+      },
+    ],
   },
   {
     id: "a01345c9-7f2a-4bd8-bc37-249651dbed01",
@@ -53,7 +73,14 @@ export const clients: Client[] = [
     region: "Araucanía",
     role: "Contacto técnico",
     notes: "",
-    history: [],
+    createdAt: "2025-06-17T12:00:00.000Z",
+    activity: [
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2025-06-17T12:00:00.000Z",
+      },
+    ],
   },
   {
     id: "1bd72b74-c705-4199-9b43-f0f22c15f3cd",
@@ -69,7 +96,14 @@ export const clients: Client[] = [
     region: "Araucanía",
     role: "Facturación",
     notes: "",
-    history: [],
+    createdAt: "2025-06-17T12:00:00.000Z",
+    activity: [
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2025-06-17T12:00:00.000Z",
+      },
+    ],
   },
   {
     id: "02025f6f-1539-4c3f-a940-e3fd95224324",
@@ -85,7 +119,14 @@ export const clients: Client[] = [
     region: "Metropolitana de Santiago",
     role: "Decisor",
     notes: "",
-    history: [],
+    createdAt: "2025-09-08T12:00:00.000Z",
+    activity: [
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2025-09-08T12:00:00.000Z",
+      },
+    ],
   },
   {
     id: "39e45a1b-467a-480c-851a-0e4b05222ce9",
@@ -101,7 +142,14 @@ export const clients: Client[] = [
     region: "Valparaíso",
     role: "Usuario final",
     notes: "",
-    history: [],
+    createdAt: "2026-01-20T12:00:00.000Z",
+    activity: [
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2026-01-20T12:00:00.000Z",
+      },
+    ],
   },
   {
     id: "14a813af-e7d7-40c3-b696-a10b9331f60e",
@@ -117,7 +165,14 @@ export const clients: Client[] = [
     region: "Valparaíso",
     role: "Decisor",
     notes: "",
-    history: [],
+    createdAt: "2026-01-20T12:00:00.000Z",
+    activity: [
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2026-01-20T12:00:00.000Z",
+      },
+    ],
   },
   {
     id: "2ae4d061-9868-449b-9758-6dd5570deefd",
@@ -133,6 +188,13 @@ export const clients: Client[] = [
     region: "O’Higgins",
     role: "Contacto técnico",
     notes: "",
-    history: [],
+    createdAt: "2026-05-04T12:00:00.000Z",
+    activity: [
+      {
+        action: "created",
+        text: "Contacto creado por Martín Vidal",
+        createdAt: "2026-05-04T12:00:00.000Z",
+      },
+    ],
   },
 ];

@@ -64,8 +64,8 @@ function isUniqueError(error: unknown) {
 }
 
 /** Los nombres y claves de todos los roles, para comprobar repetidos. */
-function listRoleNamesAndKeys(client: Prisma.TransactionClient = db) {
-  return client.rol
+function listRoleNamesAndKeys(tx: Prisma.TransactionClient = db) {
+  return tx.rol
     .findMany({ select: { id_rol: true, rol: true, intern_key: true } })
     .then((rows) =>
       rows.map((row) => ({
@@ -279,8 +279,7 @@ function getReassignText(userCount: number) {
 
 /**
  * Borra un rol personalizado sin usuarios. En una transacción, borra sus
- * permisos y deja sin rol a los clientes que lo tengan (las relaciones son
- * `NoAction`), y después el rol.
+ * permisos (las relaciones son `NoAction`) y después el rol.
  */
 export async function deleteRole(id: string): Promise<RoleActionResult> {
   const parsedId = roleIdSchema.safeParse(id);
@@ -308,10 +307,6 @@ export async function deleteRole(id: string): Promise<RoleActionResult> {
         });
       }
       await tx.rol_permission.deleteMany({ where: { id_rol: roleId } });
-      await tx.client.updateMany({
-        where: { id_rol: roleId },
-        data: { id_rol: null },
-      });
       await tx.rol.delete({ where: { id_rol: roleId } });
     });
   } catch (error) {
@@ -337,8 +332,7 @@ const RESTORE_TAKEN =
 
 /**
  * "Deshacer" tras eliminar: recrea el rol con el mismo UUID, clave, permisos
- * y `created_at`, personalizado y con `updated_at = now()`. Los clientes que
- * tenían el rol no lo recuperan.
+ * y `created_at`, personalizado y con `updated_at = now()`.
  */
 export async function restoreRole(input: {
   id: string;
