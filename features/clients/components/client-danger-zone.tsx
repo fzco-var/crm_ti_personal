@@ -10,16 +10,19 @@ function getConfirmText(ticketCount: number) {
   return `¿Seguro? Se borra para siempre.${ticketCount > 0 ? tickets : ""}`;
 }
 
+/** `archivePending` deshabilita "Archivar" o "Restaurar" mientras el servidor responde. */
 export function ClientDangerZone({
   ticketCount,
   archived,
   disabled,
+  archivePending = false,
   onToggleArchived,
   onDelete,
 }: {
   ticketCount: number;
   archived: boolean;
   disabled: boolean;
+  archivePending?: boolean;
   onToggleArchived: () => void;
   onDelete: () => void;
 }) {
@@ -50,7 +53,7 @@ export function ClientDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger"
-          disabled={disabled}
+          disabled={disabled || archivePending}
           onClick={onToggleArchived}
         >
           {archived ? "Restaurar" : "Archivar"}

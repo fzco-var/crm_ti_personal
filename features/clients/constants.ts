@@ -33,6 +33,8 @@ export const REGIONS = [
  * sesión real siempre sería Martín Vidal.
  */
 export const CREATED_ACTIVITY_TEXT = "Contacto creado por Martín Vidal";
+export const ARCHIVED_ACTIVITY_TEXT = "Archivaste el contacto";
+export const RESTORED_ACTIVITY_TEXT = "Restauraste el contacto";
 
 /** Largo máximo de los campos de texto: el de su columna en `client`. */
 export const CLIENT_MAX_LENGTH = {

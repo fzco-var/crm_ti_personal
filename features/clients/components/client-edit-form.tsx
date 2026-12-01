@@ -6,7 +6,11 @@ import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, MailIcon, PhoneIcon } from "@/components/icons";
-import { updateClient } from "@/features/clients/actions";
+import {
+  archiveClient,
+  unarchiveClient,
+  updateClient,
+} from "@/features/clients/actions";
 import { AddressFields } from "@/features/clients/components/address-fields";
 import { ClientDangerZone } from "@/features/clients/components/client-danger-zone";
 import { ClientSidebar } from "@/features/clients/components/client-sidebar";
@@ -125,6 +129,9 @@ function EditForm({
     null,
   );
   const [pending, startTransition] = useTransition();
+  // Archivar, restaurar y eliminar: su error no depende de los campos.
+  const [actionError, setActionError] = useState("");
+  const [archivePending, startArchive] = useTransition();
 
   const errors = {
     ...getServerErrors(serverResult, values, getMessages(values)),
@@ -178,9 +185,25 @@ function EditForm({
     setServerResult(null);
   }
 
+  /** Conserva los cambios sin guardar del formulario. */
   function toggleArchived() {
-    setArchived(!archived);
-    setNotice(archived ? "Contacto restaurado." : "Contacto archivado.");
+    if (archivePending) return;
+    const restoring = archived;
+    setActionError("");
+    startArchive(async () => {
+      const result = await (restoring ? unarchiveClient : archiveClient)(
+        client.id,
+      );
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      if (!result.client) return;
+      setArchived(result.client.archivedAt !== null);
+      const entry = result.entry;
+      if (entry) setEntries((current) => [entry, ...current]);
+      setNotice(restoring ? "Contacto restaurado." : "Contacto archivado.");
+    });
   }
 
   function deleteClient() {
@@ -270,6 +293,12 @@ function EditForm({
         <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
+      {actionError && !archivePending && (
+        <Alert variant="danger" onClose={() => setActionError("")}>
+          {actionError}
+        </Alert>
+      )}
+
       {Object.keys(errors).length > 0 && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
@@ -292,6 +321,7 @@ function EditForm({
             ticketCount={getTicketsByRequester(client.id).length}
             archived={archived}
             disabled={deleted}
+            archivePending={archivePending}
             onToggleArchived={toggleArchived}
             onDelete={deleteClient}
           />

@@ -3,7 +3,11 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { CREATED_ACTIVITY_TEXT } from "@/features/clients/constants";
+import {
+  ARCHIVED_ACTIVITY_TEXT,
+  CREATED_ACTIVITY_TEXT,
+  RESTORED_ACTIVITY_TEXT,
+} from "@/features/clients/constants";
 import {
   ACTIVITY_SELECT,
   CLIENT_SELECT,
@@ -11,6 +15,7 @@ import {
   toClientActivity,
 } from "@/features/clients/queries";
 import {
+  clientIdSchema,
   createClientSchema,
   getIssueCodes,
   updateClientSchema,
@@ -175,4 +180,64 @@ export async function updateClient(
 
   if (result.entry) revalidateClients();
   return { ok: true, ...result };
+}
+
+/**
+ * Archiva o restaura, con su entrada en el historial, en una transacción.
+ * Si ya estaba en ese estado, devuelve el cliente sin escribir.
+ */
+async function setArchived(
+  action: string,
+  id: string,
+  archive: boolean,
+): Promise<ClientActionResult> {
+  const parsedId = clientIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: CLIENT_GONE };
+  const clientId = parsedId.data;
+
+  let result: { client: Client; entry?: ClientActivity };
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.client.findUnique({
+        where: { id_client: clientId },
+        select: CLIENT_SELECT,
+      });
+      if (!row) throw new ClientGoneError();
+      if ((row.archived_at !== null) === archive) {
+        return { client: toClient(row) };
+      }
+
+      const now = new Date();
+      const updated = await tx.client.update({
+        where: { id_client: clientId },
+        data: { archived_at: archive ? now : null },
+        select: CLIENT_SELECT,
+      });
+      const entry = await tx.client_activity.create({
+        data: {
+          id_client: clientId,
+          action: archive ? "archived" : "restored",
+          text: archive ? ARCHIVED_ACTIVITY_TEXT : RESTORED_ACTIVITY_TEXT,
+          created_at: now,
+        },
+        select: ACTIVITY_SELECT,
+      });
+      return { client: toClient(updated), entry: toClientActivity(entry) };
+    });
+  } catch (error) {
+    if (isGone(error)) return { ok: false, formError: CLIENT_GONE };
+    logError(action, error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+
+  if (result.entry) revalidateClients();
+  return { ok: true, ...result };
+}
+
+export async function archiveClient(id: string): Promise<ClientActionResult> {
+  return setArchived("archiveClient", id, true);
+}
+
+export async function unarchiveClient(id: string): Promise<ClientActionResult> {
+  return setArchived("unarchiveClient", id, false);
 }
