@@ -9,6 +9,7 @@ import {
   listProjectActivity,
   listProjects,
 } from "@/features/projects/queries";
+import { listTicketsByProject } from "@/features/tickets/queries";
 
 // Lee `params` y la base, así que se resuelve en cada petición, junto con la
 // página. `getProjectById` usa `cache`: la página no repite la consulta.
@@ -50,11 +51,12 @@ async function ProjectData({
 }: PageProps<"/projects/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
-  const [project, projects, clients, activity] = await Promise.all([
+  const [project, projects, clients, activity, tickets] = await Promise.all([
     getProjectById(id),
     listProjects(),
     listClients(),
     listProjectActivity(id),
+    listTicketsByProject(id),
   ]);
   if (!project) notFound();
 
@@ -64,6 +66,7 @@ async function ProjectData({
       projects={projects}
       clients={clients}
       activity={activity}
+      tickets={tickets}
       created={created === "1"}
     />
   );
