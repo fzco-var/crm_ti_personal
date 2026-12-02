@@ -18,6 +18,10 @@ import { hashPassword } from "@/lib/password";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Cada transacción hace decenas de operaciones contra Neon: con su latencia,
+// los 5 s que Prisma permite por defecto a veces no alcanzan.
+const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
 function daysAgo(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY_MS);
 }
@@ -90,6 +94,7 @@ async function main() {
           }),
         ];
       }),
+      TRANSACTION_OPTIONS,
     );
 
     for (const user of users) {
@@ -156,6 +161,7 @@ async function main() {
           }),
         ];
       }),
+      TRANSACTION_OPTIONS,
     );
 
     // Restablece los 8 proyectos de ejemplo con sus hitos y su historial,
@@ -209,6 +215,7 @@ async function main() {
           }),
         ];
       }),
+      TRANSACTION_OPTIONS,
     );
 
     // El siguiente alta sigue al mayor número guardado (PRJ-026 tras el seed).

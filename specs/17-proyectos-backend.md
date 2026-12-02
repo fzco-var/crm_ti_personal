@@ -1,6 +1,6 @@
 # SPEC 17 — Backend de proyectos
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 05, SPEC 12, SPEC 16
 > **Fecha:** 2026-12-01
 > **Objetivo:** Que `/projects`, `/projects/new` y `/projects/[id]` lean y guarden los proyectos, sus hitos, su archivado y su historial en Neon mediante Prisma y Server Actions validadas con Zod.
@@ -393,41 +393,41 @@ Los pasos 2, 5, 6 y 7 superan 50 líneas por los cambios en tipos y formularios;
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `10_project_backend` está aplicada en la rama de ensayo de Neon.
-- [ ] Solo los `queries.ts` y `actions.ts` de `features/users`, `features/roles`, `features/settings`, `features/clients` y `features/projects`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo los cinco `actions.ts` contienen `"use server"`.
-- [ ] Ningún archivo de `app/projects` ni de `features/projects`, salvo `features/projects/sample-utils.ts`, importa `data/projects.ts` ni `data/clients.ts`.
-- [ ] Ningún archivo de `features/projects` importa de `features/clients`, salvo tipos.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Tras `npx prisma db seed`, `project` tiene 8 filas, `project_milestone` 4 y `project_activity` 10 (3 + 7). Ejecutarlo otra vez deja las mismas filas.
-- [ ] El mismo día del seed, `/projects` muestra 8 filas, "8 proyectos · 6 activos", los totales 3, 1, 1 y 2, y el chip "Archivados" con 0.
-- [ ] El mismo día del seed, PRJ-018 muestra "Atrasado 3 días", PRJ-022 "En 4 días" y PRJ-015 "Terminado".
-- [ ] Antes de cargar, `/projects` muestra "Cargando proyectos…", sin errores de hidratación en consola.
-- [ ] El mismo día del seed, PRJ-021 muestra "2 de 4 hechos · 2 pendientes", "Vencido hace 2 días" en el tercer hito, "2/4", "Quedan 12 d", "71%" y, en "Historial", "Hito «MVP» completado" primero y "Proyecto creado por Martín Vidal" al final.
-- [ ] El alta muestra `PRJ-026`.
-- [ ] "Crear proyecto" con un alta completa de "Migración a la nube" para Andrea Valdés redirige a `/projects/<uuid>?created=1` con "Proyecto PRJ-026 «Migración a la nube» creado para Andrea Valdés (Andes Logística SpA)…". Al recargar `/projects`, aparece y el resumen dice "9 proyectos · 7 activos".
-- [ ] Tras ese alta, elegir a Andrea Valdés en otra alta muestra "Andes Logística SpA · Decisor · 2 proyectos con este contacto".
-- [ ] Un alta con el nombre "portal de pacientes" muestra "Ya existe un proyecto con ese nombre." y no llama al servidor.
-- [ ] Un nombre de 41 caracteres, una descripción de 1001 o un motivo de 151 muestran "Máximo 40 caracteres.", "Máximo 1000 caracteres." o "Máximo 150 caracteres." y no llaman al servidor.
-- [ ] Con 50 hitos, "Añadir hito" queda `disabled`. Enviar 51 hitos a `updateProject` desde DevTools devuelve un error de campo y la base no cambia.
-- [ ] Enviar a `createProject` desde DevTools el estado "Completado" o la prioridad "Urgente" devuelve un error de campo y la base no cambia.
-- [ ] Un hito con nombre y sin fecha muestra "Indica la fecha del hito."; uno sin nombre ni fecha se descarta al guardar.
-- [ ] En PRJ-021, elegir "Completado", pulsar "Marcar todos como hechos" y guardar añade, en este orden, "Estado: En curso → Completado · ahora", "Hito «Descarga de facturas e integración con el ERP» completado · ahora" y "Hito «Pruebas con usuarios y paso a producción» completado · ahora". Al recargar, se conservan.
-- [ ] En PRJ-022, "+1 semana" con el motivo "cambio de alcance" y guardar muestra "Cambios guardados (1)." y añade "Término movido +7 días · motivo: cambio de alcance · ahora". Al recargar, el término es el nuevo.
-- [ ] Cambiar la prioridad de PRJ-024 y guardar muestra "Cambios guardados (1)." sin añadir entradas al historial.
-- [ ] Archivar PRJ-019 muestra "Proyecto archivado.", la etiqueta "Archivado" y la entrada "Proyecto archivado". En `/projects` no aparece, el resumen dice "7 proyectos · 5 activos" y el chip "Archivados" muestra 1.
-- [ ] Con el chip "Archivados" pulsado, el listado muestra solo PRJ-019 con la etiqueta "Archivado"; sin archivados muestra "Sin proyectos archivados.".
-- [ ] Restaurar PRJ-019 muestra "Proyecto restaurado.", añade la entrada "Proyecto restaurado" y lo devuelve al listado.
-- [ ] Con Benjamín Araya archivado en `/clients`, el alta no lo ofrece y la edición de PRJ-019 lo muestra con "(archivado)" y deja guardar. Enviar a `createProject` su UUID desde DevTools devuelve "Ese contacto está archivado.".
-- [ ] Un proyecto cuyo contacto se eliminó en `/clients` muestra "Sin contacto" en el listado y en la edición, y guardarlo sin elegir contacto muestra el error de cliente.
-- [ ] Eliminar "Migración a la nube" muestra el aviso y el bloqueo del SPEC 05; al recargar `/projects` no está, y `project_milestone` y `project_activity` no tienen filas suyas.
-- [ ] `/projects/not-found` y `/projects/00000000-0000-0000-0000-000000000000` muestran la página de proyecto no encontrado.
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, `/projects` muestra "No pudimos cargar los proyectos." con "Reintentar", sin la URL.
-- [ ] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
-- [ ] `/tickets?project=<uuid de PRJ-021>` sigue mostrando 3 filas, y `/tickets`, `/services` y `/dashboard` siguen mostrando los proyectos de `data/projects.ts`.
-- [ ] Con Playwright, `/projects`, `/projects/new` y `/projects/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `10_project_backend` está aplicada en la rama de ensayo de Neon.
+- [x] Solo los `queries.ts` y `actions.ts` de `features/users`, `features/roles`, `features/settings`, `features/clients` y `features/projects`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo los cinco `actions.ts` contienen `"use server"`.
+- [x] Ningún archivo de `app/projects` ni de `features/projects`, salvo `features/projects/sample-utils.ts`, importa `data/projects.ts` ni `data/clients.ts`.
+- [x] Ningún archivo de `features/projects` importa de `features/clients`, salvo tipos.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Tras `npx prisma db seed`, `project` tiene 8 filas, `project_milestone` 4 y `project_activity` 10 (3 + 7). Ejecutarlo otra vez deja las mismas filas.
+- [x] El mismo día del seed, `/projects` muestra 8 filas, "8 proyectos · 6 activos", los totales 3, 1, 1 y 2, y el chip "Archivados" con 0.
+- [x] El mismo día del seed, PRJ-018 muestra "Atrasado 3 días", PRJ-022 "En 4 días" y PRJ-015 "Terminado".
+- [x] Antes de cargar, `/projects` muestra "Cargando proyectos…", sin errores de hidratación en consola.
+- [x] El mismo día del seed, PRJ-021 muestra "2 de 4 hechos · 2 pendientes", "Vencido hace 2 días" en el tercer hito, "2/4", "Quedan 12 d", "71%" y, en "Historial", "Hito «MVP» completado" primero y "Proyecto creado por Martín Vidal" al final.
+- [x] El alta muestra `PRJ-026`.
+- [x] "Crear proyecto" con un alta completa de "Migración a la nube" para Andrea Valdés redirige a `/projects/<uuid>?created=1` con "Proyecto PRJ-026 «Migración a la nube» creado para Andrea Valdés (Andes Logística SpA)…". Al recargar `/projects`, aparece y el resumen dice "9 proyectos · 7 activos".
+- [x] Tras ese alta, elegir a Andrea Valdés en otra alta muestra "Andes Logística SpA · Decisor · 2 proyectos con este contacto".
+- [x] Un alta con el nombre "portal de pacientes" muestra "Ya existe un proyecto con ese nombre." y no llama al servidor.
+- [x] Un nombre de 41 caracteres, una descripción de 1001 o un motivo de 151 muestran "Máximo 40 caracteres.", "Máximo 1000 caracteres." o "Máximo 150 caracteres." y no llaman al servidor.
+- [x] Con 50 hitos, "Añadir hito" queda `disabled`. Enviar 51 hitos a `updateProject` desde DevTools devuelve un error de campo y la base no cambia.
+- [x] Enviar a `createProject` desde DevTools el estado "Completado" o la prioridad "Urgente" devuelve un error de campo y la base no cambia.
+- [x] Un hito con nombre y sin fecha muestra "Indica la fecha del hito."; uno sin nombre ni fecha se descarta al guardar.
+- [x] En PRJ-021, elegir "Completado", pulsar "Marcar todos como hechos" y guardar añade, en este orden, "Estado: En curso → Completado · ahora", "Hito «Descarga de facturas e integración con el ERP» completado · ahora" y "Hito «Pruebas con usuarios y paso a producción» completado · ahora". Al recargar, se conservan.
+- [x] En PRJ-022, "+1 semana" con el motivo "cambio de alcance" y guardar muestra "Cambios guardados (1)." y añade "Término movido +7 días · motivo: cambio de alcance · ahora". Al recargar, el término es el nuevo.
+- [x] Cambiar la prioridad de PRJ-024 y guardar muestra "Cambios guardados (1)." sin añadir entradas al historial.
+- [x] Archivar PRJ-019 muestra "Proyecto archivado.", la etiqueta "Archivado" y la entrada "Proyecto archivado". En `/projects` no aparece, el resumen dice "7 proyectos · 5 activos" y el chip "Archivados" muestra 1.
+- [x] Con el chip "Archivados" pulsado, el listado muestra solo PRJ-019 con la etiqueta "Archivado"; sin archivados muestra "Sin proyectos archivados.".
+- [x] Restaurar PRJ-019 muestra "Proyecto restaurado.", añade la entrada "Proyecto restaurado" y lo devuelve al listado.
+- [x] Con Benjamín Araya archivado en `/clients`, el alta no lo ofrece y la edición de PRJ-019 lo muestra con "(archivado)" y deja guardar. Enviar a `createProject` su UUID desde DevTools devuelve "Ese contacto está archivado.".
+- [x] Un proyecto cuyo contacto se eliminó en `/clients` muestra "Sin contacto" en el listado y en la edición, y guardarlo sin elegir contacto muestra el error de cliente.
+- [x] Eliminar "Migración a la nube" muestra el aviso y el bloqueo del SPEC 05; al recargar `/projects` no está, y `project_milestone` y `project_activity` no tienen filas suyas.
+- [x] `/projects/not-found` y `/projects/00000000-0000-0000-0000-000000000000` muestran la página de proyecto no encontrado.
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, `/projects` muestra "No pudimos cargar los proyectos." con "Reintentar", sin la URL.
+- [x] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
+- [x] `/tickets?project=<uuid de PRJ-021>` sigue mostrando 3 filas, y `/tickets`, `/services` y `/dashboard` siguen mostrando los proyectos de `data/projects.ts`.
+- [x] Con Playwright, `/projects`, `/projects/new` y `/projects/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
 
 ## Decisiones
 
