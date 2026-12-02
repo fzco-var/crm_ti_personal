@@ -1,3 +1,5 @@
+import type { TicketFieldErrors } from "@/features/tickets/schemas";
+
 export type TicketStatus = "Abierto" | "En curso" | "En espera" | "Cerrado";
 export type TicketType = "Bug" | "Mejora" | "Cambio" | "Consulta";
 export type TicketPriority = "Baja" | "Media" | "Alta" | "Urgente";
@@ -81,6 +83,13 @@ export interface TicketFormValues {
   waitingFor: string;
   resolution: string;
 }
+
+// Resultado de las acciones de features/tickets/actions.ts. `fieldErrors`
+// lleva códigos que traduce cada formulario; `formError`, un texto listo
+// para mostrar.
+export type TicketActionResult =
+  | { ok: true; ticket?: Ticket; entries?: TicketActivity[] }
+  | { ok: false; fieldErrors?: TicketFieldErrors; formError?: string };
 
 // Textos de error por campo; `note` es "Agregar nota".
 export type TicketFormErrors = Partial<

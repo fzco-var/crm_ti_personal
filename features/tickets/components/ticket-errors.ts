@@ -3,7 +3,37 @@ import type {
   TicketFieldError,
   TicketFieldErrors,
 } from "@/features/tickets/schemas";
-import type { TicketFormErrors } from "@/features/tickets/types/ticket";
+import type {
+  TicketFormErrors,
+  TicketFormValues,
+} from "@/features/tickets/types/ticket";
+
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+export interface TicketServerResult {
+  submitted: TicketFormValues;
+  fieldErrors: TicketFieldErrors;
+  formError: string;
+}
+
+/**
+ * Los errores de campo del servidor, mientras el campo conserve el valor
+ * enviado: al cambiarlo, el error desaparece.
+ */
+export function getTicketServerCodes(
+  result: TicketServerResult | null,
+  values: TicketFormValues,
+): TicketFieldErrors {
+  if (!result) return {};
+  const codes: TicketFieldErrors = {};
+  for (const [field, code] of Object.entries(result.fieldErrors) as [
+    keyof TicketFieldErrors,
+    TicketFieldError,
+  ][]) {
+    if (field === "note") continue;
+    if (values[field] === result.submitted[field]) codes[field] = code;
+  }
+  return codes;
+}
 
 function tooLong(maxLength: number) {
   return `Máximo ${maxLength} caracteres.`;

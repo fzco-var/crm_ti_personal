@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
@@ -17,10 +17,16 @@ import {
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketPreview } from "@/features/tickets/components/ticket-preview";
 import { useToday } from "@/components/use-today";
-import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
+import {
+  getTicketServerCodes,
+  translateTicketErrors,
+  type TicketServerResult,
+} from "@/features/tickets/components/ticket-errors";
+import { createTicket } from "@/features/tickets/actions";
 import { TICKET_MAX_LENGTH, TICKET_TYPES } from "@/features/tickets/constants";
 import {
   hasTicketFieldErrors,
+  toTicketInput,
   validateCreateTicket,
 } from "@/features/tickets/schemas";
 import type {
@@ -80,6 +86,14 @@ function CreateForm({
   const [values, setValues] = useState(EMPTY_VALUES);
   const [tried, setTried] = useState(false);
   const [savedText, setSavedText] = useState("");
+  const [serverResult, setServerResult] = useState<TicketServerResult | null>(
+    null,
+  );
+  // El botón pulsado: solo ese dice "Creando…".
+  const [pendingMode, setPendingMode] = useState<"open" | "another" | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
   // Orientativo: el número real lo asigna la base.
   const [codeNumber, setCodeNumber] = useState(() =>
     Number(getNextTicketCode(tickets).slice(3)),
@@ -88,7 +102,10 @@ function CreateForm({
   const code = formatTicketCode(codeNumber);
   const project = findProject(projects, values.projectId);
   const codes = getCodes(values, today);
-  const errors = translateTicketErrors(codes, { mode: "create", tried });
+  const errors = translateTicketErrors(
+    { ...getTicketServerCodes(serverResult, values), ...codes },
+    { mode: "create", tried },
+  );
   const isValid = !hasTicketFieldErrors(codes) && Boolean(project);
 
   function change(changes: Partial<TicketFormValues>) {
@@ -96,23 +113,47 @@ function CreateForm({
     setSavedText("");
   }
 
+  /**
+   * Valida en el navegador y, si pasa, guarda. "Crear ticket" redirige a la
+   * edición con `?created=1`; "Crear y abrir otro" se queda con el aviso y
+   * el código real. Si falla, los valores se quedan.
+   */
   function create(createAnother: boolean) {
+    if (pending) return;
     if (!isValid || !project) {
       setTried(true);
       setSavedText("");
       return;
     }
-    const text = `${code} «${values.title.trim()}» creado en ${project.code} · ${values.status}, prioridad ${values.priority.toLowerCase()}.`;
+    const submitted = values;
+    const projectCode = project.code;
     setTried(false);
-
-    if (createAnother) {
-      const { projectId, requesterId, type } = values;
+    setSavedText("");
+    setServerResult(null);
+    setPendingMode(createAnother ? "another" : "open");
+    startTransition(async () => {
+      const result = await createTicket({
+        ...toTicketInput(submitted),
+        createAnother,
+      });
+      setPendingMode(null);
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      const ticket = result.ticket;
+      if (!ticket) return;
+      const { projectId, requesterId, type } = submitted;
       setValues({ ...EMPTY_VALUES, projectId, requesterId, type });
-      setCodeNumber(codeNumber + 1);
-      setSavedText(`${text} Listo para el siguiente en el mismo proyecto.`);
-    } else {
-      setSavedText(text);
-    }
+      setCodeNumber(Number(ticket.code.slice(3)) + 1);
+      setSavedText(
+        `${ticket.code} «${ticket.title}» creado en ${projectCode} · ${ticket.status}, prioridad ${ticket.priority.toLowerCase()}. Listo para el siguiente en el mismo proyecto.`,
+      );
+    });
   }
 
   return (
@@ -142,13 +183,18 @@ function CreateForm({
           <button
             type="button"
             className="crm-btn crm-btn-secondary"
+            disabled={pending}
             onClick={() => create(true)}
           >
-            Crear y abrir otro
+            {pendingMode === "another" ? "Creando…" : "Crear y abrir otro"}
           </button>
-          <button type="submit" className="crm-btn crm-btn-primary">
+          <button
+            type="submit"
+            className="crm-btn crm-btn-primary"
+            disabled={pending}
+          >
             <CheckIcon />
-            Crear ticket
+            {pendingMode === "open" ? "Creando…" : "Crear ticket"}
           </button>
         </div>
       </div>
@@ -167,6 +213,10 @@ function CreateForm({
         >
           {savedText}
         </Alert>
+      )}
+
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
       {tried && !isValid && (

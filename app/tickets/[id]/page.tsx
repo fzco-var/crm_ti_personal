@@ -23,7 +23,10 @@ export async function generateMetadata({
   };
 }
 
-export default function EditTicketPage({ params }: PageProps<"/tickets/[id]">) {
+export default function EditTicketPage({
+  params,
+  searchParams,
+}: PageProps<"/tickets/[id]">) {
   return (
     <Suspense
       fallback={
@@ -34,15 +37,17 @@ export default function EditTicketPage({ params }: PageProps<"/tickets/[id]">) {
         </div>
       }
     >
-      <TicketData params={params} />
+      <TicketData params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
+/** `?created=1` llega desde el alta y muestra su aviso. */
 async function TicketData({
   params,
-}: Pick<PageProps<"/tickets/[id]">, "params">) {
-  const { id } = await params;
+  searchParams,
+}: PageProps<"/tickets/[id]">) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
   const [ticket, activity, tickets, projects, clients] = await Promise.all([
     getTicketById(id),
@@ -60,6 +65,7 @@ async function TicketData({
       tickets={tickets}
       projects={projects}
       clients={clients}
+      created={created === "1"}
     />
   );
 }

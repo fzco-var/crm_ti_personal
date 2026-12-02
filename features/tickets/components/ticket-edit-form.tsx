@@ -115,6 +115,8 @@ interface TicketEditFormProps {
   tickets: Ticket[];
   projects: Project[];
   clients: Client[];
+  /** Viene del alta (`?created=1`): muestra "Ticket #T-1052 creado.". */
+  created?: boolean;
 }
 
 /**
@@ -154,13 +156,18 @@ function EditForm({
   tickets,
   projects,
   clients,
+  created = false,
   today,
   now,
 }: TicketEditFormProps & { today: string; now: number }) {
   const [original, setOriginal] = useState(() => toTicketFormValues(ticket));
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
-  const [notice, setNotice] = useState("");
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [notice, setNotice] = useState(() =>
+    created ? `Ticket ${ticket.code} creado.` : "",
+  );
+  const [createdNotice, setCreatedNotice] = useState(created);
   const [activity, setActivity] = useState(initialActivity);
   const [deleted, setDeleted] = useState(false);
   const opening = getOpening(ticket, initialActivity);
@@ -173,6 +180,10 @@ function EditForm({
 
   function change(patch: Partial<TicketFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    if (createdNotice) {
+      setCreatedNotice(false);
+      setNotice("");
+    }
   }
 
   function save() {
@@ -193,6 +204,7 @@ function EditForm({
     setOriginal(saved);
     setValues(saved);
     setTried(false);
+    setCreatedNotice(false);
     setNotice(
       closed
         ? `${ticket.code} cerrado. La resolución quedó en la actividad.`
@@ -202,6 +214,7 @@ function EditForm({
 
   function deleteTicket() {
     setDeleted(true);
+    setCreatedNotice(false);
     setNotice(`${ticket.code} eliminado.`);
   }
 
