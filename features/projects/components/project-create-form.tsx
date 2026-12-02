@@ -7,52 +7,21 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
-import {
-  ProjectDataFields,
-  type ProjectDataErrors,
-} from "@/features/projects/components/project-data-fields";
-import {
-  ProjectDateFields,
-  type ProjectDateErrors,
-} from "@/features/projects/components/project-date-fields";
+import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
+import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
+import { translateProjectErrors } from "@/features/projects/components/project-errors";
 import { ProjectMilestones } from "@/features/projects/components/project-milestones";
 import { ProjectPreview } from "@/features/projects/components/project-preview";
 import { ProjectStatusFields } from "@/features/projects/components/project-status-fields";
-import type { ProjectFormValues } from "@/features/projects/types/project";
 import {
-  findProjectClient,
-  isEndBeforeStart,
-  isValidProject,
-} from "@/features/projects/utils";
+  hasProjectFieldErrors,
+  validateCreateProject,
+} from "@/features/projects/schemas";
+import type { ProjectFormValues } from "@/features/projects/types/project";
+import { findProjectClient } from "@/features/projects/utils";
 import { formatDate } from "@/features/tickets/utils";
 
 const NEXT_CODE = "PRJ-026";
-
-/**
- * Nombre, cliente, inicio y término vacío se marcan al primer intento; el
- * término anterior al inicio, al momento.
- */
-function getErrors(
-  values: ProjectFormValues,
-  tried: boolean,
-): ProjectDataErrors & ProjectDateErrors {
-  const errors: ProjectDataErrors & ProjectDateErrors = {};
-  if (tried && !values.name.trim()) {
-    errors.name = "Ponle un nombre al proyecto.";
-  }
-  if (tried && !values.clientId) {
-    errors.clientId = "Elige a qué cliente pertenece.";
-  }
-  if (tried && !values.startDate) {
-    errors.startDate = "Indica cuándo empieza.";
-  }
-  if (isEndBeforeStart(values.startDate, values.endDate)) {
-    errors.endDate = "Termina antes de empezar: revisa las fechas.";
-  } else if (tried && !values.endDate) {
-    errors.endDate = "Indica cuándo debería terminar.";
-  }
-  return errors;
-}
 
 /**
  * `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. El
@@ -88,8 +57,9 @@ function CreateForm({ today }: { today: string }) {
   const [tried, setTried] = useState(false);
   const [savedText, setSavedText] = useState("");
 
-  const errors = getErrors(values, tried);
-  const isValid = isValidProject(values);
+  const codes = validateCreateProject(values);
+  const errors = translateProjectErrors(codes, { mode: "create", tried });
+  const isValid = !hasProjectFieldErrors(codes);
 
   function change(changes: Partial<ProjectFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
@@ -182,6 +152,8 @@ function CreateForm({ today }: { today: string }) {
             milestones={values.milestones}
             startDate={values.startDate}
             endDate={values.endDate}
+            errors={errors.milestoneErrors}
+            error={errors.milestones}
             onChange={(milestones) => change({ milestones })}
           />
         </div>

@@ -9,14 +9,9 @@ import { CheckIcon, WarningIcon } from "@/components/icons";
 import { TONE_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
 import { ProjectDangerZone } from "@/features/projects/components/project-danger-zone";
-import {
-  ProjectDataFields,
-  type ProjectDataErrors,
-} from "@/features/projects/components/project-data-fields";
-import {
-  ProjectDateFields,
-  type ProjectDateErrors,
-} from "@/features/projects/components/project-date-fields";
+import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
+import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
+import { translateProjectErrors } from "@/features/projects/components/project-errors";
 import { ProjectMilestones } from "@/features/projects/components/project-milestones";
 import { ProjectSidebar } from "@/features/projects/components/project-sidebar";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
@@ -27,10 +22,12 @@ import type {
   SampleProject,
 } from "@/features/projects/types/project";
 import {
+  hasProjectFieldErrors,
+  validateUpdateProject,
+} from "@/features/projects/schemas";
+import {
   areMilestonesEqual,
   formatDayDelta,
-  isEndBeforeStart,
-  isValidProject,
   toProjectFormValues,
 } from "@/features/projects/utils";
 import {
@@ -84,26 +81,6 @@ function getChanges(values: ProjectFormValues, original: ProjectFormValues) {
         ? `estado (${original.status} → ${values.status})`
         : label,
   );
-}
-
-/** Nombre e inicio se marcan al intentar guardar; el término, al momento. */
-function getErrors(
-  values: ProjectFormValues,
-  tried: boolean,
-): ProjectDataErrors & ProjectDateErrors {
-  const errors: ProjectDataErrors & ProjectDateErrors = {};
-  if (tried && !values.name.trim()) {
-    errors.name = "El nombre no puede quedar vacío.";
-  }
-  if (tried && !values.startDate) {
-    errors.startDate = "Indica cuándo empieza.";
-  }
-  if (!values.endDate) {
-    errors.endDate = "Indica la fecha de término.";
-  } else if (isEndBeforeStart(values.startDate, values.endDate)) {
-    errors.endDate = "Termina antes de empezar: revisa las fechas.";
-  }
-  return errors;
 }
 
 /** Entradas que añade guardar: cambio de estado y término movido. */
@@ -169,8 +146,9 @@ function EditForm({
   const [deleted, setDeleted] = useState(false);
 
   const changes = getChanges(values, original);
-  const errors = getErrors(values, tried);
-  const isValid = isValidProject(values);
+  const codes = validateUpdateProject(values, reason);
+  const errors = translateProjectErrors(codes, { mode: "edit", tried });
+  const isValid = !hasProjectFieldErrors(codes);
   const pending = values.milestones.filter(({ done }) => !done).length;
 
   function change(patch: Partial<ProjectFormValues>) {
@@ -182,8 +160,16 @@ function EditForm({
       setTried(true);
       return;
     }
+    // Los hitos sin nombre ni fecha se descartan al guardar.
+    const saved = {
+      ...values,
+      milestones: values.milestones.filter(
+        ({ name, date }) => name.trim() || date,
+      ),
+    };
     setHistory([...getSaveEntries(values, original, reason), ...history]);
-    setOriginal(values);
+    setValues(saved);
+    setOriginal(saved);
     setReason("");
     setTried(false);
     setNotice(`Cambios guardados (${changes.length}).`);
@@ -352,6 +338,8 @@ function EditForm({
             startDate={values.startDate}
             endDate={values.endDate}
             today={today}
+            errors={errors.milestoneErrors}
+            error={errors.milestones}
             original={original.milestones}
             disabled={deleted}
             onChange={(milestones) => change({ milestones })}

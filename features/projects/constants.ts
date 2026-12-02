@@ -12,6 +12,23 @@ export const PROJECT_STATUSES: ProjectStatus[] = [
   "Completado",
 ];
 
+// El alta no ofrece "Completado".
+export const CREATE_PROJECT_STATUSES: ProjectStatus[] = [
+  "Planificado",
+  "En curso",
+  "En pausa",
+];
+
+// Largo máximo de los textos: el de sus columnas en la base.
+export const PROJECT_MAX_LENGTH = {
+  name: 40,
+  description: 1000,
+  milestoneName: 100,
+  reason: 150,
+} as const;
+
+export const PROJECT_MAX_MILESTONES = 50;
+
 export const PROJECT_STATUS_TONES: Record<ProjectStatus, Tone> = {
   Planificado: "gray",
   "En curso": "blue",

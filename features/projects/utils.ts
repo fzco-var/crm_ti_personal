@@ -178,58 +178,10 @@ export function getMilestoneOverdueText(
   return `Vencido hace ${formatDays(getDaysUntil(today, date))}`;
 }
 
-// Validación
-
-export type ProjectField = "name" | "clientId" | "startDate" | "endDate";
+// Validación: el resto está en `features/projects/schemas.ts`.
 
 export function isEndBeforeStart(startDate: string, endDate: string) {
   return Boolean(startDate && endDate && endDate < startDate);
-}
-
-export function isMilestoneOutOfRange(
-  date: string,
-  startDate: string,
-  endDate: string,
-) {
-  if (!date) return false;
-  return Boolean(
-    (startDate && date < startDate) || (endDate && date > endDate),
-  );
-}
-
-export function hasMilestonesOutOfRange({
-  milestones,
-  startDate,
-  endDate,
-}: ProjectFormValues) {
-  return milestones.some(({ date }) =>
-    isMilestoneOutOfRange(date, startDate, endDate),
-  );
-}
-
-/**
- * Campos obligatorios vacíos y término anterior al inicio. La edición no pide
- * cliente porque siempre tiene uno.
- */
-export function getInvalidProjectFields(values: ProjectFormValues) {
-  const isValid: Record<ProjectField, boolean> = {
-    name: Boolean(values.name.trim()),
-    clientId: Boolean(values.clientId),
-    startDate: Boolean(values.startDate),
-    endDate:
-      Boolean(values.endDate) &&
-      !isEndBeforeStart(values.startDate, values.endDate),
-  };
-  return (Object.keys(isValid) as ProjectField[]).filter(
-    (field) => !isValid[field],
-  );
-}
-
-export function isValidProject(values: ProjectFormValues) {
-  return (
-    getInvalidProjectFields(values).length === 0 &&
-    !hasMilestonesOutOfRange(values)
-  );
 }
 
 // Formularios

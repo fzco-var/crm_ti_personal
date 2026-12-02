@@ -3,11 +3,15 @@
 import { useId } from "react";
 import { FieldError } from "@/components/form-field";
 import { PlusIcon, TrashIcon } from "@/components/icons";
+import type { MilestoneErrorTexts } from "@/features/projects/components/project-errors";
+import {
+  PROJECT_MAX_LENGTH,
+  PROJECT_MAX_MILESTONES,
+} from "@/features/projects/constants";
 import type { MilestoneFormValues } from "@/features/projects/types/project";
 import {
   areMilestonesEqual,
   getMilestoneOverdueText,
-  isMilestoneOutOfRange,
 } from "@/features/projects/utils";
 
 interface ProjectMilestonesProps {
@@ -15,6 +19,10 @@ interface ProjectMilestonesProps {
   startDate: string;
   endDate: string;
   onChange: (milestones: MilestoneFormValues[]) => void;
+  /** Errores de cada hito, por posición. */
+  errors: Record<number, MilestoneErrorTexts>;
+  /** Más hitos de los permitidos. */
+  error?: string;
   /** Solo en la edición: avisa de los hitos vencidos. */
   today?: string | null;
   /** Hitos guardados. Solo en la edición: casilla, resumen y cambios. */
@@ -29,18 +37,24 @@ function getSummary(milestones: MilestoneFormValues[]) {
   return `${done} de ${milestones.length} hechos · ${pending ? `${pending} pendientes` : "todo listo"}`;
 }
 
-/** Un hito con fecha fuera del inicio y el término impide guardar. */
+/**
+ * Un hito con fecha fuera del inicio y el término, o con solo nombre o solo
+ * fecha, impide guardar. Uno sin nombre ni fecha se descarta al guardar.
+ */
 export function ProjectMilestones({
   milestones,
   startDate,
   endDate,
   onChange,
+  errors,
+  error,
   today,
   original,
   disabled,
 }: ProjectMilestonesProps) {
   const id = useId();
   const modified = original && !areMilestonesEqual(milestones, original);
+  const full = milestones.length >= PROJECT_MAX_MILESTONES;
 
   function update(key: string, changes: Partial<MilestoneFormValues>) {
     onChange(
@@ -86,13 +100,23 @@ export function ProjectMilestones({
         <button
           type="button"
           className="crm-btn crm-btn-sm crm-btn-secondary"
-          disabled={disabled}
+          disabled={disabled || full}
+          aria-describedby={full ? `${id}-limit` : undefined}
           onClick={add}
         >
           <PlusIcon size={14} />
           Agregar hito
         </button>
       </div>
+
+      {(error || full) && (
+        <span
+          id={`${id}-limit`}
+          className={`text-compact ${error ? "font-semibold text-danger" : "text-ink-muted"}`}
+        >
+          {error ?? `Máximo ${PROJECT_MAX_MILESTONES} hitos.`}
+        </span>
+      )}
 
       {!original && milestones.length === 0 && (
         <span className="text-compact text-ink-muted">
@@ -110,6 +134,7 @@ export function ProjectMilestones({
               startDate={startDate}
               endDate={endDate}
               today={today}
+              errors={errors[index] ?? {}}
               editing={Boolean(original)}
               disabled={disabled}
               onChange={(changes) => update(milestone.key, changes)}
@@ -130,6 +155,7 @@ function MilestoneRow({
   startDate,
   endDate,
   today,
+  errors,
   editing,
   disabled,
   onChange,
@@ -140,16 +166,22 @@ function MilestoneRow({
   startDate: string;
   endDate: string;
   today?: string | null;
+  errors: MilestoneErrorTexts;
   editing: boolean;
   disabled?: boolean;
   onChange: (changes: Partial<MilestoneFormValues>) => void;
   onRemove: () => void;
 }) {
   const id = useId();
-  const outOfRange = isMilestoneOutOfRange(milestone.date, startDate, endDate);
   const overdueText =
     editing && today ? getMilestoneOverdueText(milestone, today) : null;
   const done = editing && milestone.done;
+  const nameDescribedBy = [
+    errors.name && `${id}-name-error`,
+    overdueText && `${id}-overdue`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <li
@@ -186,10 +218,13 @@ function MilestoneRow({
           className={`crm-field text-sm ${done ? "text-ink-muted line-through" : ""}`}
           placeholder={editing ? undefined : "Ej. MVP en ambiente de pruebas"}
           value={milestone.name}
+          maxLength={PROJECT_MAX_LENGTH.milestoneName}
           disabled={disabled}
-          aria-describedby={overdueText ? `${id}-overdue` : undefined}
+          aria-invalid={errors.name ? true : undefined}
+          aria-describedby={nameDescribedBy || undefined}
           onChange={(event) => onChange({ name: event.target.value })}
         />
+        <FieldError id={`${id}-name-error`}>{errors.name}</FieldError>
         {overdueText && (
           <span id={`${id}-overdue`} className="text-xs font-bold text-danger">
             {overdueText}
@@ -209,13 +244,11 @@ function MilestoneRow({
           max={endDate || undefined}
           value={milestone.date}
           disabled={disabled}
-          aria-invalid={outOfRange ? true : undefined}
-          aria-describedby={outOfRange ? `${id}-error` : undefined}
+          aria-invalid={errors.date ? true : undefined}
+          aria-describedby={errors.date ? `${id}-date-error` : undefined}
           onChange={(event) => onChange({ date: event.target.value })}
         />
-        <FieldError id={`${id}-error`}>
-          {outOfRange ? "Fuera del rango del proyecto." : undefined}
-        </FieldError>
+        <FieldError id={`${id}-date-error`}>{errors.date}</FieldError>
       </div>
 
       <button

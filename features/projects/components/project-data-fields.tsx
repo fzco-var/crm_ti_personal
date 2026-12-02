@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { clients } from "@/data/clients";
+import { PROJECT_MAX_LENGTH } from "@/features/projects/constants";
 import type { ProjectFormValues } from "@/features/projects/types/project";
 import {
   findProjectClient,
@@ -11,7 +12,9 @@ import {
   getProjectsByClient,
 } from "@/features/projects/utils";
 
-export type ProjectDataErrors = Partial<Record<"name" | "clientId", string>>;
+export type ProjectDataErrors = Partial<
+  Record<"name" | "clientId" | "description", string>
+>;
 
 // Contactos agrupados por empresa, en el orden de `data/clients.ts`.
 const CLIENT_GROUPS = Object.entries(
@@ -44,6 +47,7 @@ export function ProjectDataFields({
       label="Nombre del proyecto"
       placeholder={original ? undefined : "Ej. Portal de clientes en Next.js"}
       value={values.name}
+      maxLength={PROJECT_MAX_LENGTH.name}
       error={errors.name}
       modified={original && values.name !== original.name}
       disabled={disabled}
@@ -97,9 +101,17 @@ export function ProjectDataFields({
             original ? undefined : "Alcance, objetivos y lo que queda fuera."
           }
           value={values.description}
+          maxLength={PROJECT_MAX_LENGTH.description}
           disabled={disabled}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={
+            errors.description ? `${id}-description-error` : undefined
+          }
           onChange={(event) => onChange({ description: event.target.value })}
         />
+        <FieldError id={`${id}-description-error`}>
+          {errors.description}
+        </FieldError>
       </div>
     </section>
   );
