@@ -8,7 +8,8 @@ import {
   WarningIcon,
 } from "@/components/icons";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
-import type { SampleProject } from "@/features/projects/types/project";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import {
   type ProjectSortKey,
   type ProjectsSort,
@@ -18,7 +19,6 @@ import {
   isDueSoon,
   isOverdue,
   sortProjects,
-  toProjectDate,
 } from "@/features/projects/utils";
 import { formatDate } from "@/features/tickets/utils";
 
@@ -33,16 +33,17 @@ export const PROJECT_COLUMNS: {
   { label: "Fecha de término", sortKey: "end", className: "w-[17%]" },
 ];
 
-/** `today` es nula durante el prerender: la fecha se muestra al conocerla. */
 export function ProjectsTable({
   projects,
+  clients,
   sort,
   today,
   onSortChange,
 }: {
-  projects: SampleProject[];
+  projects: Project[];
+  clients: Client[];
   sort: ProjectsSort;
-  today: string | null;
+  today: string;
   onSortChange: (sort: ProjectsSort) => void;
 }) {
   return (
@@ -65,8 +66,13 @@ export function ProjectsTable({
           </tr>
         </thead>
         <tbody>
-          {sortProjects(projects, sort).map((project) => (
-            <ProjectRow key={project.id} project={project} today={today} />
+          {sortProjects(clients, projects, sort).map((project) => (
+            <ProjectRow
+              key={project.id}
+              project={project}
+              clients={clients}
+              today={today}
+            />
           ))}
         </tbody>
       </table>
@@ -117,13 +123,16 @@ function SortableHeader({
 
 function ProjectRow({
   project,
+  clients,
   today,
 }: {
-  project: SampleProject;
-  today: string | null;
+  project: Project;
+  clients: Client[];
+  today: string;
 }) {
-  const overdue = isOverdue(project);
-  const dueSoon = isDueSoon(project);
+  const overdue = isOverdue(project, today);
+  const dueSoon = isDueSoon(project, today);
+  const clientName = getClientName(clients, project.clientId);
   const endTone = overdue
     ? "font-bold text-danger"
     : dueSoon
@@ -146,17 +155,21 @@ function ProjectRow({
         </span>
       </th>
       <td>
-        <span className="flex flex-col gap-0.5">
-          <Link
-            href={`/clients/${project.clientId}`}
-            className="self-start font-semibold text-ink underline-offset-[3px] hover:underline"
-          >
-            {getClientName(project.clientId)}
-          </Link>
-          <span className="text-xs text-ink-muted">
-            {getProjectCompany(project)}
+        {clientName ? (
+          <span className="flex flex-col gap-0.5">
+            <Link
+              href={`/clients/${project.clientId}`}
+              className="self-start font-semibold text-ink underline-offset-[3px] hover:underline"
+            >
+              {clientName}
+            </Link>
+            <span className="text-xs text-ink-muted">
+              {getProjectCompany(clients, project)}
+            </span>
           </span>
-        </span>
+        ) : (
+          <span className="text-ink-muted">Sin contacto</span>
+        )}
       </td>
       <td className="whitespace-nowrap">
         <ProjectStatusBadge status={project.status} />
@@ -164,13 +177,13 @@ function ProjectRow({
       <td className="whitespace-nowrap">
         <span className="flex flex-col gap-0.5">
           <span className="min-h-5 font-mono text-[13px] text-ink">
-            {today && formatDate(toProjectDate(today, project.endInDays))}
+            {formatDate(project.endDate)}
           </span>
           <span className={`flex items-center gap-1.5 text-xs ${endTone}`}>
             {(overdue || dueSoon) && (
               <WarningIcon size={12} strokeWidth={2.4} />
             )}
-            {getEndText(project)}
+            {getEndText(project, today)}
           </span>
         </span>
       </td>

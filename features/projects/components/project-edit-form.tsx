@@ -16,10 +16,12 @@ import { ProjectMilestones } from "@/features/projects/components/project-milest
 import { ProjectSidebar } from "@/features/projects/components/project-sidebar";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
 import { ProjectStatusFields } from "@/features/projects/components/project-status-fields";
+import type { Client } from "@/features/clients/types/client";
 import type {
+  Project,
+  ProjectActivity,
+  ProjectActivityAction,
   ProjectFormValues,
-  ProjectHistoryEntry,
-  SampleProject,
 } from "@/features/projects/types/project";
 import {
   hasProjectFieldErrors,
@@ -27,11 +29,11 @@ import {
 } from "@/features/projects/schemas";
 import {
   areMilestonesEqual,
+  findProjectClient,
   formatDayDelta,
   toProjectFormValues,
 } from "@/features/projects/utils";
 import {
-  addDays,
   formatDate,
   getDaysUntil,
   getTicketsByProject,
@@ -83,35 +85,62 @@ function getChanges(values: ProjectFormValues, original: ProjectFormValues) {
   );
 }
 
+/** Una entrada local del historial, hasta que guardar escriba en la base. */
+function createEntry(
+  action: ProjectActivityAction,
+  text: string,
+): ProjectActivity {
+  return {
+    id: crypto.randomUUID(),
+    action,
+    text,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 /** Entradas que añade guardar: cambio de estado y término movido. */
 function getSaveEntries(
   values: ProjectFormValues,
   original: ProjectFormValues,
   reason: string,
-): ProjectHistoryEntry[] {
-  const entries: ProjectHistoryEntry[] = [];
+): ProjectActivity[] {
+  const entries: ProjectActivity[] = [];
   if (values.status !== original.status) {
-    entries.push({
-      text: `Estado: ${original.status} → ${values.status}`,
-      daysAgo: 0,
-    });
+    entries.push(
+      createEntry(
+        "status_changed",
+        `Estado: ${original.status} → ${values.status}`,
+      ),
+    );
   }
   if (values.endDate && values.endDate !== original.endDate) {
     const delta = getDaysUntil(values.endDate, original.endDate);
     const motive = reason.trim() ? ` · motivo: ${reason.trim()}` : "";
-    entries.push({
-      text: `Término movido ${formatDayDelta(delta)}${motive}`,
-      daysAgo: 0,
-    });
+    entries.push(
+      createEntry(
+        "end_moved",
+        `Término movido ${formatDayDelta(delta)}${motive}`,
+      ),
+    );
   }
   return entries;
+}
+
+interface ProjectEditFormProps {
+  project: Project;
+  /** Todos los proyectos. */
+  projects: Project[];
+  /** Todos los contactos, también los archivados. */
+  clients: Client[];
+  /** De la entrada más reciente a la más antigua. */
+  activity: ProjectActivity[];
 }
 
 /**
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function ProjectEditForm({ project }: { project: SampleProject }) {
+export function ProjectEditForm(props: ProjectEditFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -124,25 +153,23 @@ export function ProjectEditForm({ project }: { project: SampleProject }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} project={project} today={today} />;
+  return <EditForm key={bfcacheId} {...props} today={today} />;
 }
 
 function EditForm({
   project,
+  projects,
+  clients,
+  activity,
   today,
-}: {
-  project: SampleProject;
-  today: string;
-}) {
-  const [original, setOriginal] = useState(() =>
-    toProjectFormValues(project, today),
-  );
+}: ProjectEditFormProps & { today: string }) {
+  const [original, setOriginal] = useState(() => toProjectFormValues(project));
   const [values, setValues] = useState(original);
   const [reason, setReason] = useState("");
-  const [history, setHistory] = useState(project.history);
+  const [history, setHistory] = useState(activity);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
-  const [archived, setArchived] = useState(false);
+  const [archived, setArchived] = useState(project.archivedAt !== null);
   const [deleted, setDeleted] = useState(false);
 
   const changes = getChanges(values, original);
@@ -223,8 +250,10 @@ function EditForm({
             </div>
             <span className="text-sm text-ink-muted">
               <span className="font-mono">{project.code}</span> ·{" "}
-              {original.name} · creado el{" "}
-              {formatDate(addDays(today, -project.createdDaysAgo))}
+              {original.name}
+              {!findProjectClient(clients, original.clientId) &&
+                " · Sin contacto"}{" "}
+              · creado el {formatDate(project.createdAt.slice(0, 10))}
             </span>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -295,6 +324,8 @@ function EditForm({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <ProjectDataFields
             values={values}
+            projects={projects}
+            clients={clients}
             errors={errors}
             original={original}
             disabled={deleted}

@@ -17,17 +17,32 @@ import {
   hasProjectFieldErrors,
   validateCreateProject,
 } from "@/features/projects/schemas";
-import type { ProjectFormValues } from "@/features/projects/types/project";
-import { findProjectClient } from "@/features/projects/utils";
+import type { Client } from "@/features/clients/types/client";
+import type {
+  Project,
+  ProjectFormValues,
+} from "@/features/projects/types/project";
+import {
+  findProjectClient,
+  getNextProjectCode,
+} from "@/features/projects/utils";
 import { formatDate } from "@/features/tickets/utils";
 
-const NEXT_CODE = "PRJ-026";
+interface ProjectCreateFormProps {
+  /** Todos los proyectos: el código siguiente y cuántos tiene un contacto. */
+  projects: Project[];
+  /** Todos los contactos; el selector ofrece los activos. */
+  clients: Client[];
+}
 
 /**
  * `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. El
  * inicio por defecto es hoy, que solo se conoce en el navegador.
  */
-export function ProjectCreateForm() {
+export function ProjectCreateForm({
+  projects,
+  clients,
+}: ProjectCreateFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -40,10 +55,23 @@ export function ProjectCreateForm() {
       </div>
     );
   }
-  return <CreateForm key={bfcacheId} today={today} />;
+  return (
+    <CreateForm
+      key={bfcacheId}
+      projects={projects}
+      clients={clients}
+      today={today}
+    />
+  );
 }
 
-function CreateForm({ today }: { today: string }) {
+function CreateForm({
+  projects,
+  clients,
+  today,
+}: ProjectCreateFormProps & { today: string }) {
+  // Orientativo: el número real lo asigna la base al guardar.
+  const nextCode = getNextProjectCode(projects);
   const [values, setValues] = useState<ProjectFormValues>(() => ({
     name: "",
     clientId: "",
@@ -68,7 +96,7 @@ function CreateForm({ today }: { today: string }) {
 
   /** Sin persistencia: muestra el aviso y conserva los valores. */
   function create() {
-    const client = findProjectClient(values.clientId);
+    const client = findProjectClient(clients, values.clientId);
     if (!isValid || !client) {
       setTried(true);
       setSavedText("");
@@ -76,7 +104,7 @@ function CreateForm({ today }: { today: string }) {
     }
     setTried(false);
     setSavedText(
-      `Proyecto ${NEXT_CODE} «${values.name.trim()}» creado para ${client.firstName} ${client.lastName} (${client.company}). Termina el ${formatDate(values.endDate)}.`,
+      `Proyecto ${nextCode} «${values.name.trim()}» creado para ${client.firstName} ${client.lastName} (${client.company}). Termina el ${formatDate(values.endDate)}.`,
     );
   }
 
@@ -138,7 +166,9 @@ function CreateForm({ today }: { today: string }) {
           <ProjectDataFields
             values={values}
             errors={errors}
-            code={NEXT_CODE}
+            projects={projects}
+            clients={clients}
+            code={nextCode}
             onChange={change}
           />
           <ProjectStatusFields values={values} onChange={change} />
@@ -157,7 +187,12 @@ function CreateForm({ today }: { today: string }) {
             onChange={(milestones) => change({ milestones })}
           />
         </div>
-        <ProjectPreview code={NEXT_CODE} values={values} today={today} />
+        <ProjectPreview
+          code={nextCode}
+          values={values}
+          clients={clients}
+          today={today}
+        />
       </div>
     </form>
   );

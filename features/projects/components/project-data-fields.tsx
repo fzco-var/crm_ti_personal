@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
-import { clients } from "@/data/clients";
+import type { Client } from "@/features/clients/types/client";
 import { PROJECT_MAX_LENGTH } from "@/features/projects/constants";
-import type { ProjectFormValues } from "@/features/projects/types/project";
+import type {
+  Project,
+  ProjectFormValues,
+} from "@/features/projects/types/project";
 import {
   findProjectClient,
   formatProjectCount,
@@ -16,15 +19,25 @@ export type ProjectDataErrors = Partial<
   Record<"name" | "clientId" | "description", string>
 >;
 
-// Contactos agrupados por empresa, en el orden de `data/clients.ts`.
-const CLIENT_GROUPS = Object.entries(
-  Object.groupBy(clients, ({ company }) => company),
-);
+/**
+ * Contactos activos agrupados por empresa, en el orden de `listClients()`.
+ * El contacto guardado se ofrece aunque esté archivado.
+ */
+function getClientGroups(clients: Client[], savedClientId?: string) {
+  const options = clients.filter(
+    ({ id, archivedAt }) => !archivedAt || id === savedClientId,
+  );
+  return Object.entries(Object.groupBy(options, ({ company }) => company));
+}
 
 interface ProjectDataFieldsProps {
   values: ProjectFormValues;
   errors: ProjectDataErrors;
   onChange: (changes: Partial<ProjectFormValues>) => void;
+  /** Todos los proyectos: cuántos tiene el contacto elegido. */
+  projects: Project[];
+  /** Todos los contactos, también los archivados. */
+  clients: Client[];
   /** Solo en el alta: el código que tendrá el proyecto. */
   code?: string;
   /** Valores guardados. Solo en la edición: marca los cambios. */
@@ -37,6 +50,8 @@ export function ProjectDataFields({
   values,
   errors,
   onChange,
+  projects,
+  clients,
   code,
   original,
   disabled,
@@ -77,6 +92,8 @@ export function ProjectDataFields({
 
       <ClientField
         values={values}
+        projects={projects}
+        clients={clients}
         error={errors.clientId}
         original={original}
         disabled={disabled}
@@ -123,20 +140,25 @@ export function ProjectDataFields({
  */
 function ClientField({
   values,
+  projects,
+  clients,
   error,
   original,
   disabled,
   onChange,
 }: {
   values: ProjectFormValues;
+  projects: Project[];
+  clients: Client[];
   error?: string;
   original?: ProjectFormValues;
   disabled?: boolean;
   onChange: (clientId: string) => void;
 }) {
   const id = useId();
-  const client = findProjectClient(values.clientId);
-  const originalClient = original && findProjectClient(original.clientId);
+  const client = findProjectClient(clients, values.clientId);
+  const originalClient =
+    original && findProjectClient(clients, original.clientId);
   const changesCompany =
     client && originalClient && client.company !== originalClient.company;
 
@@ -146,7 +168,7 @@ function ClientField({
   } else if (client && original) {
     hint = `${client.company} · ${client.role}`;
   } else if (client) {
-    const count = getProjectsByClient(client.id).length;
+    const count = getProjectsByClient(projects, client.id).length;
     hint = `${client.company} · ${client.role} · ${formatProjectCount(count)} con este contacto`;
   }
 
@@ -171,16 +193,19 @@ function ClientField({
         aria-describedby={describedBy || undefined}
         onChange={(event) => onChange(event.target.value)}
       >
-        {!original && <option value="">Elige un cliente</option>}
-        {CLIENT_GROUPS.map(([company, contacts = []]) => (
-          <optgroup key={company} label={company}>
-            {contacts.map((contact) => (
-              <option key={contact.id} value={contact.id}>
-                {contact.firstName} {contact.lastName} · {contact.role}
-              </option>
-            ))}
-          </optgroup>
-        ))}
+        {/* En la edición, solo si el contacto se eliminó: "Sin contacto". */}
+        {!original?.clientId && <option value="">Elige un cliente</option>}
+        {getClientGroups(clients, original?.clientId).map(
+          ([company, contacts = []]) => (
+            <optgroup key={company} label={company}>
+              {contacts.map((contact) => (
+                <option key={contact.id} value={contact.id}>
+                  {`${contact.firstName} ${contact.lastName} · ${contact.role}${contact.archivedAt ? " (archivado)" : ""}`}
+                </option>
+              ))}
+            </optgroup>
+          ),
+        )}
       </select>
       <FieldError id={`${id}-error`}>{error}</FieldError>
       {hint && (

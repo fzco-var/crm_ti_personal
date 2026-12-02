@@ -11,10 +11,8 @@ import {
   ProjectsTable,
 } from "@/features/projects/components/projects-table";
 import { PROJECT_STATUSES } from "@/features/projects/constants";
-import type {
-  ProjectStatus,
-  SampleProject,
-} from "@/features/projects/types/project";
+import type { Client } from "@/features/clients/types/client";
+import type { Project, ProjectStatus } from "@/features/projects/types/project";
 import {
   type ProjectsSort,
   formatProjectCount,
@@ -30,7 +28,7 @@ const STATUS_FILTERS: StatusFilter[] = ["Todos", ...PROJECT_STATUSES];
 const SUMMARY_TILES: {
   label: string;
   tone: Tone;
-  count: (projects: SampleProject[]) => number;
+  count: (projects: Project[], today: string) => number;
 }[] = [
   {
     label: "En curso",
@@ -40,12 +38,14 @@ const SUMMARY_TILES: {
   {
     label: "Atrasados",
     tone: "red",
-    count: (list) => list.filter(isOverdue).length,
+    count: (list, today) =>
+      list.filter((project) => isOverdue(project, today)).length,
   },
   {
     label: "Vencen en 7 días",
     tone: "amber",
-    count: (list) => list.filter(isDueSoon).length,
+    count: (list, today) =>
+      list.filter((project) => isDueSoon(project, today)).length,
   },
   {
     label: "Completados",
@@ -54,20 +54,52 @@ const SUMMARY_TILES: {
   },
 ];
 
-function filterByStatus(projects: SampleProject[], filter: StatusFilter) {
+function filterByStatus(projects: Project[], filter: StatusFilter) {
   if (filter === "Todos") return projects;
   return projects.filter(({ status }) => status === filter);
 }
 
-function getSummary(projects: SampleProject[]) {
+function getSummary(projects: Project[]) {
   if (projects.length === 0) return "Todavía no hay proyectos.";
   const active = projects.filter(({ status }) => status !== "Completado");
   return `${formatProjectCount(projects.length)} · ${active.length} ${active.length === 1 ? "activo" : "activos"}`;
 }
 
-/** Activity conserva búsqueda, filtros y orden al volver al listado. */
-export function ProjectsList({ projects }: { projects: SampleProject[] }) {
+/**
+ * Atrasado y próximo dependen de hoy, que solo se conoce en el navegador:
+ * hasta entonces, el listado muestra que está cargando.
+ */
+export function ProjectsList({
+  projects,
+  clients,
+}: {
+  projects: Project[];
+  clients: Client[];
+}) {
   const today = useToday();
+
+  if (!today) {
+    return (
+      <div className="crm-content">
+        <p role="status" className="text-sm text-ink-muted">
+          Cargando proyectos…
+        </p>
+      </div>
+    );
+  }
+  return <List projects={projects} clients={clients} today={today} />;
+}
+
+/** Activity conserva búsqueda, filtros y orden al volver al listado. */
+function List({
+  projects,
+  clients,
+  today,
+}: {
+  projects: Project[];
+  clients: Client[];
+  today: string;
+}) {
   const searchId = useId();
   const overdueId = useId();
   const [search, setSearch] = useState("");
@@ -80,8 +112,8 @@ export function ProjectsList({ projects }: { projects: SampleProject[] }) {
 
   const visibleProjects = filterByStatus(projects, statusFilter).filter(
     (project) =>
-      (!onlyOverdue || isOverdue(project)) &&
-      matchesProjectSearch(project, search),
+      (!onlyOverdue || isOverdue(project, today)) &&
+      matchesProjectSearch(clients, project, search),
   );
   const isEmpty = projects.length === 0;
   const sortLabel = PROJECT_COLUMNS.find(
@@ -114,7 +146,7 @@ export function ProjectsList({ projects }: { projects: SampleProject[] }) {
               {label}
             </span>
             <span className="font-mono text-[28px] leading-none font-medium">
-              {count(projects)}
+              {count(projects, today)}
             </span>
           </div>
         ))}
@@ -179,6 +211,7 @@ export function ProjectsList({ projects }: { projects: SampleProject[] }) {
         {visibleProjects.length > 0 ? (
           <ProjectsTable
             projects={visibleProjects}
+            clients={clients}
             sort={sort}
             today={today}
             onSortChange={setSort}
