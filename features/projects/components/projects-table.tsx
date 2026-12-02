@@ -7,6 +7,7 @@ import {
   PencilIcon,
   WarningIcon,
 } from "@/components/icons";
+import { TONE_CLASSES } from "@/components/tone";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
@@ -143,12 +144,19 @@ function ProjectRow({
     <tr>
       <th scope="row" className="pl-5">
         <span className="flex flex-col gap-0.5">
-          <Link
-            href={`/projects/${project.id}`}
-            className="font-bold text-ink underline-offset-[3px] hover:underline"
-          >
-            {project.name}
-          </Link>
+          <span className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/projects/${project.id}`}
+              className="font-bold text-ink underline-offset-[3px] hover:underline"
+            >
+              {project.name}
+            </Link>
+            {project.archivedAt !== null && (
+              <span className={`crm-badge ${TONE_CLASSES.gray}`}>
+                Archivado
+              </span>
+            )}
+          </span>
           <span className="font-mono text-xs font-normal text-ink-muted">
             {project.code}
           </span>
