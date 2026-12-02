@@ -11,6 +11,7 @@ import {
   ProjectsTable,
 } from "@/features/projects/components/projects-table";
 import { PROJECT_STATUSES } from "@/features/projects/constants";
+import type { Client } from "@/features/clients/types/client";
 import type { Project, ProjectStatus } from "@/features/projects/types/project";
 import {
   type ProjectsSort,
@@ -27,7 +28,7 @@ const STATUS_FILTERS: StatusFilter[] = ["Todos", ...PROJECT_STATUSES];
 const SUMMARY_TILES: {
   label: string;
   tone: Tone;
-  count: (projects: Project[]) => number;
+  count: (projects: Project[], today: string) => number;
 }[] = [
   {
     label: "En curso",
@@ -37,12 +38,14 @@ const SUMMARY_TILES: {
   {
     label: "Atrasados",
     tone: "red",
-    count: (list) => list.filter(isOverdue).length,
+    count: (list, today) =>
+      list.filter((project) => isOverdue(project, today)).length,
   },
   {
     label: "Vencen en 7 días",
     tone: "amber",
-    count: (list) => list.filter(isDueSoon).length,
+    count: (list, today) =>
+      list.filter((project) => isDueSoon(project, today)).length,
   },
   {
     label: "Completados",
@@ -56,31 +59,83 @@ function filterByStatus(projects: Project[], filter: StatusFilter) {
   return projects.filter(({ status }) => status === filter);
 }
 
-function getSummary(projects: Project[]) {
-  if (projects.length === 0) return "Todavía no hay proyectos.";
+function isArchived({ archivedAt }: Project) {
+  return archivedAt !== null;
+}
+
+/** Cuenta solo los no archivados: "8 proyectos · 6 activos". */
+function getSummary(projects: Project[], total: number) {
+  if (total === 0) return "Todavía no hay proyectos.";
   const active = projects.filter(({ status }) => status !== "Completado");
   return `${formatProjectCount(projects.length)} · ${active.length} ${active.length === 1 ? "activo" : "activos"}`;
 }
 
-/** Activity conserva búsqueda, filtros y orden al volver al listado. */
-export function ProjectsList({ projects }: { projects: Project[] }) {
+/**
+ * Atrasado y próximo dependen de hoy, que solo se conoce en el navegador:
+ * hasta entonces, el listado muestra que está cargando.
+ */
+export function ProjectsList({
+  projects,
+  clients,
+}: {
+  projects: Project[];
+  clients: Client[];
+}) {
   const today = useToday();
+
+  if (!today) {
+    return (
+      <div className="crm-content">
+        <p role="status" className="text-sm text-ink-muted">
+          Cargando proyectos…
+        </p>
+      </div>
+    );
+  }
+  return <List projects={projects} clients={clients} today={today} />;
+}
+
+/**
+ * Por defecto muestra los no archivados; el chip "Archivados" cambia la
+ * vista a los archivados. Los chips de estado, "Solo atrasados", la
+ * búsqueda, el pie y el orden trabajan sobre la vista actual, pero el resumen
+ * y los totales cuentan siempre los no archivados. Activity conserva
+ * búsqueda, filtros y orden al volver al listado.
+ */
+function List({
+  projects,
+  clients,
+  today,
+}: {
+  projects: Project[];
+  clients: Client[];
+  today: string;
+}) {
   const searchId = useId();
   const overdueId = useId();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("Todos");
   const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [sort, setSort] = useState<ProjectsSort>({
     key: "end",
     direction: "ascending",
   });
 
-  const visibleProjects = filterByStatus(projects, statusFilter).filter(
+  const activeProjects = projects.filter((project) => !isArchived(project));
+  const archivedProjects = projects.filter(isArchived);
+  const viewProjects = showArchived ? archivedProjects : activeProjects;
+  const visibleProjects = filterByStatus(viewProjects, statusFilter).filter(
     (project) =>
-      (!onlyOverdue || isOverdue(project)) &&
-      matchesProjectSearch(project, search),
+      (!onlyOverdue || isOverdue(project, today)) &&
+      matchesProjectSearch(clients, project, search),
   );
-  const isEmpty = projects.length === 0;
+  const emptyKind: EmptyKind =
+    projects.length === 0
+      ? "empty"
+      : showArchived && archivedProjects.length === 0
+        ? "noArchived"
+        : "noResults";
   const sortLabel = PROJECT_COLUMNS.find(
     ({ sortKey }) => sortKey === sort.key,
   )?.label.toLowerCase();
@@ -93,7 +148,9 @@ export function ProjectsList({ projects }: { projects: Project[] }) {
             items={[{ label: "Operación" }, { label: "Proyectos" }]}
           />
           <h1 className="crm-title">Proyectos</h1>
-          <p className="text-sm text-ink-muted">{getSummary(projects)}</p>
+          <p className="text-sm text-ink-muted">
+            {getSummary(activeProjects, projects.length)}
+          </p>
         </div>
         <Link href="/projects/new" className="crm-btn crm-btn-primary">
           <PlusIcon />
@@ -111,7 +168,7 @@ export function ProjectsList({ projects }: { projects: Project[] }) {
               {label}
             </span>
             <span className="font-mono text-[28px] leading-none font-medium">
-              {count(projects)}
+              {count(activeProjects, today)}
             </span>
           </div>
         ))}
@@ -152,10 +209,21 @@ export function ProjectsList({ projects }: { projects: Project[] }) {
                 >
                   {filter}
                   <span className="font-mono text-xs opacity-75">
-                    {filterByStatus(projects, filter).length}
+                    {filterByStatus(viewProjects, filter).length}
                   </span>
                 </button>
               ))}
+              <button
+                type="button"
+                className="crm-chip"
+                aria-pressed={showArchived}
+                onClick={() => setShowArchived(!showArchived)}
+              >
+                Archivados
+                <span className="font-mono text-xs opacity-75">
+                  {archivedProjects.length}
+                </span>
+              </button>
             </div>
             <label
               htmlFor={overdueId}
@@ -176,36 +244,52 @@ export function ProjectsList({ projects }: { projects: Project[] }) {
         {visibleProjects.length > 0 ? (
           <ProjectsTable
             projects={visibleProjects}
+            clients={clients}
             sort={sort}
             today={today}
             onSortChange={setSort}
           />
         ) : (
-          <EmptyState isEmpty={isEmpty} />
+          <EmptyState kind={emptyKind} />
         )}
 
         <div className="border-t border-line-soft px-5 py-3.5 text-compact text-ink-muted">
-          Mostrando {visibleProjects.length} de {projects.length} proyectos ·
-          ordenados por {sortLabel}
+          Mostrando {visibleProjects.length} de {viewProjects.length} proyectos
+          · ordenados por {sortLabel}
         </div>
       </section>
     </div>
   );
 }
 
-function EmptyState({ isEmpty }: { isEmpty: boolean }) {
+type EmptyKind = "empty" | "noArchived" | "noResults";
+
+const EMPTY_TEXTS: Record<EmptyKind, { title: string; text: string }> = {
+  empty: {
+    title: "Aún no hay proyectos",
+    text: "Crea el primero con “Nuevo proyecto” y asígnalo a un cliente.",
+  },
+  noArchived: {
+    title: "Sin proyectos archivados.",
+    text: "Los proyectos que archives desde su ficha aparecen aquí.",
+  },
+  noResults: {
+    title: "Sin resultados",
+    text: "Ningún proyecto coincide con la búsqueda o los filtros.",
+  },
+};
+
+/** "Aún no hay proyectos" solo sin ningún proyecto, activo ni archivado. */
+function EmptyState({ kind }: { kind: EmptyKind }) {
+  const { title, text } = EMPTY_TEXTS[kind];
   return (
     <div className="flex flex-col items-center gap-2.5 px-6 py-14 text-center">
       <span className="flex size-12 items-center justify-center rounded-xl bg-canvas text-ink-muted">
         <ProjectsIcon size={22} />
       </span>
-      <span className="text-base font-bold">
-        {isEmpty ? "Aún no hay proyectos" : "Sin resultados"}
-      </span>
+      <span className="text-base font-bold">{title}</span>
       <span className="max-w-[380px] text-sm leading-normal text-ink-muted">
-        {isEmpty
-          ? "Crea el primero con “Nuevo proyecto” y asígnalo a un cliente."
-          : "Ningún proyecto coincide con la búsqueda o los filtros."}
+        {text}
       </span>
     </div>
   );

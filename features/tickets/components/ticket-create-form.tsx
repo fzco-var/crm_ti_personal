@@ -8,7 +8,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { tickets } from "@/data/tickets";
-import { findProjectById } from "@/features/projects/utils";
+import { findProjectById } from "@/features/projects/sample-utils";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { ProjectFields } from "@/features/tickets/components/project-fields";
 import { StatusFields } from "@/features/tickets/components/status-fields";

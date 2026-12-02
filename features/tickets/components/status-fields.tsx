@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import type { Project } from "@/features/projects/types/project";
+import type { SampleProject } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import {
@@ -47,7 +47,7 @@ interface StatusFieldsProps {
   today: string | null;
   onChange: (changes: Partial<TicketFormValues>) => void;
   /** Solo en el alta: avisa si la fecha supera el término del proyecto. */
-  project?: Project;
+  project?: SampleProject;
   /** Valores guardados. Solo en la edición: marca los cambios. */
   original?: TicketFormValues;
   /** En la edición, la espera cuenta como cambio. */

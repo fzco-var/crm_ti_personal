@@ -17,12 +17,12 @@ import type {
   ServiceStatus,
 } from "@/features/services/types/service";
 import {
-  addMonths,
   findProjectById,
   findProjectClient,
   getClientName,
   getProjectCompany,
-} from "@/features/projects/utils";
+} from "@/features/projects/sample-utils";
+import { addMonths } from "@/features/projects/utils";
 import { addDays, formatDays, isPastDate } from "@/features/tickets/utils";
 import { normalizeText } from "@/lib/text";
 

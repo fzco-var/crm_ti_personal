@@ -2,63 +2,65 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { createProject } from "@/features/projects/actions";
+import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
+import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
 import {
-  ProjectDataFields,
-  type ProjectDataErrors,
-} from "@/features/projects/components/project-data-fields";
-import {
-  ProjectDateFields,
-  type ProjectDateErrors,
-} from "@/features/projects/components/project-date-fields";
+  getServerCodes,
+  translateProjectErrors,
+  type ProjectServerResult,
+} from "@/features/projects/components/project-errors";
 import { ProjectMilestones } from "@/features/projects/components/project-milestones";
 import { ProjectPreview } from "@/features/projects/components/project-preview";
 import { ProjectStatusFields } from "@/features/projects/components/project-status-fields";
-import type { ProjectFormValues } from "@/features/projects/types/project";
 import {
-  findProjectClient,
-  isEndBeforeStart,
-  isValidProject,
+  hasProjectFieldErrors,
+  toProjectInput,
+  validateCreateProject,
+  type ProjectFieldErrors,
+} from "@/features/projects/schemas";
+import type { Client } from "@/features/clients/types/client";
+import type {
+  Project,
+  ProjectFormValues,
+} from "@/features/projects/types/project";
+import {
+  findProjectByName,
+  getNextProjectCode,
 } from "@/features/projects/utils";
-import { formatDate } from "@/features/tickets/utils";
 
-const NEXT_CODE = "PRJ-026";
+interface ProjectCreateFormProps {
+  /** Todos los proyectos: el código siguiente y cuántos tiene un contacto. */
+  projects: Project[];
+  /** Todos los contactos; el selector ofrece los activos. */
+  clients: Client[];
+}
 
-/**
- * Nombre, cliente, inicio y término vacío se marcan al primer intento; el
- * término anterior al inicio, al momento.
- */
-function getErrors(
+/** El esquema del alta más el nombre repetido, contra la lista. */
+function getClientCodes(
   values: ProjectFormValues,
-  tried: boolean,
-): ProjectDataErrors & ProjectDateErrors {
-  const errors: ProjectDataErrors & ProjectDateErrors = {};
-  if (tried && !values.name.trim()) {
-    errors.name = "Ponle un nombre al proyecto.";
+  projects: Project[],
+): ProjectFieldErrors {
+  const codes = validateCreateProject(values);
+  if (!codes.name && findProjectByName(projects, values.name)) {
+    codes.name = "duplicate";
   }
-  if (tried && !values.clientId) {
-    errors.clientId = "Elige a qué cliente pertenece.";
-  }
-  if (tried && !values.startDate) {
-    errors.startDate = "Indica cuándo empieza.";
-  }
-  if (isEndBeforeStart(values.startDate, values.endDate)) {
-    errors.endDate = "Termina antes de empezar: revisa las fechas.";
-  } else if (tried && !values.endDate) {
-    errors.endDate = "Indica cuándo debería terminar.";
-  }
-  return errors;
+  return codes;
 }
 
 /**
  * `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. El
  * inicio por defecto es hoy, que solo se conoce en el navegador.
  */
-export function ProjectCreateForm() {
+export function ProjectCreateForm({
+  projects,
+  clients,
+}: ProjectCreateFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -71,10 +73,23 @@ export function ProjectCreateForm() {
       </div>
     );
   }
-  return <CreateForm key={bfcacheId} today={today} />;
+  return (
+    <CreateForm
+      key={bfcacheId}
+      projects={projects}
+      clients={clients}
+      today={today}
+    />
+  );
 }
 
-function CreateForm({ today }: { today: string }) {
+function CreateForm({
+  projects,
+  clients,
+  today,
+}: ProjectCreateFormProps & { today: string }) {
+  // Orientativo: el número real lo asigna la base al guardar.
+  const nextCode = getNextProjectCode(projects);
   const [values, setValues] = useState<ProjectFormValues>(() => ({
     name: "",
     clientId: "",
@@ -86,28 +101,44 @@ function CreateForm({ today }: { today: string }) {
     milestones: [],
   }));
   const [tried, setTried] = useState(false);
-  const [savedText, setSavedText] = useState("");
+  const [serverResult, setServerResult] = useState<ProjectServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
 
-  const errors = getErrors(values, tried);
-  const isValid = isValidProject(values);
+  const codes = getClientCodes(values, projects);
+  const errors = translateProjectErrors(
+    { ...getServerCodes(serverResult, values), ...codes },
+    { mode: "create", tried },
+  );
+  const isValid = !hasProjectFieldErrors(codes);
 
   function change(changes: Partial<ProjectFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
-    setSavedText("");
   }
 
-  /** Sin persistencia: muestra el aviso y conserva los valores. */
+  /**
+   * Valida en el navegador y, si pasa, guarda. Al guardar, `createProject`
+   * redirige a la edición con `?created=1`; si falla, los valores se quedan.
+   */
   function create() {
-    const client = findProjectClient(values.clientId);
-    if (!isValid || !client) {
+    if (pending) return;
+    if (!isValid) {
       setTried(true);
-      setSavedText("");
       return;
     }
-    setTried(false);
-    setSavedText(
-      `Proyecto ${NEXT_CODE} «${values.name.trim()}» creado para ${client.firstName} ${client.lastName} (${client.company}). Termina el ${formatDate(values.endDate)}.`,
-    );
+    const submitted = values;
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await createProject(toProjectInput(submitted));
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+      }
+    });
   }
 
   return (
@@ -134,27 +165,19 @@ function CreateForm({ today }: { today: string }) {
           <Link href="/projects" className="crm-btn crm-btn-secondary">
             Cancelar
           </Link>
-          <button type="submit" className="crm-btn crm-btn-primary">
+          <button
+            type="submit"
+            className="crm-btn crm-btn-primary"
+            disabled={pending}
+          >
             <CheckIcon />
-            Crear proyecto
+            {pending ? "Creando…" : "Crear proyecto"}
           </button>
         </div>
       </div>
 
-      {savedText && (
-        <Alert
-          variant="success"
-          action={
-            <Link
-              href="/projects"
-              className="crm-hit font-bold text-tone-green-fg underline"
-            >
-              Ver listado
-            </Link>
-          }
-        >
-          {savedText}
-        </Alert>
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
       {tried && !isValid && (
@@ -168,7 +191,9 @@ function CreateForm({ today }: { today: string }) {
           <ProjectDataFields
             values={values}
             errors={errors}
-            code={NEXT_CODE}
+            projects={projects}
+            clients={clients}
+            code={nextCode}
             onChange={change}
           />
           <ProjectStatusFields values={values} onChange={change} />
@@ -182,10 +207,17 @@ function CreateForm({ today }: { today: string }) {
             milestones={values.milestones}
             startDate={values.startDate}
             endDate={values.endDate}
+            errors={errors.milestoneErrors}
+            error={errors.milestones}
             onChange={(milestones) => change({ milestones })}
           />
         </div>
-        <ProjectPreview code={NEXT_CODE} values={values} today={today} />
+        <ProjectPreview
+          code={nextCode}
+          values={values}
+          clients={clients}
+          today={today}
+        />
       </div>
     </form>
   );

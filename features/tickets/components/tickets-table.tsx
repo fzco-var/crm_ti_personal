@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ChevronDownIcon, MoreIcon, PencilIcon } from "@/components/icons";
 import { projects } from "@/data/projects";
-import type { Project } from "@/features/projects/types/project";
+import type { SampleProject } from "@/features/projects/types/project";
 import { TicketStatusSelect } from "@/features/tickets/components/ticket-status-select";
 import { TICKET_STATUSES } from "@/features/tickets/constants";
 import type { Ticket, TicketStatus } from "@/features/tickets/types/ticket";
@@ -30,7 +30,7 @@ const PROJECTS_BY_ID = new Map(
 
 /** Todo ticket de ejemplo apunta a un proyecto de `data/projects.ts`. */
 function getProject({ projectId }: Ticket) {
-  return PROJECTS_BY_ID.get(projectId) as Project;
+  return PROJECTS_BY_ID.get(projectId) as SampleProject;
 }
 
 function compareStatus(a: Ticket, b: Ticket) {

@@ -15,8 +15,8 @@ import {
   findProjectById,
   getProjectCompany,
   isOverdue,
-} from "@/features/projects/utils";
-import type { Project } from "@/features/projects/types/project";
+} from "@/features/projects/sample-utils";
+import type { SampleProject } from "@/features/projects/types/project";
 import type { Service } from "@/features/services/types/service";
 import {
   formatCLP,
@@ -52,7 +52,7 @@ export function getTicketOpenedText({ activity }: Pick<Ticket, "activity">) {
   return formatHoursAgo(activity.at(-1)?.hoursAgo ?? 0);
 }
 
-export function isActiveProject({ status }: Pick<Project, "status">) {
+export function isActiveProject({ status }: Pick<SampleProject, "status">) {
   return status !== "Completado";
 }
 
@@ -265,7 +265,7 @@ export function getAttentionItems() {
 // Proyectos activos
 
 /** "En pausa", "Atrasado 3 días", "Planificado · termina en 12 d", "Termina hoy" o "Termina en 4 d". */
-function getProjectDeadline(project: Project): {
+function getProjectDeadline(project: SampleProject): {
   text: string;
   tone: "danger" | "warning" | null;
 } {

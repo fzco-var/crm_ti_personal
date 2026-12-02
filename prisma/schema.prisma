@@ -41,17 +41,47 @@ model client_activity {
 }
 
 model project {
-  id_project   String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name_project String     @unique @db.VarChar(40)
-  id_client    String?    @db.Uuid
-  description  String?    @db.VarChar(255)
-  state        String?    @db.VarChar(20)
-  initial_date DateTime   @db.Date
-  deadline     DateTime   @db.Date
-  created_at   DateTime?  @db.Timestamp(6)
-  client       client?    @relation(fields: [id_client], references: [id_client], onDelete: NoAction, onUpdate: NoAction)
-  services     services[]
-  tickets      tickets[]
+  id_project        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number_project    Int                 @unique @default(autoincrement()) // "PRJ-021"
+  name_project      String              @unique @db.VarChar(40)
+  id_client         String?             @db.Uuid
+  description       String?             @db.VarChar(1000)
+  state             String              @db.VarChar(20) // ProjectStatus; lo valida Zod
+  priority          String              @db.VarChar(10) // ProjectPriority; lo valida Zod
+  initial_date      DateTime            @db.Date
+  deadline          DateTime            @db.Date
+  created_at        DateTime            @default(now()) @db.Timestamp(6)
+  archived_at       DateTime?           @db.Timestamp(6) // NULL es activo
+  client            client?             @relation(fields: [id_client], references: [id_client], onDelete: NoAction, onUpdate: NoAction)
+  services          services[]
+  tickets           tickets[]
+  project_milestone project_milestone[]
+  project_activity  project_activity[]
+}
+
+// Los hitos de un proyecto, en orden de `position`.
+model project_milestone {
+  id_milestone String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id_project   String   @db.Uuid
+  name         String   @db.VarChar(100)
+  due_date     DateTime @db.Date
+  done         Boolean  @default(false)
+  position     Int      @db.SmallInt // 0, 1, 2…
+  project      project  @relation(fields: [id_project], references: [id_project], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id_project, position])
+}
+
+// Una entrada del panel "Historial" por fila.
+model project_activity {
+  id_activity String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id_project  String   @db.Uuid
+  action      String   @db.VarChar(20) // ProjectActivityAction
+  text        String   @db.VarChar(255)
+  created_at  DateTime @default(now()) @db.Timestamp(6)
+  project     project  @relation(fields: [id_project], references: [id_project], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([id_project, created_at])
 }
 
 model rol {

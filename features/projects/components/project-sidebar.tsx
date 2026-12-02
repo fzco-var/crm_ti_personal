@@ -5,8 +5,8 @@ import { useId, type ReactNode } from "react";
 import { TONE_CLASSES } from "@/components/tone";
 import { ProjectTimeline } from "@/features/projects/components/project-timeline";
 import type {
+  ProjectActivity,
   ProjectFormValues,
-  ProjectHistoryEntry,
 } from "@/features/projects/types/project";
 import {
   formatHistoryEntry,
@@ -25,7 +25,8 @@ export function ProjectSidebar({
 }: {
   projectId: string;
   values: ProjectFormValues;
-  history: ProjectHistoryEntry[];
+  /** De la entrada más reciente a la más antigua. */
+  history: ProjectActivity[];
   today: string;
 }) {
   return (
@@ -34,8 +35,8 @@ export function ProjectSidebar({
       <TicketsPanel projectId={projectId} />
       <Panel title="Historial" className="gap-2">
         <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-compact leading-[1.45] text-ink-soft">
-          {history.map((entry, index) => (
-            <li key={index}>{formatHistoryEntry(entry, today)}</li>
+          {history.map((entry) => (
+            <li key={entry.id}>{formatHistoryEntry(entry, today)}</li>
           ))}
         </ul>
       </Panel>

@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { FieldError, FieldLabel } from "@/components/form-field";
+import { PROJECT_MAX_LENGTH } from "@/features/projects/constants";
 import type { ProjectFormValues } from "@/features/projects/types/project";
 import {
   addMonths,
@@ -13,7 +14,7 @@ import {
 import { addDays, formatDate, getDaysUntil } from "@/features/tickets/utils";
 
 export type ProjectDateErrors = Partial<
-  Record<"startDate" | "endDate", string>
+  Record<"startDate" | "endDate" | "reason", string>
 >;
 
 /** Atajos: suman a partir de una fecha base. */
@@ -142,6 +143,7 @@ export function ProjectDateFields({
           previous={original.endDate}
           current={values.endDate}
           reason={reason}
+          error={errors.reason}
           disabled={disabled}
           onReasonChange={onReasonChange}
         />
@@ -192,12 +194,14 @@ function EndMovedBox({
   previous,
   current,
   reason,
+  error,
   disabled,
   onReasonChange,
 }: {
   previous: string;
   current: string;
   reason: string;
+  error?: string;
   disabled?: boolean;
   onReasonChange?: (reason: string) => void;
 }) {
@@ -231,9 +235,13 @@ function EndMovedBox({
         className="crm-field h-[42px] px-3 text-sm"
         placeholder="Ej. El cliente pidió agregar pago con Webpay"
         value={reason}
+        maxLength={PROJECT_MAX_LENGTH.reason}
         disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onReasonChange?.(event.target.value)}
       />
+      <FieldError id={`${id}-error`}>{error}</FieldError>
     </div>
   );
 }

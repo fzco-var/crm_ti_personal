@@ -1,22 +1,54 @@
-// Siembra `rol`, `rol_permission`, `users`, `client` y `client_activity` con
-// los datos de ejemplo, y restablece la fila única de `settings`. Se ejecuta
-// con `npx prisma db seed` y se puede repetir: hace upsert por UUID.
+// Siembra `rol`, `rol_permission`, `users`, `client`, `client_activity`,
+// `project`, `project_milestone` y `project_activity` con los datos de
+// ejemplo, y restablece la fila única de `settings`. Se ejecuta con
+// `npx prisma db seed` y se puede repetir: hace upsert por UUID.
 import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
 import { clients } from "@/data/clients";
+import { projects } from "@/data/projects";
 import { roles } from "@/data/roles";
 import { users } from "@/data/users";
 import { DEMO_PASSWORD } from "@/features/auth/constants";
+import type { ProjectActivityAction } from "@/features/projects/types/project";
 import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
 import { hashPassword } from "@/lib/password";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Cada transacción hace decenas de operaciones contra Neon: con su latencia,
+// los 5 s que Prisma permite por defecto a veces no alcanzan.
+const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
 function daysAgo(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY_MS);
+}
+
+/** La fecha UTC de `now` más `days` días, a medianoche UTC (columna DATE). */
+function dateInDays(now: Date, days: number): Date {
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  return new Date(today + days * DAY_MS);
+}
+
+/** "PRJ-021" → 21. */
+function getProjectNumber(code: string): number {
+  const number = Number(code.replace(/^PRJ-/, ""));
+  if (!Number.isInteger(number)) throw new Error(`Código inválido: ${code}`);
+  return number;
+}
+
+/** La acción de una entrada de historial de ejemplo, según su texto. */
+function getSampleProjectAction(text: string): ProjectActivityAction {
+  if (text.startsWith("Proyecto creado")) return "created";
+  if (text.startsWith("Hito «")) return "milestone_done";
+  if (text.startsWith("Fecha de término movida")) return "end_moved";
+  throw new Error(`Entrada de historial sin acción: ${text}`);
 }
 
 async function main() {
@@ -62,6 +94,7 @@ async function main() {
           }),
         ];
       }),
+      TRANSACTION_OPTIONS,
     );
 
     for (const user of users) {
@@ -128,7 +161,65 @@ async function main() {
           }),
         ];
       }),
+      TRANSACTION_OPTIONS,
     );
+
+    // Restablece los 8 proyectos de ejemplo con sus hitos y su historial,
+    // aunque se hayan editado, archivado o eliminado desde la app; los creados
+    // desde la app no se tocan. Los desfases se convierten en fechas respecto
+    // al día UTC de hoy, y created_at suma la posición en milisegundos.
+    await db.$transaction(
+      projects.flatMap((project, index) => {
+        const data = {
+          number_project: getProjectNumber(project.code),
+          name_project: project.name,
+          id_client: project.clientId,
+          description: project.description || null,
+          state: project.status,
+          priority: project.priority,
+          initial_date: dateInDays(now, project.startInDays),
+          deadline: dateInDays(now, project.endInDays),
+          created_at: new Date(
+            daysAgo(now, project.createdDaysAgo).getTime() + index,
+          ),
+          archived_at: null,
+        };
+        return [
+          db.project.upsert({
+            where: { id_project: project.id },
+            create: { id_project: project.id, ...data },
+            update: data,
+          }),
+          db.project_milestone.deleteMany({
+            where: { id_project: project.id },
+          }),
+          db.project_milestone.createMany({
+            data: project.milestones.map((milestone, position) => ({
+              id_project: project.id,
+              name: milestone.name,
+              due_date: dateInDays(now, milestone.dueInDays),
+              done: milestone.done,
+              position,
+            })),
+          }),
+          db.project_activity.deleteMany({
+            where: { id_project: project.id },
+          }),
+          db.project_activity.createMany({
+            data: project.history.map((entry) => ({
+              id_project: project.id,
+              action: getSampleProjectAction(entry.text),
+              text: entry.text,
+              created_at: daysAgo(now, entry.daysAgo),
+            })),
+          }),
+        ];
+      }),
+      TRANSACTION_OPTIONS,
+    );
+
+    // El siguiente alta sigue al mayor número guardado (PRJ-026 tras el seed).
+    await db.$executeRaw`SELECT setval(pg_get_serial_sequence('project', 'number_project'), (SELECT MAX(number_project) FROM project))`;
 
     // Restablece los ajustes por defecto: borra lo guardado desde la app.
     const settings = {
@@ -153,8 +244,16 @@ async function main() {
       (total, client) => total + client.activity.length,
       0,
     );
+    const milestoneCount = projects.reduce(
+      (total, project) => total + project.milestones.length,
+      0,
+    );
+    const projectActivityCount = projects.reduce(
+      (total, project) => total + project.history.length,
+      0,
+    );
     console.log(
-      `Seed: ${roles.length} roles, ${permissionCount} permisos, ${users.length} usuarios, ${clients.length} clientes con ${activityCount} entradas de historial y ajustes por defecto.`,
+      `Seed: ${roles.length} roles, ${permissionCount} permisos, ${users.length} usuarios, ${clients.length} clientes con ${activityCount} entradas de historial, ${projects.length} proyectos con ${milestoneCount} hitos y ${projectActivityCount} entradas de historial, y ajustes por defecto.`,
     );
   } finally {
     await db.$disconnect();

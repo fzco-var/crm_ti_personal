@@ -2,43 +2,49 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, WarningIcon } from "@/components/icons";
 import { TONE_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
+import {
+  archiveProject,
+  deleteProject,
+  unarchiveProject,
+  updateProject,
+} from "@/features/projects/actions";
 import { ProjectDangerZone } from "@/features/projects/components/project-danger-zone";
+import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
+import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
 import {
-  ProjectDataFields,
-  type ProjectDataErrors,
-} from "@/features/projects/components/project-data-fields";
-import {
-  ProjectDateFields,
-  type ProjectDateErrors,
-} from "@/features/projects/components/project-date-fields";
+  getServerCodes,
+  translateProjectErrors,
+  type ProjectServerResult,
+} from "@/features/projects/components/project-errors";
 import { ProjectMilestones } from "@/features/projects/components/project-milestones";
 import { ProjectSidebar } from "@/features/projects/components/project-sidebar";
 import { ProjectStatusBadge } from "@/features/projects/components/project-status-badge";
 import { ProjectStatusFields } from "@/features/projects/components/project-status-fields";
+import type { Client } from "@/features/clients/types/client";
 import type {
   Project,
+  ProjectActivity,
   ProjectFormValues,
-  ProjectHistoryEntry,
 } from "@/features/projects/types/project";
 import {
+  hasProjectFieldErrors,
+  toProjectInput,
+  validateUpdateProject,
+  type ProjectFieldErrors,
+} from "@/features/projects/schemas";
+import {
   areMilestonesEqual,
-  formatDayDelta,
-  isEndBeforeStart,
-  isValidProject,
+  findProjectByName,
+  findProjectClient,
   toProjectFormValues,
 } from "@/features/projects/utils";
-import {
-  addDays,
-  formatDate,
-  getDaysUntil,
-  getTicketsByProject,
-} from "@/features/tickets/utils";
+import { formatDate, getTicketsByProject } from "@/features/tickets/utils";
 
 type ChangeKey =
   | "name"
@@ -86,55 +92,46 @@ function getChanges(values: ProjectFormValues, original: ProjectFormValues) {
   );
 }
 
-/** Nombre e inicio se marcan al intentar guardar; el término, al momento. */
-function getErrors(
+/** El esquema de la edición más el nombre repetido, contra la lista. */
+function getClientCodes(
   values: ProjectFormValues,
-  tried: boolean,
-): ProjectDataErrors & ProjectDateErrors {
-  const errors: ProjectDataErrors & ProjectDateErrors = {};
-  if (tried && !values.name.trim()) {
-    errors.name = "El nombre no puede quedar vacío.";
+  reason: string,
+  projects: Project[],
+  projectId: string,
+): ProjectFieldErrors {
+  const codes = validateUpdateProject(values, reason);
+  if (!codes.name && findProjectByName(projects, values.name, projectId)) {
+    codes.name = "duplicate";
   }
-  if (tried && !values.startDate) {
-    errors.startDate = "Indica cuándo empieza.";
-  }
-  if (!values.endDate) {
-    errors.endDate = "Indica la fecha de término.";
-  } else if (isEndBeforeStart(values.startDate, values.endDate)) {
-    errors.endDate = "Termina antes de empezar: revisa las fechas.";
-  }
-  return errors;
+  return codes;
 }
 
-/** Entradas que añade guardar: cambio de estado y término movido. */
-function getSaveEntries(
-  values: ProjectFormValues,
-  original: ProjectFormValues,
-  reason: string,
-): ProjectHistoryEntry[] {
-  const entries: ProjectHistoryEntry[] = [];
-  if (values.status !== original.status) {
-    entries.push({
-      text: `Estado: ${original.status} → ${values.status}`,
-      daysAgo: 0,
-    });
-  }
-  if (values.endDate && values.endDate !== original.endDate) {
-    const delta = getDaysUntil(values.endDate, original.endDate);
-    const motive = reason.trim() ? ` · motivo: ${reason.trim()}` : "";
-    entries.push({
-      text: `Término movido ${formatDayDelta(delta)}${motive}`,
-      daysAgo: 0,
-    });
-  }
-  return entries;
+interface ProjectEditFormProps {
+  project: Project;
+  /** Todos los proyectos. */
+  projects: Project[];
+  /** Todos los contactos, también los archivados. */
+  clients: Client[];
+  /** De la entrada más reciente a la más antigua. */
+  activity: ProjectActivity[];
+  /** Viene del alta (`?created=1`): muestra "Proyecto … creado para …". */
+  created?: boolean;
+}
+
+/** "Proyecto PRJ-026 «Migración a la nube» creado para Andrea Valdés (…)". */
+function getCreatedText(project: Project, clients: Client[]) {
+  const client = findProjectClient(clients, project.clientId);
+  const owner = client
+    ? ` para ${client.firstName} ${client.lastName} (${client.company})`
+    : "";
+  return `Proyecto ${project.code} «${project.name}» creado${owner}. Termina el ${formatDate(project.endDate)}.`;
 }
 
 /**
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function ProjectEditForm({ project }: { project: Project }) {
+export function ProjectEditForm(props: ProjectEditFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -147,40 +144,89 @@ export function ProjectEditForm({ project }: { project: Project }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} project={project} today={today} />;
+  return <EditForm key={bfcacheId} {...props} today={today} />;
 }
 
-function EditForm({ project, today }: { project: Project; today: string }) {
-  const [original, setOriginal] = useState(() =>
-    toProjectFormValues(project, today),
-  );
+function EditForm({
+  project,
+  projects,
+  clients,
+  activity,
+  created = false,
+  today,
+}: ProjectEditFormProps & { today: string }) {
+  const [original, setOriginal] = useState(() => toProjectFormValues(project));
   const [values, setValues] = useState(original);
   const [reason, setReason] = useState("");
-  const [history, setHistory] = useState(project.history);
+  const [history, setHistory] = useState(activity);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
-  const [archived, setArchived] = useState(false);
+  const [createdOpen, setCreatedOpen] = useState(created);
+  const [archived, setArchived] = useState(project.archivedAt !== null);
   const [deleted, setDeleted] = useState(false);
+  const [serverResult, setServerResult] = useState<ProjectServerResult | null>(
+    null,
+  );
+  const [saving, startSaving] = useTransition();
+  const [actionError, setActionError] = useState("");
+  const [archivePending, startArchive] = useTransition();
+  const [deletePending, startDelete] = useTransition();
 
   const changes = getChanges(values, original);
-  const errors = getErrors(values, tried);
-  const isValid = isValidProject(values);
+  const codes = getClientCodes(values, reason, projects, project.id);
+  const errors = translateProjectErrors(
+    { ...getServerCodes(serverResult, values, reason), ...codes },
+    { mode: "edit", tried },
+  );
+  const isValid = !hasProjectFieldErrors(codes);
   const pending = values.milestones.filter(({ done }) => !done).length;
 
   function change(patch: Partial<ProjectFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    setCreatedOpen(false);
   }
 
+  /**
+   * Valida en el navegador y, si pasa, guarda. El proyecto devuelto pasa a
+   * ser la referencia (sin los hitos en blanco) y sus entradas nuevas van
+   * arriba en "Historial". Si falla, lo escrito se conserva.
+   */
   function save() {
+    if (saving) return;
     if (!isValid) {
       setTried(true);
       return;
     }
-    setHistory([...getSaveEntries(values, original, reason), ...history]);
-    setOriginal(values);
-    setReason("");
-    setTried(false);
-    setNotice(`Cambios guardados (${changes.length}).`);
+    const submitted = values;
+    const submittedReason = reason;
+    const changeCount = changes.length;
+    setServerResult(null);
+    setNotice("");
+    startSaving(async () => {
+      const result = await updateProject({
+        id: project.id,
+        ...toProjectInput(submitted),
+        reason: submittedReason,
+      });
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          reason: submittedReason,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      if (result.project) {
+        const saved = toProjectFormValues(result.project);
+        setOriginal(saved);
+        setValues(saved);
+      }
+      setHistory((current) => [...(result.entries ?? []), ...current]);
+      setReason("");
+      setTried(false);
+      setNotice(`Cambios guardados (${changeCount}).`);
+    });
   }
 
   function discard() {
@@ -189,14 +235,43 @@ function EditForm({ project, today }: { project: Project; today: string }) {
     setTried(false);
   }
 
+  /**
+   * Archiva o restaura en la base. Solo cambian la etiqueta, el aviso y el
+   * historial: los cambios sin guardar del formulario se conservan.
+   */
   function toggleArchive() {
-    setNotice(archived ? "Proyecto restaurado." : "Proyecto archivado.");
-    setArchived(!archived);
+    if (archivePending) return;
+    const restoring = archived;
+    setActionError("");
+    startArchive(async () => {
+      const result = await (restoring ? unarchiveProject : archiveProject)(
+        project.id,
+      );
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      setArchived(
+        result.project ? result.project.archivedAt !== null : !restoring,
+      );
+      setHistory((current) => [...(result.entries ?? []), ...current]);
+      setNotice(restoring ? "Proyecto restaurado." : "Proyecto archivado.");
+    });
   }
 
-  function deleteProject() {
-    setDeleted(true);
-    setNotice(`Proyecto ${project.code} eliminado.`);
+  /** Borra en la base. Al responder `ok`, bloquea la pantalla con su aviso. */
+  function removeProject() {
+    if (deletePending) return;
+    setActionError("");
+    startDelete(async () => {
+      const result = await deleteProject(project.id);
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      setDeleted(true);
+      setNotice(`Proyecto ${project.code} eliminado.`);
+    });
   }
 
   return (
@@ -231,8 +306,10 @@ function EditForm({ project, today }: { project: Project; today: string }) {
             </div>
             <span className="text-sm text-ink-muted">
               <span className="font-mono">{project.code}</span> ·{" "}
-              {original.name} · creado el{" "}
-              {formatDate(addDays(today, -project.createdDaysAgo))}
+              {original.name}
+              {!findProjectClient(clients, original.clientId) &&
+                " · Sin contacto"}{" "}
+              · creado el {formatDate(project.createdAt.slice(0, 10))}
             </span>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -242,10 +319,10 @@ function EditForm({ project, today }: { project: Project; today: string }) {
             <button
               type="submit"
               className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || deleted}
+              disabled={changes.length === 0 || deleted || saving}
             >
               <CheckIcon />
-              Guardar cambios
+              {saving ? "Guardando…" : "Guardar cambios"}
             </button>
           </div>
         </div>
@@ -274,6 +351,12 @@ function EditForm({ project, today }: { project: Project; today: string }) {
         </div>
       )}
 
+      {createdOpen && (
+        <Alert variant="success" onClose={() => setCreatedOpen(false)}>
+          {getCreatedText(project, clients)}
+        </Alert>
+      )}
+
       {notice && (
         <Alert
           variant="success"
@@ -293,6 +376,16 @@ function EditForm({ project, today }: { project: Project; today: string }) {
         </Alert>
       )}
 
+      {serverResult?.formError && !saving && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
+      {actionError && !archivePending && !deletePending && (
+        <Alert variant="danger" onClose={() => setActionError("")}>
+          {actionError}
+        </Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
@@ -303,6 +396,8 @@ function EditForm({ project, today }: { project: Project; today: string }) {
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <ProjectDataFields
             values={values}
+            projects={projects}
+            clients={clients}
             errors={errors}
             original={original}
             disabled={deleted}
@@ -346,6 +441,8 @@ function EditForm({ project, today }: { project: Project; today: string }) {
             startDate={values.startDate}
             endDate={values.endDate}
             today={today}
+            errors={errors.milestoneErrors}
+            error={errors.milestones}
             original={original.milestones}
             disabled={deleted}
             onChange={(milestones) => change({ milestones })}
@@ -354,8 +451,10 @@ function EditForm({ project, today }: { project: Project; today: string }) {
             archived={archived}
             ticketCount={getTicketsByProject(project.id).length}
             disabled={deleted}
+            archivePending={archivePending}
+            deletePending={deletePending}
             onToggleArchive={toggleArchive}
-            onDelete={deleteProject}
+            onDelete={removeProject}
           />
         </div>
         <ProjectSidebar

@@ -8,12 +8,12 @@ import { TONE_CLASSES } from "@/components/tone";
 import { clients } from "@/data/clients";
 import { projects } from "@/data/projects";
 import { PROJECT_STATUS_TONES } from "@/features/projects/constants";
-import type { Project } from "@/features/projects/types/project";
+import type { SampleProject } from "@/features/projects/types/project";
 import {
   findProjectById,
   getProjectCompany,
   getProjectContacts,
-} from "@/features/projects/utils";
+} from "@/features/projects/sample-utils";
 import type {
   TicketFormErrors,
   TicketFormValues,
@@ -31,7 +31,7 @@ const PROJECT_OPTIONS = [...projects].sort((a, b) =>
   a.code.localeCompare(b.code),
 );
 
-function getProjectNotice({ status, endInDays }: Project) {
+function getProjectNotice({ status, endInDays }: SampleProject) {
   if (status === "Completado") {
     return "Este proyecto ya está completado. Si es un bug nuevo, quizás corresponde a la mantención del cliente o a un proyecto nuevo.";
   }
@@ -211,7 +211,7 @@ function EditProjectFields({
   );
 }
 
-function ProjectOptions({ projects: options }: { projects: Project[] }) {
+function ProjectOptions({ projects: options }: { projects: SampleProject[] }) {
   return options.map(({ id, code, name }) => (
     <option key={id} value={id}>
       {code} · {name}
@@ -237,7 +237,7 @@ function ClientProjectOptions({ company }: { company: string }) {
   );
 }
 
-function ProjectLink({ project }: { project: Project }) {
+function ProjectLink({ project }: { project: SampleProject }) {
   return (
     <Link
       href={`/projects/${project.id}`}
@@ -248,7 +248,7 @@ function ProjectLink({ project }: { project: Project }) {
   );
 }
 
-function ProjectSummary({ project }: { project: Project }) {
+function ProjectSummary({ project }: { project: SampleProject }) {
   const openCount = getTicketsByProject(project.id).filter(
     ({ status }) => status !== "Cerrado",
   ).length;
@@ -317,7 +317,7 @@ function RequesterField({
   modified,
   onChange,
 }: {
-  project: Project;
+  project: SampleProject;
   requesterId: string | null;
   modified?: boolean;
   onChange: (requesterId: string | null) => void;

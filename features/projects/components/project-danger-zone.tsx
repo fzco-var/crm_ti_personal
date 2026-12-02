@@ -11,19 +11,25 @@ function getDeleteWarning(ticketCount: number) {
 }
 
 /**
- * Archivar y restaurar solo cambian el estado local. Eliminar pide
- * confirmación en el mismo sitio: dos pulsaciones.
+ * Archivar y restaurar guardan en la base; el botón queda desactivado
+ * mientras espera (`archivePending`). Eliminar pide confirmación en el mismo
+ * sitio: dos pulsaciones; mientras espera (`deletePending`), sus botones
+ * quedan desactivados.
  */
 export function ProjectDangerZone({
   archived,
   ticketCount,
   disabled,
+  archivePending = false,
+  deletePending = false,
   onToggleArchive,
   onDelete,
 }: {
   archived: boolean;
   ticketCount: number;
   disabled: boolean;
+  archivePending?: boolean;
+  deletePending?: boolean;
   onToggleArchive: () => void;
   onDelete: () => void;
 }) {
@@ -58,7 +64,7 @@ export function ProjectDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger"
-          disabled={disabled}
+          disabled={disabled || archivePending}
           onClick={onToggleArchive}
         >
           {archived ? "Restaurar" : "Archivar"}
@@ -76,6 +82,7 @@ export function ProjectDangerZone({
           <button
             type="button"
             className="crm-btn crm-btn-md crm-btn-secondary"
+            disabled={deletePending}
             onClick={() => setConfirming(false)}
           >
             Cancelar
@@ -84,7 +91,7 @@ export function ProjectDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger-solid"
-          disabled={disabled}
+          disabled={disabled || deletePending}
           onClick={handleDelete}
         >
           {confirming ? "Sí, eliminar definitivamente" : "Eliminar…"}

@@ -1,24 +1,20 @@
-import { clients } from "@/data/clients";
-import { projects } from "@/data/projects";
+import type { Client } from "@/features/clients/types/client";
 import { PROJECT_STATUSES } from "@/features/projects/constants";
 import type {
   MilestoneFormValues,
   Project,
+  ProjectActivity,
   ProjectFormValues,
-  ProjectHistoryEntry,
+  ProjectPriority,
   ProjectStatus,
 } from "@/features/projects/types/project";
-import {
-  addDays,
-  formatDate,
-  formatDays,
-  getDaysUntil,
-} from "@/features/tickets/utils";
+import { formatDate, formatDays, getDaysUntil } from "@/features/tickets/utils";
 import { normalizeText } from "@/lib/text";
 
 /*
  * Las fechas son textos "2026-11-26", como en tickets: se comparan con < y >,
  * y los cálculos usan UTC para que el cambio de hora no altere los días.
+ * Los contactos son los de `listClients()`, que la página pasa como lista.
  */
 
 export type ProjectSortKey = "name" | "client" | "status" | "end";
@@ -32,18 +28,62 @@ function getStatusOrder(status: ProjectStatus) {
   return PROJECT_STATUSES.indexOf(status);
 }
 
-export function findProjectById(id: string) {
-  return projects.find((project) => project.id === id);
+// Códigos
+
+/** 21 → "PRJ-021"; 1234 → "PRJ-1234". */
+export function formatProjectCode(number: number) {
+  return `PRJ-${String(number).padStart(3, "0")}`;
+}
+
+/** El código siguiente al mayor de la lista, contando los archivados. */
+export function getNextProjectCode(projects: Pick<Project, "code">[]) {
+  const max = projects.reduce(
+    (current, { code }) => Math.max(current, Number(code.slice(4)) || 0),
+    0,
+  );
+  return formatProjectCode(max + 1);
+}
+
+/** Proyecto con el mismo nombre, sin tildes ni mayúsculas, archivados incluidos. */
+export function findProjectByName(
+  projects: Project[],
+  name: string,
+  excludeId?: string,
+) {
+  const text = normalizeText(name.trim());
+  return projects.find(
+    (project) =>
+      project.id !== excludeId && normalizeText(project.name) === text,
+  );
+}
+
+// Contactos
+
+/** Un contacto nulo o que no está en la lista no se encuentra. */
+export function findProjectClient(clients: Client[], clientId: string | null) {
+  return clientId ? clients.find(({ id }) => id === clientId) : undefined;
+}
+
+export function getClientName(clients: Client[], clientId: string | null) {
+  const client = findProjectClient(clients, clientId);
+  return client ? `${client.firstName} ${client.lastName}` : "";
 }
 
 /** La empresa del proyecto es la de su contacto principal. */
-export function getProjectCompany({ clientId }: Pick<Project, "clientId">) {
-  return clients.find(({ id }) => id === clientId)?.company ?? "";
+export function getProjectCompany(
+  clients: Client[],
+  { clientId }: Pick<Project, "clientId">,
+) {
+  return findProjectClient(clients, clientId)?.company ?? "";
 }
 
 /** Clientes de la empresa del proyecto, con el contacto principal primero. */
-export function getProjectContacts(project: Pick<Project, "clientId">) {
-  const company = getProjectCompany(project);
+export function getProjectContacts(
+  clients: Client[],
+  project: Pick<Project, "clientId">,
+) {
+  const company = getProjectCompany(clients, project);
+  if (!company) return [];
   const contacts = clients.filter((client) => client.company === company);
   return [
     ...contacts.filter(({ id }) => id === project.clientId),
@@ -51,76 +91,84 @@ export function getProjectContacts(project: Pick<Project, "clientId">) {
   ];
 }
 
-export function findProjectClient(clientId: string) {
-  return clients.find((client) => client.id === clientId);
-}
-
-export function getClientName(clientId: string) {
-  const client = findProjectClient(clientId);
-  return client ? `${client.firstName} ${client.lastName}` : "";
-}
-
-export function getProjectsByClient(clientId: string) {
-  return projects.filter((project) => project.clientId === clientId);
+/** Los proyectos no archivados del contacto. */
+export function getProjectsByClient(projects: Project[], clientId: string) {
+  return projects.filter(
+    (project) => project.clientId === clientId && !project.archivedAt,
+  );
 }
 
 export function formatProjectCount(count: number) {
   return count === 1 ? "1 proyecto" : `${count} proyectos`;
 }
 
-// Atrasado y próximo dependen del desfase guardado, no de "hoy".
+// Atrasado y próximo cuentan los días desde hoy hasta el término.
 
-export function isOverdue({ status, endInDays }: Project) {
-  return status !== "Completado" && endInDays < 0;
+export function isOverdue({ status, endDate }: Project, today: string) {
+  return status !== "Completado" && getDaysUntil(endDate, today) < 0;
 }
 
-export function isDueSoon({ status, endInDays }: Project) {
-  return status !== "Completado" && endInDays >= 0 && endInDays <= 7;
+export function isDueSoon({ status, endDate }: Project, today: string) {
+  const days = getDaysUntil(endDate, today);
+  return status !== "Completado" && days >= 0 && days <= 7;
 }
 
 /** "Terminado", "Vence hoy", "Atrasado 3 días" o "En 4 días". */
-export function getEndText({ status, endInDays }: Project) {
+export function getEndText({ status, endDate }: Project, today: string) {
   if (status === "Completado") return "Terminado";
-  if (endInDays === 0) return "Vence hoy";
-  if (endInDays < 0) return `Atrasado ${formatDays(-endInDays)}`;
-  return `En ${formatDays(endInDays)}`;
+  const days = getDaysUntil(endDate, today);
+  if (days === 0) return "Vence hoy";
+  if (days < 0) return `Atrasado ${formatDays(-days)}`;
+  return `En ${formatDays(days)}`;
 }
 
 /** Nombre, código, contacto y empresa, sin mayúsculas ni tildes. */
-export function matchesProjectSearch(project: Project, query: string) {
+export function matchesProjectSearch(
+  clients: Client[],
+  project: Project,
+  query: string,
+) {
   const text = normalizeText(query);
   if (!text) return true;
   return normalizeText(
     [
       project.name,
       project.code,
-      getClientName(project.clientId),
-      getProjectCompany(project),
+      getClientName(clients, project.clientId),
+      getProjectCompany(clients, project),
     ].join(" "),
   ).includes(text);
 }
 
+/** Por cliente, los proyectos sin contacto van al final en ambos sentidos. */
 export function sortProjects(
+  clients: Client[],
   list: Project[],
   { key, direction }: ProjectsSort,
 ) {
-  const compare: Record<ProjectSortKey, (a: Project, b: Project) => number> = {
-    name: (a, b) => a.name.localeCompare(b.name, "es"),
-    client: (a, b) =>
-      getClientName(a.clientId).localeCompare(getClientName(b.clientId), "es"),
-    status: (a, b) => getStatusOrder(a.status) - getStatusOrder(b.status),
-    end: (a, b) => a.endInDays - b.endInDays,
-  };
   const sign = direction === "ascending" ? 1 : -1;
-  return [...list].sort((a, b) => compare[key](a, b) * sign);
+  const names = new Map(
+    list.map((project) => [
+      project.id,
+      getClientName(clients, project.clientId),
+    ]),
+  );
+  const compare: Record<ProjectSortKey, (a: Project, b: Project) => number> = {
+    name: (a, b) => a.name.localeCompare(b.name, "es") * sign,
+    client: (a, b) => {
+      const nameA = names.get(a.id) ?? "";
+      const nameB = names.get(b.id) ?? "";
+      if (!nameA || !nameB) return Number(!nameA) - Number(!nameB);
+      return nameA.localeCompare(nameB, "es") * sign;
+    },
+    status: (a, b) =>
+      (getStatusOrder(a.status) - getStatusOrder(b.status)) * sign,
+    end: (a, b) => a.endDate.localeCompare(b.endDate) * sign,
+  };
+  return [...list].sort(compare[key]);
 }
 
 // Fechas
-
-/** Desfase en días respecto a hoy, como fecha. */
-export function toProjectDate(today: string, offsetInDays: number) {
-  return addDays(today, offsetInDays);
-}
 
 /** Como `Date#setMonth`: el 31 de enero + 1 mes es el 3 de marzo. */
 export function addMonths(date: string, months: number) {
@@ -175,13 +223,102 @@ export function getTimelinePercent(
   return Math.max(0, Math.min(100, Math.round(percent)));
 }
 
-/** "Hito «MVP» completado · 16 nov 2026" o "… · ahora". */
+/** Fecha local del navegador de un instante ISO, como "2026-11-26". */
+function toLocalDate(iso: string) {
+  const date = new Date(iso);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * "Hito «MVP» completado · 16 nov 2026", o "… · ahora" si es de hoy. Usa la
+ * fecha local de `createdAt`, como `useToday`: lo recién guardado siempre es
+ * de hoy, también de noche en Chile, cuando en UTC ya es el día siguiente.
+ * Solo se llama en el navegador.
+ */
 export function formatHistoryEntry(
-  { text, daysAgo }: ProjectHistoryEntry,
+  { text, createdAt }: Pick<ProjectActivity, "text" | "createdAt">,
   today: string,
 ) {
-  const when = daysAgo === 0 ? "ahora" : formatDate(addDays(today, -daysAgo));
+  const date = toLocalDate(createdAt);
+  const when = getDaysUntil(today, date) === 0 ? "ahora" : formatDate(date);
   return `${text} · ${when}`;
+}
+
+/** Los campos de un guardado, ya validados: los hitos con `date`. */
+export interface ProjectSaveValues {
+  name: string;
+  clientId: string;
+  description: string;
+  status: ProjectStatus;
+  priority: ProjectPriority;
+  startDate: string;
+  endDate: string;
+  milestones: { name: string; date: string; done: boolean }[];
+}
+
+/** Si el guardado cambia algo respecto a lo guardado. */
+export function hasProjectChanges(
+  original: Project,
+  values: ProjectSaveValues,
+) {
+  return (
+    original.name !== values.name ||
+    original.clientId !== values.clientId ||
+    original.description !== values.description ||
+    original.status !== values.status ||
+    original.priority !== values.priority ||
+    original.startDate !== values.startDate ||
+    original.endDate !== values.endDate ||
+    original.milestones.length !== values.milestones.length ||
+    original.milestones.some(
+      (milestone, index) =>
+        milestone.name !== values.milestones[index].name ||
+        milestone.dueDate !== values.milestones[index].date ||
+        milestone.done !== values.milestones[index].done,
+    )
+  );
+}
+
+/**
+ * Las entradas del historial de un guardado, comparando con lo guardado, en
+ * el orden en que se muestran: estado, término e hitos completados (en el
+ * orden del formulario). Un hito cuenta si está hecho y ningún hito hecho de
+ * lo guardado tenía su nombre. El motivo solo se usa si cambió el término.
+ */
+export function getUpdateEntries(
+  original: Project,
+  values: ProjectSaveValues,
+  reason: string,
+): Pick<ProjectActivity, "action" | "text">[] {
+  const entries: Pick<ProjectActivity, "action" | "text">[] = [];
+  if (values.status !== original.status) {
+    entries.push({
+      action: "status_changed",
+      text: `Estado: ${original.status} → ${values.status}`,
+    });
+  }
+  if (values.endDate !== original.endDate) {
+    const delta = getDaysUntil(values.endDate, original.endDate);
+    const motive = reason ? ` · motivo: ${reason}` : "";
+    entries.push({
+      action: "end_moved",
+      text: `Término movido ${formatDayDelta(delta)}${motive}`,
+    });
+  }
+  const doneNames = new Set(
+    original.milestones.filter(({ done }) => done).map(({ name }) => name),
+  );
+  for (const milestone of values.milestones) {
+    if (milestone.done && !doneNames.has(milestone.name)) {
+      entries.push({
+        action: "milestone_done",
+        text: `Hito «${milestone.name}» completado`,
+      });
+    }
+  }
+  return entries;
 }
 
 /** "Vencido hace 2 días", o nulo si está hecho o no ha vencido. */
@@ -193,79 +330,28 @@ export function getMilestoneOverdueText(
   return `Vencido hace ${formatDays(getDaysUntil(today, date))}`;
 }
 
-// Validación
-
-export type ProjectField = "name" | "clientId" | "startDate" | "endDate";
+// Validación: el resto está en `features/projects/schemas.ts`.
 
 export function isEndBeforeStart(startDate: string, endDate: string) {
   return Boolean(startDate && endDate && endDate < startDate);
 }
 
-export function isMilestoneOutOfRange(
-  date: string,
-  startDate: string,
-  endDate: string,
-) {
-  if (!date) return false;
-  return Boolean(
-    (startDate && date < startDate) || (endDate && date > endDate),
-  );
-}
-
-export function hasMilestonesOutOfRange({
-  milestones,
-  startDate,
-  endDate,
-}: ProjectFormValues) {
-  return milestones.some(({ date }) =>
-    isMilestoneOutOfRange(date, startDate, endDate),
-  );
-}
-
-/**
- * Campos obligatorios vacíos y término anterior al inicio. La edición no pide
- * cliente porque siempre tiene uno.
- */
-export function getInvalidProjectFields(values: ProjectFormValues) {
-  const isValid: Record<ProjectField, boolean> = {
-    name: Boolean(values.name.trim()),
-    clientId: Boolean(values.clientId),
-    startDate: Boolean(values.startDate),
-    endDate:
-      Boolean(values.endDate) &&
-      !isEndBeforeStart(values.startDate, values.endDate),
-  };
-  return (Object.keys(isValid) as ProjectField[]).filter(
-    (field) => !isValid[field],
-  );
-}
-
-export function isValidProject(values: ProjectFormValues) {
-  return (
-    getInvalidProjectFields(values).length === 0 &&
-    !hasMilestonesOutOfRange(values)
-  );
-}
-
 // Formularios
 
-/** Valores de edición de un proyecto guardado; `today` fija los desfases. */
-export function toProjectFormValues(
-  project: Project,
-  today: string,
-): ProjectFormValues {
+/** Valores de edición de un proyecto guardado; sin contacto, `clientId` es "". */
+export function toProjectFormValues(project: Project): ProjectFormValues {
   return {
     name: project.name,
-    clientId: project.clientId,
+    clientId: project.clientId ?? "",
     description: project.description,
     status: project.status,
     priority: project.priority,
-    startDate: toProjectDate(today, project.startInDays),
-    endDate: toProjectDate(today, project.endInDays),
+    startDate: project.startDate,
+    endDate: project.endDate,
     milestones: project.milestones.map((milestone, index) => ({
       key: `m${index + 1}`,
       name: milestone.name,
-      date: toProjectDate(today, milestone.dueInDays),
+      date: milestone.dueDate,
       done: milestone.done,
     })),
   };
