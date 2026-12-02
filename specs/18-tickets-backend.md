@@ -1,6 +1,6 @@
 # SPEC 18 — Backend de tickets
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 04, SPEC 12, SPEC 16, SPEC 17
 > **Fecha:** 2026-12-02
 > **Objetivo:** Que `/tickets`, `/tickets/new`, `/tickets/[id]` y los paneles de tickets de clientes y proyectos lean y guarden los tickets y su actividad en Neon mediante Prisma y Server Actions validadas con Zod.
@@ -415,45 +415,45 @@ Los pasos 5, 7 y 8 superan 50 líneas por los cambios en tipos y formularios; se
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `11_ticket_backend` está aplicada en la rama de ensayo de Neon.
-- [ ] Solo los `queries.ts` y `actions.ts` de `features/users`, `features/roles`, `features/settings`, `features/clients`, `features/projects` y `features/tickets`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo los seis `actions.ts` contienen `"use server"`.
-- [ ] Ningún archivo de `app/tickets` ni de `features/tickets` importa `data/` ni `features/projects/sample-utils`.
-- [ ] Ningún archivo de `features/tickets` importa de `features/clients`, salvo tipos.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Tras `npx prisma db seed`, `tickets` tiene 11 filas y `ticket_activity` 13. Ejecutarlo otra vez deja las mismas filas.
-- [ ] Justo después del seed, `/tickets` muestra 9 filas, "9 sin cerrar en 6 proyectos · 11 en total", los totales 4, 3, 2 y 2, y "Mostrando 9 de 11 tickets".
-- [ ] Antes de cargar, `/tickets` muestra "Cargando tickets…", sin errores de hidratación en consola.
-- [ ] Justo después del seed, #T-1048 muestra "Abierto hace 1 día y 2 horas por Andrea Valdés", "Vence mañana", 3 entradas de actividad y 2 tickets relacionados.
-- [ ] El alta muestra `#T-1052`.
-- [ ] Un alta completa en PRJ-021 redirige a `/tickets/<uuid>?created=1` con "Ticket #T-1052 creado.", la entrada "Martín Vidal abrió el ticket" y, al recargar `/tickets`, "12 en total".
-- [ ] "Crear y abrir otro" muestra el aviso con el código real, conserva proyecto, solicitante y tipo, y el alta pasa a mostrar el siguiente código.
-- [ ] Un proyecto creado en `/projects` aparece en el selector del alta y se le puede asignar un ticket.
-- [ ] Un nombre de 101 caracteres, una descripción de 2001, una espera de 256, una resolución de 1001 o una nota de 1001 muestran "Máximo N caracteres." y no llaman al servidor.
-- [ ] Enviar a `createTicket` desde DevTools el estado "Cerrado" o la prioridad "Crítica" devuelve un error de campo y la base no cambia.
-- [ ] En #T-1048, "Tomar" y guardar añade "Martín Vidal cambió el estado de Abierto a En curso · recién". Al recargar, se conserva.
-- [ ] En #T-1048, cerrar con una resolución de 10 caracteres muestra "#T-1048 cerrado. La resolución quedó en la actividad.", añade la entrada con "Resolución: …" y, en `/clients/<uuid de Andrea>`, la entrada "Se cerró el ticket #T-1048".
-- [ ] Enviar a `updateTicket` desde DevTools el cierre de un ticket abierto sin resolución devuelve un error de campo y la base no cambia.
-- [ ] Reabrir #T-1037 y guardar deja `resolution` en `NULL`.
-- [ ] Cambiar prioridad y nombre de #T-1050 y guardar añade, en este orden, "cambió la prioridad de Alta a Urgente" y "editó nombre".
-- [ ] Mover #T-1048 a PRJ-022 y guardar añade "movió el ticket de PRJ-021 a PRJ-022" y selecciona a Catalina Morales.
-- [ ] En #T-1049, escribir qué se espera y guardar conserva el texto al recargar.
-- [ ] "Agregar nota" añade la entrada sin guardar el formulario y, al recargar, sigue ahí.
-- [ ] Cerrar #T-1050 en el listado muestra "#T-1050 pasó de Abierto a Cerrado."; al recargar sigue cerrado. "Deshacer" lo devuelve a "Abierto" y añade otra entrada.
-- [ ] Con Javiera Contreras archivada en `/clients`, el alta no la ofrece como solicitante de PRJ-018 y la edición de #T-1046 la muestra con "(archivado)" y deja guardar. Enviar a `createTicket` su UUID desde DevTools devuelve "Ese contacto está archivado.".
-- [ ] Con PRJ-019 archivado, el alta no lo ofrece y la edición de #T-1040 lo muestra con "(archivado)" y deja guardar.
-- [ ] Un ticket cuyo proyecto se eliminó en `/projects` muestra "Sin proyecto" en el listado, en el grupo "Sin proyecto" y en la edición, y guardarlo sin elegir proyecto muestra el error de proyecto.
-- [ ] Un ticket cuyo solicitante se eliminó en `/clients` muestra "Sin solicitante", sus entradas muestran "Contacto eliminado", y guardarlo sin elegir muestra "Elige quién lo solicitó.". Un ticket con "Yo" sigue mostrando "Yo".
-- [ ] Eliminar el ticket creado muestra el aviso y el bloqueo del SPEC 04; al recargar `/tickets` no está, y `ticket_activity` no tiene filas suyas.
-- [ ] La edición de Andrea Valdés muestra #T-1048, #T-1044 y #T-1037; un ticket nuevo de Andrea aparece en ese panel al recargar.
-- [ ] PRJ-021 muestra 3 tickets en "Tickets del proyecto" y "Ver todos" abre `/tickets?project=<uuid>` con 3 filas en "Todos".
-- [ ] `/tickets/not-found` y `/tickets/00000000-0000-0000-0000-000000000000` muestran la página de ticket no encontrado.
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, `/tickets` muestra "No pudimos cargar los tickets." con "Reintentar", sin la URL.
-- [ ] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
-- [ ] `/dashboard` sigue mostrando los tickets de `data/tickets.ts`.
-- [ ] Con Playwright, `/tickets`, `/tickets/new`, `/tickets/[id]`, `/clients/[id]` y `/projects/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `11_ticket_backend` está aplicada en la rama de ensayo de Neon.
+- [x] Solo los `queries.ts` y `actions.ts` de `features/users`, `features/roles`, `features/settings`, `features/clients`, `features/projects` y `features/tickets`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo los seis `actions.ts` contienen `"use server"`.
+- [x] Ningún archivo de `app/tickets` ni de `features/tickets` importa `data/` ni `features/projects/sample-utils`.
+- [x] Ningún archivo de `features/tickets` importa de `features/clients`, salvo tipos.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Tras `npx prisma db seed`, `tickets` tiene 11 filas y `ticket_activity` 13. Ejecutarlo otra vez deja las mismas filas.
+- [x] Justo después del seed, `/tickets` muestra 9 filas, "9 sin cerrar en 6 proyectos · 11 en total", los totales 4, 3, 2 y 2, y "Mostrando 9 de 11 tickets".
+- [x] Antes de cargar, `/tickets` muestra "Cargando tickets…", sin errores de hidratación en consola.
+- [x] Justo después del seed, #T-1048 muestra "Abierto hace 1 día y 2 horas por Andrea Valdés", "Vence mañana", 3 entradas de actividad y 2 tickets relacionados.
+- [x] El alta muestra `#T-1052`.
+- [x] Un alta completa en PRJ-021 redirige a `/tickets/<uuid>?created=1` con "Ticket #T-1052 creado.", la entrada "Martín Vidal abrió el ticket" y, al recargar `/tickets`, "12 en total".
+- [x] "Crear y abrir otro" muestra el aviso con el código real, conserva proyecto, solicitante y tipo, y el alta pasa a mostrar el siguiente código.
+- [x] Un proyecto creado en `/projects` aparece en el selector del alta y se le puede asignar un ticket.
+- [x] Un nombre de 101 caracteres, una descripción de 2001, una espera de 256, una resolución de 1001 o una nota de 1001 muestran "Máximo N caracteres." y no llaman al servidor.
+- [x] Enviar a `createTicket` desde DevTools el estado "Cerrado" o la prioridad "Crítica" devuelve un error de campo y la base no cambia.
+- [x] En #T-1048, "Tomar" y guardar añade "Martín Vidal cambió el estado de Abierto a En curso · recién". Al recargar, se conserva.
+- [x] En #T-1048, cerrar con una resolución de 10 caracteres muestra "#T-1048 cerrado. La resolución quedó en la actividad.", añade la entrada con "Resolución: …" y, en `/clients/<uuid de Andrea>`, la entrada "Se cerró el ticket #T-1048".
+- [x] Enviar a `updateTicket` desde DevTools el cierre de un ticket abierto sin resolución devuelve un error de campo y la base no cambia.
+- [x] Reabrir #T-1037 y guardar deja `resolution` en `NULL`.
+- [x] Cambiar prioridad y nombre de #T-1050 y guardar añade, en este orden, "cambió la prioridad de Alta a Urgente" y "editó nombre".
+- [x] Mover #T-1048 a PRJ-022 y guardar añade "movió el ticket de PRJ-021 a PRJ-022" y selecciona a Catalina Morales.
+- [x] En #T-1049, escribir qué se espera y guardar conserva el texto al recargar.
+- [x] "Agregar nota" añade la entrada sin guardar el formulario y, al recargar, sigue ahí.
+- [x] Cerrar #T-1050 en el listado muestra "#T-1050 pasó de Abierto a Cerrado."; al recargar sigue cerrado. "Deshacer" lo devuelve a "Abierto" y añade otra entrada.
+- [x] Con Javiera Contreras archivada en `/clients`, el alta no la ofrece como solicitante de PRJ-018 y la edición de #T-1046 la muestra con "(archivado)" y deja guardar. Enviar a `createTicket` su UUID desde DevTools devuelve "Ese contacto está archivado.".
+- [x] Con PRJ-019 archivado, el alta no lo ofrece y la edición de #T-1040 lo muestra con "(archivado)" y deja guardar.
+- [x] Un ticket cuyo proyecto se eliminó en `/projects` muestra "Sin proyecto" en el listado, en el grupo "Sin proyecto" y en la edición, y guardarlo sin elegir proyecto muestra el error de proyecto.
+- [x] Un ticket cuyo solicitante se eliminó en `/clients` muestra "Sin solicitante", sus entradas muestran "Contacto eliminado", y guardarlo sin elegir muestra "Elige quién lo solicitó.". Un ticket con "Yo" sigue mostrando "Yo".
+- [x] Eliminar el ticket creado muestra el aviso y el bloqueo del SPEC 04; al recargar `/tickets` no está, y `ticket_activity` no tiene filas suyas.
+- [x] La edición de Andrea Valdés muestra #T-1048, #T-1044 y #T-1037; un ticket nuevo de Andrea aparece en ese panel al recargar.
+- [x] PRJ-021 muestra 3 tickets en "Tickets del proyecto" y "Ver todos" abre `/tickets?project=<uuid>` con 3 filas en "Todos".
+- [x] `/tickets/not-found` y `/tickets/00000000-0000-0000-0000-000000000000` muestran la página de ticket no encontrado.
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, `/tickets` muestra "No pudimos cargar los tickets." con "Reintentar", sin la URL.
+- [x] Con la base caída tras cargar la edición, "Guardar cambios" muestra "No pudimos guardar los cambios. Inténtalo de nuevo." y conserva lo escrito.
+- [x] `/dashboard` sigue mostrando los tickets de `data/tickets.ts`.
+- [x] Con Playwright, `/tickets`, `/tickets/new`, `/tickets/[id]`, `/clients/[id]` y `/projects/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
 
 ## Decisiones
 
