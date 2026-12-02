@@ -8,7 +8,11 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, WarningIcon } from "@/components/icons";
 import { TONE_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
-import { updateProject } from "@/features/projects/actions";
+import {
+  archiveProject,
+  unarchiveProject,
+  updateProject,
+} from "@/features/projects/actions";
 import { ProjectDangerZone } from "@/features/projects/components/project-danger-zone";
 import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
 import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
@@ -163,6 +167,8 @@ function EditForm({
     null,
   );
   const [saving, startSaving] = useTransition();
+  const [actionError, setActionError] = useState("");
+  const [archivePending, startArchive] = useTransition();
 
   const changes = getChanges(values, original);
   const codes = getClientCodes(values, reason, projects, project.id);
@@ -227,9 +233,28 @@ function EditForm({
     setTried(false);
   }
 
+  /**
+   * Archiva o restaura en la base. Solo cambian la etiqueta, el aviso y el
+   * historial: los cambios sin guardar del formulario se conservan.
+   */
   function toggleArchive() {
-    setNotice(archived ? "Proyecto restaurado." : "Proyecto archivado.");
-    setArchived(!archived);
+    if (archivePending) return;
+    const restoring = archived;
+    setActionError("");
+    startArchive(async () => {
+      const result = await (restoring ? unarchiveProject : archiveProject)(
+        project.id,
+      );
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      setArchived(
+        result.project ? result.project.archivedAt !== null : !restoring,
+      );
+      setHistory((current) => [...(result.entries ?? []), ...current]);
+      setNotice(restoring ? "Proyecto restaurado." : "Proyecto archivado.");
+    });
   }
 
   function deleteProject() {
@@ -343,6 +368,12 @@ function EditForm({
         <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
+      {actionError && !archivePending && (
+        <Alert variant="danger" onClose={() => setActionError("")}>
+          {actionError}
+        </Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
@@ -408,6 +439,7 @@ function EditForm({
             archived={archived}
             ticketCount={getTicketsByProject(project.id).length}
             disabled={deleted}
+            archivePending={archivePending}
             onToggleArchive={toggleArchive}
             onDelete={deleteProject}
           />

@@ -3,7 +3,11 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { CREATED_ACTIVITY_TEXT } from "@/features/projects/constants";
+import {
+  ARCHIVED_ACTIVITY_TEXT,
+  CREATED_ACTIVITY_TEXT,
+  RESTORED_ACTIVITY_TEXT,
+} from "@/features/projects/constants";
 import {
   PROJECT_ACTIVITY_SELECT,
   PROJECT_SELECT,
@@ -283,4 +287,67 @@ export async function updateProject(
 
   if (result.wrote) revalidateProjects();
   return { ok: true, project: result.project, entries: result.entries };
+}
+
+/**
+ * Archiva o restaura, con su entrada en el historial, en una transacción.
+ * Si ya estaba en ese estado, devuelve el proyecto sin escribir.
+ */
+async function setArchived(
+  action: string,
+  id: string,
+  archive: boolean,
+): Promise<ProjectActionResult> {
+  const parsedId = projectIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: PROJECT_GONE };
+  const projectId = parsedId.data;
+
+  let result: { project: Project; entries: ProjectActivity[] };
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.project.findUnique({
+        where: { id_project: projectId },
+        select: PROJECT_SELECT,
+      });
+      if (!row) throw new ProjectGoneError();
+      if ((row.archived_at !== null) === archive) {
+        return { project: toProject(row), entries: [] };
+      }
+
+      const now = new Date();
+      const updated = await tx.project.update({
+        where: { id_project: projectId },
+        data: { archived_at: archive ? now : null },
+        select: PROJECT_SELECT,
+      });
+      const entry = await tx.project_activity.create({
+        data: {
+          id_project: projectId,
+          action: archive ? "archived" : "restored",
+          text: archive ? ARCHIVED_ACTIVITY_TEXT : RESTORED_ACTIVITY_TEXT,
+          created_at: now,
+        },
+        select: PROJECT_ACTIVITY_SELECT,
+      });
+      return {
+        project: toProject(updated),
+        entries: [toProjectActivity(entry)],
+      };
+    });
+  } catch (error) {
+    return handleWriteError(action, error);
+  }
+
+  if (result.entries.length > 0) revalidateProjects();
+  return { ok: true, ...result };
+}
+
+export async function archiveProject(id: string): Promise<ProjectActionResult> {
+  return setArchived("archiveProject", id, true);
+}
+
+export async function unarchiveProject(
+  id: string,
+): Promise<ProjectActionResult> {
+  return setArchived("unarchiveProject", id, false);
 }

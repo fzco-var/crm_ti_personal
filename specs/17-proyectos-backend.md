@@ -210,7 +210,7 @@ export interface SampleProject {
 - Un proyecto con `clientId` nulo o con un contacto que no está en la lista tiene contacto "" y empresa "". Ordenado por cliente, va al final.
 - `getProjectsByClient` ignora los proyectos archivados.
 - `isOverdue(project, today)`, `isDueSoon(project, today)` y `getEndText(project, today)` calculan los días hasta `endDate` con `getDaysUntil`. Los textos no cambian.
-- `formatHistoryEntry(entry, today)` recibe un `ProjectActivity`: los días desde la fecha UTC de `createdAt` hasta `today`; 0 se muestra como "ahora" y el resto con `formatDate`, como hoy.
+- `formatHistoryEntry(entry, today)` recibe un `ProjectActivity`: los días desde la fecha local del navegador de `createdAt` (la misma zona que `useToday`) hasta `today`; 0 se muestra como "ahora" y el resto con `formatDate`, como hoy. Con la fecha UTC, de noche en Chile lo recién guardado mostraría la fecha del día siguiente.
 - `formatProjectCode(number)` arma "PRJ-021".
 - `getNextProjectCode(projects)` devuelve `formatProjectCode` del mayor número de la lista más uno, contando los archivados.
 - `toProjectFormValues(project)` deja de recibir `today`: copia las fechas. `clientId` nulo pasa a `""`.

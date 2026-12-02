@@ -31,6 +31,8 @@ export const PROJECT_MAX_MILESTONES = 50;
 
 // El autor no se guarda: sin sesión real siempre sería Martín Vidal.
 export const CREATED_ACTIVITY_TEXT = "Proyecto creado por Martín Vidal";
+export const ARCHIVED_ACTIVITY_TEXT = "Proyecto archivado";
+export const RESTORED_ACTIVITY_TEXT = "Proyecto restaurado";
 
 export const PROJECT_STATUS_TONES: Record<ProjectStatus, Tone> = {
   Planificado: "gray",

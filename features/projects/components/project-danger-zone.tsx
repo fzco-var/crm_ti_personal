@@ -11,19 +11,22 @@ function getDeleteWarning(ticketCount: number) {
 }
 
 /**
- * Archivar y restaurar solo cambian el estado local. Eliminar pide
- * confirmación en el mismo sitio: dos pulsaciones.
+ * Archivar y restaurar guardan en la base; el botón queda desactivado
+ * mientras espera (`archivePending`). Eliminar pide confirmación en el mismo
+ * sitio: dos pulsaciones.
  */
 export function ProjectDangerZone({
   archived,
   ticketCount,
   disabled,
+  archivePending = false,
   onToggleArchive,
   onDelete,
 }: {
   archived: boolean;
   ticketCount: number;
   disabled: boolean;
+  archivePending?: boolean;
   onToggleArchive: () => void;
   onDelete: () => void;
 }) {
@@ -58,7 +61,7 @@ export function ProjectDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger"
-          disabled={disabled}
+          disabled={disabled || archivePending}
           onClick={onToggleArchive}
         >
           {archived ? "Restaurar" : "Archivar"}
