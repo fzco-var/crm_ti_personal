@@ -6,7 +6,10 @@ import { projects } from "@/data/projects";
 import type { SampleProject } from "@/features/projects/types/project";
 import { TicketStatusSelect } from "@/features/tickets/components/ticket-status-select";
 import { TICKET_STATUSES } from "@/features/tickets/constants";
-import type { Ticket, TicketStatus } from "@/features/tickets/types/ticket";
+import type {
+  SampleTicket,
+  TicketStatus,
+} from "@/features/tickets/types/ticket";
 import { formatHoursAgo } from "@/features/tickets/utils";
 
 export type SortKey = "title" | "project" | "status";
@@ -29,37 +32,41 @@ const PROJECTS_BY_ID = new Map(
 );
 
 /** Todo ticket de ejemplo apunta a un proyecto de `data/projects.ts`. */
-function getProject({ projectId }: Ticket) {
+function getProject({ projectId }: SampleTicket) {
   return PROJECTS_BY_ID.get(projectId) as SampleProject;
 }
 
-function compareStatus(a: Ticket, b: Ticket) {
+function compareStatus(a: SampleTicket, b: SampleTicket) {
   return TICKET_STATUSES.indexOf(a.status) - TICKET_STATUSES.indexOf(b.status);
 }
 
-function compareProject(a: Ticket, b: Ticket) {
+function compareProject(a: SampleTicket, b: SampleTicket) {
   return getProject(a).code.localeCompare(getProject(b).code);
 }
 
 /** Desempata por la última actualización, la más reciente primero. */
 function sortTickets(
-  tickets: Ticket[],
+  tickets: SampleTicket[],
   { key, direction }: TicketsSort,
-  getHoursAgo: (ticket: Ticket) => number,
+  getHoursAgo: (ticket: SampleTicket) => number,
 ) {
-  const byUpdate = (a: Ticket, b: Ticket) => getHoursAgo(a) - getHoursAgo(b);
+  const byUpdate = (a: SampleTicket, b: SampleTicket) =>
+    getHoursAgo(a) - getHoursAgo(b);
   const compare = {
-    title: (a: Ticket, b: Ticket) => a.title.localeCompare(b.title, "es"),
-    project: (a: Ticket, b: Ticket) => compareProject(a, b) || byUpdate(a, b),
-    status: (a: Ticket, b: Ticket) => compareStatus(a, b) || byUpdate(a, b),
+    title: (a: SampleTicket, b: SampleTicket) =>
+      a.title.localeCompare(b.title, "es"),
+    project: (a: SampleTicket, b: SampleTicket) =>
+      compareProject(a, b) || byUpdate(a, b),
+    status: (a: SampleTicket, b: SampleTicket) =>
+      compareStatus(a, b) || byUpdate(a, b),
   }[key];
   const sign = direction === "ascending" ? 1 : -1;
   return [...tickets].sort((a, b) => compare(a, b) * sign);
 }
 
 /** Por código de proyecto y, dentro de cada uno, por estado. */
-function groupByProject(tickets: Ticket[]) {
-  const groups = new Map<string, Ticket[]>();
+function groupByProject(tickets: SampleTicket[]) {
+  const groups = new Map<string, SampleTicket[]>();
   const sorted = [...tickets].sort(
     (a, b) => compareProject(a, b) || compareStatus(a, b),
   );
@@ -73,8 +80,8 @@ function groupByProject(tickets: Ticket[]) {
 }
 
 type RowProps = {
-  getHoursAgo: (ticket: Ticket) => number;
-  onStatusChange: (ticket: Ticket, status: TicketStatus) => void;
+  getHoursAgo: (ticket: SampleTicket) => number;
+  onStatusChange: (ticket: SampleTicket, status: TicketStatus) => void;
 };
 
 /**
@@ -90,13 +97,13 @@ export function TicketsTable({
   onSortChange,
   onStatusChange,
 }: {
-  tickets: Ticket[];
-  allTickets: Ticket[];
+  tickets: SampleTicket[];
+  allTickets: SampleTicket[];
   updatedIds: ReadonlySet<string>;
   view: TicketsView;
   sort: TicketsSort;
   onSortChange: (sort: TicketsSort) => void;
-  onStatusChange: (ticket: Ticket, status: TicketStatus) => void;
+  onStatusChange: (ticket: SampleTicket, status: TicketStatus) => void;
 }) {
   const rowProps: RowProps = {
     getHoursAgo: (ticket) =>
@@ -190,7 +197,7 @@ function ProjectGroup({
   tickets,
   allTickets,
   ...rowProps
-}: RowProps & { tickets: Ticket[]; allTickets: Ticket[] }) {
+}: RowProps & { tickets: SampleTicket[]; allTickets: SampleTicket[] }) {
   const project = getProject(tickets[0]);
   const projectTickets = allTickets.filter(
     ({ projectId }) => projectId === project.id,
@@ -235,7 +242,7 @@ function TicketRow({
   ticket,
   getHoursAgo,
   onStatusChange,
-}: RowProps & { ticket: Ticket }) {
+}: RowProps & { ticket: SampleTicket }) {
   const project = getProject(ticket);
   const hoursAgo = getHoursAgo(ticket);
   const closed = ticket.status === "Cerrado";

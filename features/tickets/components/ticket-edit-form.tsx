@@ -27,7 +27,7 @@ import {
   TICKET_TYPES,
 } from "@/features/tickets/constants";
 import type {
-  Ticket,
+  SampleTicket,
   TicketFormErrors,
   TicketFormValues,
   TicketStatus,
@@ -67,7 +67,7 @@ const CHANGE_LABELS: [keyof TicketFormValues, string][] = [
   ["dueDate", "fecha límite"],
 ];
 
-function toFormValues(ticket: Ticket, today: string): TicketFormValues {
+function toFormValues(ticket: SampleTicket, today: string): TicketFormValues {
   return {
     title: ticket.title,
     type: ticket.type,
@@ -116,7 +116,7 @@ function getChanges(
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * La fecha límite depende del día del navegador: sin él, no hay formulario.
  */
-export function TicketEditForm({ ticket }: { ticket: Ticket }) {
+export function TicketEditForm({ ticket }: { ticket: SampleTicket }) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -132,7 +132,7 @@ export function TicketEditForm({ ticket }: { ticket: Ticket }) {
   return <EditForm key={bfcacheId} ticket={ticket} today={today} />;
 }
 
-function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
+function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
   const [original, setOriginal] = useState(() => toFormValues(ticket, today));
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
@@ -304,7 +304,7 @@ function EditHeader({
   disabled,
   onStatusChange,
 }: {
-  ticket: Ticket;
+  ticket: SampleTicket;
   original: TicketFormValues;
   status: TicketStatus;
   canSave: boolean;

@@ -22,7 +22,10 @@ import {
   TICKET_STATUSES,
   TICKET_STATUS_TONES,
 } from "@/features/tickets/constants";
-import type { Ticket, TicketStatus } from "@/features/tickets/types/ticket";
+import type {
+  SampleTicket,
+  TicketStatus,
+} from "@/features/tickets/types/ticket";
 import { normalizeText } from "@/lib/text";
 
 type StatusFilter = TicketStatus | "Sin cerrar" | "Todos";
@@ -46,11 +49,11 @@ const PROJECT_OPTIONS = [...projects].sort((a, b) =>
 
 /** Estados cambiados en el listado; "Deshacer" vuelve a la versión anterior. */
 interface ListState {
-  tickets: Ticket[];
+  tickets: SampleTicket[];
   updatedIds: ReadonlySet<string>;
 }
 
-function filterByStatus(tickets: Ticket[], filter: StatusFilter) {
+function filterByStatus(tickets: SampleTicket[], filter: StatusFilter) {
   if (filter === "Todos") return tickets;
   if (filter === "Sin cerrar") {
     return tickets.filter(({ status }) => status !== "Cerrado");
@@ -58,7 +61,7 @@ function filterByStatus(tickets: Ticket[], filter: StatusFilter) {
   return tickets.filter(({ status }) => status === filter);
 }
 
-function matchesSearch(ticket: Ticket, search: string) {
+function matchesSearch(ticket: SampleTicket, search: string) {
   const query = normalizeText(search);
   if (!query) return true;
   const project = projects.find(({ id }) => id === ticket.projectId);
@@ -73,7 +76,7 @@ function plural(count: number, singular: string, pluralText: string) {
   return `${count} ${count === 1 ? singular : pluralText}`;
 }
 
-function getSummary(tickets: Ticket[]) {
+function getSummary(tickets: SampleTicket[]) {
   if (tickets.length === 0) return "Todavía no hay tickets.";
   const open = filterByStatus(tickets, "Sin cerrar");
   const projectCount = new Set(open.map(({ projectId }) => projectId)).size;
@@ -85,7 +88,7 @@ export function TicketsList({
   tickets,
   projectId: initialProjectId,
 }: {
-  tickets: Ticket[];
+  tickets: SampleTicket[];
   projectId?: string;
 }) {
   const [list, setList] = useState<ListState>({
@@ -121,7 +124,7 @@ export function TicketsList({
     setUndoState(null);
   }
 
-  function changeStatus(ticket: Ticket, status: TicketStatus) {
+  function changeStatus(ticket: SampleTicket, status: TicketStatus) {
     if (status === ticket.status) return;
     setUndoState(list);
     setList({

@@ -2,7 +2,8 @@ export type TicketStatus = "Abierto" | "En curso" | "En espera" | "Cerrado";
 export type TicketType = "Bug" | "Mejora" | "Cambio" | "Consulta";
 export type TicketPriority = "Baja" | "Media" | "Alta" | "Urgente";
 
-export interface TicketActivity {
+// Entrada de actividad de data/tickets.ts, con desfase en horas.
+export interface SampleTicketActivity {
   author: string;
   initials: string;
   isOwn: boolean; // la escribió el usuario del CRM
@@ -11,7 +12,8 @@ export interface TicketActivity {
   text: string; // puede ser ""
 }
 
-export interface Ticket {
+// Ticket de data/tickets.ts: el seed y el dashboard.
+export interface SampleTicket {
   id: string; // UUID
   code: string; // "#T-1048"
   title: string;
@@ -23,7 +25,7 @@ export interface Ticket {
   priority: TicketPriority;
   dueInDays: number | null; // desfase respecto a hoy
   waitingFor: string;
-  activity: TicketActivity[]; // de la más reciente a la más antigua
+  activity: SampleTicketActivity[]; // de la más reciente a la más antigua
 }
 
 // Valores editables; el alta admite `projectId` vacío.

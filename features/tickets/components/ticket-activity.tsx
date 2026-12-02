@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { findProjectById } from "@/features/projects/sample-utils";
 import type {
-  TicketActivity as ActivityEntry,
+  SampleTicketActivity as ActivityEntry,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
 import { formatHoursAgo } from "@/features/tickets/utils";

@@ -1,6 +1,6 @@
 import { tickets } from "@/data/tickets";
 import type {
-  Ticket,
+  SampleTicket,
   TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
@@ -116,7 +116,7 @@ function getWords(text: string) {
 export function findDuplicateTicket(
   title: string,
   projectId: string,
-): Ticket | undefined {
+): SampleTicket | undefined {
   const words = getWords(title);
   const keywords = words.filter((word) => word.length > 3);
   if (keywords.length === 0) return undefined;

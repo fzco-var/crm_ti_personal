@@ -9,8 +9,8 @@ import {
 } from "@/features/projects/sample-utils";
 import { TICKET_STATUS_TONES } from "@/features/tickets/constants";
 import type {
-  Ticket,
-  TicketActivity,
+  SampleTicket,
+  SampleTicketActivity,
   TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
@@ -30,10 +30,10 @@ export function TicketSidebar({
   savedStatus,
   activity,
 }: {
-  ticket: Ticket;
+  ticket: SampleTicket;
   values: TicketFormValues;
   savedStatus: TicketStatus;
-  activity: TicketActivity[];
+  activity: SampleTicketActivity[];
 }) {
   const project = findProjectById(values.projectId);
   const opening = ticket.activity[ticket.activity.length - 1];
