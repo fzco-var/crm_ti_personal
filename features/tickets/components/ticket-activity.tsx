@@ -2,8 +2,6 @@
 
 import { useId, useState } from "react";
 import { FieldError } from "@/components/form-field";
-import type { Project } from "@/features/projects/types/project";
-import { findProject } from "@/features/tickets/components/project-fields";
 import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
 import { TICKET_MAX_LENGTH } from "@/features/tickets/constants";
 import {
@@ -23,13 +21,6 @@ export interface TicketChange {
   label: string;
 }
 
-// Los campos con entrada propia; el resto va en "editó …".
-const OWN_ENTRY_FIELDS: (keyof TicketFormValues)[] = [
-  "status",
-  "priority",
-  "projectId",
-];
-
 /** Las entradas del usuario del CRM son de Martín Vidal, como en el menú. */
 function createOwnEntry(
   kind: TicketActivityKind,
@@ -46,67 +37,6 @@ function createOwnEntry(
     text,
     createdAt: new Date().toISOString(),
   };
-}
-
-function getStatusText(values: TicketFormValues) {
-  if (values.status === "Cerrado") {
-    return `Resolución: ${values.resolution.trim()}`;
-  }
-  if (values.status === "En espera" && values.waitingFor.trim()) {
-    return `Esperando: ${values.waitingFor.trim()}`;
-  }
-  return "";
-}
-
-/** Entradas al guardar, de la más reciente a la más antigua. */
-export function getSaveEntries(
-  projects: Project[],
-  values: TicketFormValues,
-  original: TicketFormValues,
-  changes: TicketChange[],
-): ActivityEntry[] {
-  const changed = new Set(changes.map(({ field }) => field));
-  const entries: ActivityEntry[] = [];
-
-  if (changed.has("status")) {
-    entries.push(
-      createOwnEntry(
-        "status_changed",
-        `cambió el estado de ${original.status} a ${values.status}`,
-        getStatusText(values),
-      ),
-    );
-  }
-  if (changed.has("priority")) {
-    entries.push(
-      createOwnEntry(
-        "priority_changed",
-        `cambió la prioridad de ${original.priority} a ${values.priority}`,
-      ),
-    );
-  }
-  if (changed.has("projectId")) {
-    const from = findProject(projects, original.projectId)?.code;
-    const to = findProject(projects, values.projectId)?.code;
-    entries.push(
-      createOwnEntry(
-        "moved",
-        from ? `movió el ticket de ${from} a ${to}` : `movió el ticket a ${to}`,
-      ),
-    );
-  }
-  const others = changes.filter(
-    ({ field }) => !OWN_ENTRY_FIELDS.includes(field),
-  );
-  if (others.length > 0) {
-    entries.push(
-      createOwnEntry(
-        "edited",
-        `editó ${others.map(({ label }) => label).join(", ")}`,
-      ),
-    );
-  }
-  return entries.reverse();
 }
 
 /** "Agregar nota" actúa al instante, sin guardar el formulario. */

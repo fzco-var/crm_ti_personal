@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
@@ -18,7 +18,6 @@ import {
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import {
-  getSaveEntries,
   TicketActivity,
   type TicketChange,
 } from "@/features/tickets/components/ticket-activity";
@@ -38,15 +37,22 @@ import type {
   TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
-import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
+import {
+  getTicketServerCodes,
+  translateTicketErrors,
+  type TicketServerResult,
+} from "@/features/tickets/components/ticket-errors";
+import { updateTicket } from "@/features/tickets/actions";
 import {
   hasTicketFieldErrors,
+  toTicketInput,
   validateUpdateTicket,
 } from "@/features/tickets/schemas";
 import {
   findOpening,
   formatDuration,
   getHoursSince,
+  isWaitingChanged,
   toTicketFormValues,
 } from "@/features/tickets/utils";
 
@@ -78,18 +84,6 @@ const CHANGE_LABELS: [keyof TicketFormValues, string][] = [
   ["dueDate", "fecha límite"],
 ];
 
-/** Si cambia el estado, la espera no cuenta como cambio aparte. */
-function isWaitingModified(
-  values: TicketFormValues,
-  original: TicketFormValues,
-) {
-  return (
-    values.status === original.status &&
-    values.status === "En espera" &&
-    values.waitingFor !== original.waitingFor
-  );
-}
-
 function getChanges(
   values: TicketFormValues,
   original: TicketFormValues,
@@ -103,7 +97,8 @@ function getChanges(
         ? `estado (${original.status} → ${values.status})`
         : label,
   }));
-  return isWaitingModified(values, original)
+  // Si cambia el estado, la espera no cuenta como cambio aparte.
+  return isWaitingChanged(original, values)
     ? [...changes, { field: "waitingFor", label: "espera" }]
     : changes;
 }
@@ -150,6 +145,13 @@ function getOpening(ticket: Ticket, activity: ActivityEntry[]) {
   };
 }
 
+/** "Abierto hace 1 día y 2 horas por …"; antes de la primera hora, "recién". */
+function getOpenedText(opening: { at: string; by: string }, now: number) {
+  const hours = getHoursSince(opening.at, now);
+  const since = hours < 1 ? "recién" : `hace ${formatDuration(hours)}`;
+  return `Abierto ${since} por ${opening.by}`;
+}
+
 function EditForm({
   ticket,
   activity: initialActivity,
@@ -170,11 +172,18 @@ function EditForm({
   const [createdNotice, setCreatedNotice] = useState(created);
   const [activity, setActivity] = useState(initialActivity);
   const [deleted, setDeleted] = useState(false);
+  const [serverResult, setServerResult] = useState<TicketServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
   const opening = getOpening(ticket, initialActivity);
 
   const changes = getChanges(values, original);
   const codes = validateUpdateTicket(values, original.status);
-  const errors = translateTicketErrors(codes, { mode: "edit", tried });
+  const errors = translateTicketErrors(
+    { ...getTicketServerCodes(serverResult, values), ...codes },
+    { mode: "edit", tried },
+  );
   const missingResolution = codes.resolution === "tooShort";
   const isValid = !hasTicketFieldErrors(codes);
 
@@ -186,30 +195,51 @@ function EditForm({
     }
   }
 
+  /**
+   * Valida en el navegador y, si pasa, guarda. El ticket devuelto pasa a ser
+   * lo guardado y las entradas nuevas aparecen arriba en "Actividad". Si
+   * falla, lo escrito se conserva.
+   */
   function save() {
+    if (pending) return;
     if (!isValid) {
       setTried(true);
       return;
     }
-    const closed = values.status === "Cerrado" && original.status !== "Cerrado";
-    const saved: TicketFormValues = {
-      ...values,
-      resolution: "",
-      waitingFor: values.status === "En espera" ? values.waitingFor : "",
-    };
-    setActivity([
-      ...getSaveEntries(projects, values, original, changes),
-      ...activity,
-    ]);
-    setOriginal(saved);
-    setValues(saved);
-    setTried(false);
-    setCreatedNotice(false);
-    setNotice(
-      closed
-        ? `${ticket.code} cerrado. La resolución quedó en la actividad.`
-        : `Cambios guardados (${changes.length}).`,
-    );
+    const submitted = values;
+    const count = changes.length;
+    const closed =
+      submitted.status === "Cerrado" && original.status !== "Cerrado";
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await updateTicket({
+        id: ticket.id,
+        ...toTicketInput(submitted),
+        resolution: submitted.resolution,
+      });
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      if (result.ticket) {
+        const saved = toTicketFormValues(result.ticket);
+        setOriginal(saved);
+        setValues(saved);
+      }
+      const entries = result.entries ?? [];
+      setActivity((current) => [...entries, ...current]);
+      setTried(false);
+      setCreatedNotice(false);
+      setNotice(
+        closed
+          ? `${ticket.code} cerrado. La resolución quedó en la actividad.`
+          : `Cambios guardados (${count}).`,
+      );
+    });
   }
 
   function deleteTicket() {
@@ -235,11 +265,12 @@ function EditForm({
       <EditHeader
         ticket={ticket}
         project={findProject(projects, original.projectId)}
-        openedText={`Abierto hace ${formatDuration(getHoursSince(opening.at, now))} por ${opening.by}`}
+        openedText={getOpenedText(opening, now)}
         original={original}
         status={values.status}
-        canSave={changes.length > 0 && !deleted}
-        disabled={deleted}
+        canSave={changes.length > 0 && !deleted && !pending}
+        pending={pending}
+        disabled={deleted || pending}
         onStatusChange={(status) => change({ status })}
       />
 
@@ -258,7 +289,7 @@ function EditForm({
           <button
             type="button"
             className="crm-btn crm-btn-sm crm-btn-secondary"
-            disabled={deleted}
+            disabled={deleted || pending}
             onClick={discard}
           >
             Descartar
@@ -285,6 +316,10 @@ function EditForm({
         </Alert>
       )}
 
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           {missingResolution
@@ -297,14 +332,14 @@ function EditForm({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <fieldset
             role="presentation"
-            disabled={deleted}
+            disabled={deleted || pending}
             className="flex min-w-0 flex-col gap-6"
           >
             <StatusFields
               values={values}
               errors={errors}
               original={original}
-              waitingModified={isWaitingModified(values, original)}
+              waitingModified={isWaitingChanged(original, values)}
               today={today}
               onChange={change}
             />
@@ -350,6 +385,7 @@ function EditHeader({
   original,
   status,
   canSave,
+  pending,
   disabled,
   onStatusChange,
 }: {
@@ -360,6 +396,8 @@ function EditHeader({
   original: TicketFormValues;
   status: TicketStatus;
   canSave: boolean;
+  /** Mientras guarda: "Guardando…". */
+  pending: boolean;
   disabled: boolean;
   onStatusChange: (status: TicketStatus) => void;
 }) {
@@ -429,7 +467,7 @@ function EditHeader({
             disabled={!canSave}
           >
             <CheckIcon />
-            Guardar cambios
+            {pending ? "Guardando…" : "Guardar cambios"}
           </button>
         </div>
       </div>

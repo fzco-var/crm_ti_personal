@@ -3,16 +3,31 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { TICKET_SELECT, toTicket } from "@/features/tickets/queries";
+import { formatProjectCode } from "@/features/projects/utils";
+import {
+  TICKET_ACTIVITY_SELECT,
+  TICKET_SELECT,
+  toTicket,
+  toTicketActivity,
+} from "@/features/tickets/queries";
 import {
   createTicketSchema,
   getTicketFieldErrors,
   hasTicketFieldErrors,
+  isMissingResolution,
+  ticketIdSchema,
+  updateTicketSchema,
   type CreateTicketInput,
   type TicketFieldErrors,
   type TicketFields,
+  type UpdateTicketInput,
 } from "@/features/tickets/schemas";
-import type { TicketActionResult } from "@/features/tickets/types/ticket";
+import type {
+  Ticket,
+  TicketActionResult,
+  TicketActivity,
+} from "@/features/tickets/types/ticket";
+import { getUpdateEntries, toTicketFormValues } from "@/features/tickets/utils";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import { db } from "@/lib/db";
 
@@ -20,6 +35,7 @@ import { db } from "@/lib/db";
 // sesión, así que solo se usan en local y en preview.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+const TICKET_GONE = "Este ticket ya no existe.";
 
 /**
  * Los errores de campo van como códigos. Uno sin campo (una clave de más o
@@ -49,10 +65,24 @@ class FieldErrorsThrown extends Error {
   }
 }
 
-/** Los errores de campo o el genérico, que se registra. */
+/** Lanzado dentro de una transacción si el ticket ya no existe. */
+class TicketGoneError extends Error {}
+
+/**
+ * Los errores de campo, el ticket que ya no existe (`P2025`: la fila
+ * desapareció entre la lectura y la escritura) o el genérico, que se
+ * registra.
+ */
 function handleWriteError(action: string, error: unknown): TicketActionResult {
   if (error instanceof FieldErrorsThrown) {
     return { ok: false, fieldErrors: error.fieldErrors };
+  }
+  if (
+    error instanceof TicketGoneError ||
+    (error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025")
+  ) {
+    return { ok: false, formError: TICKET_GONE };
   }
   logError(action, error);
   return { ok: false, formError: SAVE_ERROR };
@@ -170,4 +200,112 @@ export async function createTicket(
   // Fuera del try: `redirect` lanza para navegar.
   if (!createAnother) redirect(`/tickets/${ticket.id}?created=1`);
   return { ok: true, ticket };
+}
+
+/** Los códigos de los proyectos guardado y elegido, para "movió el ticket…". */
+async function findProjectCodes(tx: Prisma.TransactionClient, ids: string[]) {
+  const rows = await tx.project.findMany({
+    where: { id_project: { in: ids.filter(Boolean) } },
+    select: { id_project: true, number_project: true },
+  });
+  return rows.map((row) => ({
+    id: row.id_project,
+    code: formatProjectCode(row.number_project),
+  }));
+}
+
+/**
+ * Compara con lo guardado, no con lo que el formulario cree que había: la
+ * actividad solo dice lo que de verdad cambió. Si nada cambió, devuelve el
+ * ticket sin escribir. Si no, en una transacción escribe las entradas, cada
+ * una un milisegundo antes que la anterior para que el orden por fecha sea
+ * el de la pantalla, y actualiza el ticket. Al cerrar, también escribe
+ * "Se cerró el ticket …" en el historial del solicitante.
+ */
+export async function updateTicket(
+  input: UpdateTicketInput,
+): Promise<TicketActionResult> {
+  const parsedId = ticketIdSchema.safeParse(
+    (input as { id?: unknown } | null)?.id,
+  );
+  if (!parsedId.success) return { ok: false, formError: TICKET_GONE };
+  const parsed = updateTicketSchema.safeParse(input);
+  if (!parsed.success) return invalid(getTicketFieldErrors(parsed.error));
+  const { id, ...values } = parsed.data;
+
+  // `wrote` es falso si nada cambió: sin escritura no hay que revalidar.
+  let result: { ticket: Ticket; entries: TicketActivity[]; wrote: boolean };
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.tickets.findUnique({
+        where: { id_ticket: id },
+        select: TICKET_SELECT,
+      });
+      if (!row) throw new TicketGoneError();
+      const current = toTicket(row);
+      const saved = toTicketFormValues(current);
+      if (isMissingResolution(values, saved.status)) {
+        throw new FieldErrorsThrown({ resolution: "tooShort" });
+      }
+      const projects = await findProjectCodes(tx, [
+        saved.projectId,
+        values.projectId,
+      ]);
+      const changes = getUpdateEntries(projects, saved, values);
+      if (changes.length === 0) {
+        return { ticket: current, entries: [], wrote: false };
+      }
+
+      await checkProject(tx, values.projectId, current.projectId);
+      await checkRequester(tx, values.requesterId, current.requesterId);
+
+      const now = Date.now();
+      const entries: TicketActivity[] = [];
+      for (const [position, change] of changes.entries()) {
+        const entry = await tx.ticket_activity.create({
+          data: {
+            id_ticket: id,
+            id_user: CURRENT_USER_ID,
+            kind: change.kind,
+            action: change.action,
+            text: change.text || null,
+            created_at: new Date(now - position),
+          },
+          select: TICKET_ACTIVITY_SELECT,
+        });
+        entries.push(toTicketActivity(entry));
+      }
+
+      const closing = values.status === "Cerrado" && saved.status !== "Cerrado";
+      const updated = await tx.tickets.update({
+        where: { id_ticket: id },
+        data: {
+          ...toTicketData(values),
+          // La del último cierre; reabrir la borra.
+          ...(closing
+            ? { resolution: values.resolution }
+            : values.status !== "Cerrado" && { resolution: null }),
+        },
+        select: TICKET_SELECT,
+      });
+
+      if (closing && values.requesterId) {
+        await tx.client_activity.create({
+          data: {
+            id_client: values.requesterId,
+            action: "ticket_closed",
+            text: `Se cerró el ticket ${current.code}`,
+            created_at: new Date(now),
+          },
+          select: { id_activity: true },
+        });
+      }
+      return { ticket: toTicket(updated), entries, wrote: true };
+    });
+  } catch (error) {
+    return handleWriteError("updateTicket", error);
+  }
+
+  if (result.wrote) revalidateTickets();
+  return { ok: true, ticket: result.ticket, entries: result.entries };
 }

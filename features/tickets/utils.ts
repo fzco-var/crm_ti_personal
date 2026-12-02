@@ -1,7 +1,9 @@
 import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import type {
   Ticket,
   TicketActivity,
+  TicketActivityKind,
   TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
@@ -67,6 +69,97 @@ export function toTicketFormValues(ticket: Ticket): TicketFormValues {
     waitingFor: ticket.waitingFor,
     resolution: "",
   };
+}
+
+// Actividad de un guardado
+
+/** Una entrada que escribe `updateTicket`; el autor es el usuario del CRM. */
+export interface TicketUpdateEntry {
+  kind: TicketActivityKind;
+  action: string;
+  text: string;
+}
+
+// Los campos de "editó …", en el orden de la frase.
+const EDITED_FIELDS: [keyof TicketFormValues, string][] = [
+  ["title", "nombre"],
+  ["type", "tipo"],
+  ["description", "descripción"],
+  ["requesterId", "solicitante"],
+  ["dueDate", "fecha límite"],
+];
+
+/** La espera solo cuenta como cambio si el ticket sigue en espera. */
+export function isWaitingChanged(
+  saved: TicketFormValues,
+  values: TicketFormValues,
+) {
+  return (
+    values.status === saved.status &&
+    values.status === "En espera" &&
+    values.waitingFor !== saved.waitingFor
+  );
+}
+
+function getStatusText(values: TicketFormValues) {
+  if (values.status === "Cerrado") {
+    return `Resolución: ${values.resolution.trim()}`;
+  }
+  if (values.status === "En espera" && values.waitingFor.trim()) {
+    return `Esperando: ${values.waitingFor.trim()}`;
+  }
+  return "";
+}
+
+/**
+ * Las entradas de guardar `values` sobre lo guardado (`saved`), de arriba
+ * abajo: estado, prioridad, proyecto y edición. Vacía si nada cambió.
+ */
+export function getUpdateEntries(
+  projects: Pick<Project, "id" | "code">[],
+  saved: TicketFormValues,
+  values: TicketFormValues,
+): TicketUpdateEntry[] {
+  const entries: TicketUpdateEntry[] = [];
+  if (values.status !== saved.status) {
+    entries.push({
+      kind: "status_changed",
+      action: `cambió el estado de ${saved.status} a ${values.status}`,
+      text: getStatusText(values),
+    });
+  }
+  if (values.priority !== saved.priority) {
+    entries.push({
+      kind: "priority_changed",
+      action: `cambió la prioridad de ${saved.priority} a ${values.priority}`,
+      text: "",
+    });
+  }
+  if (values.projectId !== saved.projectId) {
+    const codeOf = (id: string) =>
+      projects.find((project) => project.id === id)?.code;
+    const from = codeOf(saved.projectId);
+    const to = codeOf(values.projectId);
+    entries.push({
+      kind: "moved",
+      action: from
+        ? `movió el ticket de ${from} a ${to}`
+        : `movió el ticket a ${to}`,
+      text: "",
+    });
+  }
+  const edited = EDITED_FIELDS.filter(
+    ([field]) => values[field] !== saved[field],
+  ).map(([, label]) => label);
+  if (isWaitingChanged(saved, values)) edited.push("espera");
+  if (edited.length > 0) {
+    entries.push({
+      kind: "edited",
+      action: `editó ${edited.join(", ")}`,
+      text: "",
+    });
+  }
+  return entries;
 }
 
 /** "Yo", el nombre del contacto o "Sin solicitante" (contacto eliminado). */
