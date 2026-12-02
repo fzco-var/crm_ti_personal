@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useToday } from "@/components/use-today";
+import { useNow, useToday } from "@/components/use-today";
+import type { Client } from "@/features/clients/types/client";
 import { ActiveProjects } from "@/features/dashboard/components/active-projects";
 import { AttentionList } from "@/features/dashboard/components/attention-list";
 import { DashboardHeader } from "@/features/dashboard/components/dashboard-header";
@@ -19,9 +20,23 @@ import {
   getRevenueByCompany,
   getTicketStatusCounts,
 } from "@/features/dashboard/utils";
+import type { Project } from "@/features/projects/types/project";
+import type { Ticket } from "@/features/tickets/types/ticket";
 
-function Dashboard() {
+interface DashboardViewProps {
+  /** `listClients()`: también los archivados. */
+  clients: Client[];
+  /** `listProjects()`: también los archivados, con hitos. */
+  projects: Project[];
+  /** `listTickets()`. */
+  tickets: Ticket[];
+}
+
+// Las listas todavía no se usan: las utilidades se conectan en los pasos 2 a 4 del SPEC 19.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
   const today = useToday();
+  const now = useNow();
   const hour = useCurrentHour();
   // Avisos marcados como resueltos; solo en esta visita.
   const [resolvedIds, setResolvedIds] = useState<string[]>([]);
@@ -32,7 +47,7 @@ function Dashboard() {
     );
   }
 
-  if (today === null || hour === null) {
+  if (today === null || now === null || hour === null) {
     return (
       <div className="crm-content">
         <p role="status" className="text-sm text-ink-muted">
@@ -71,7 +86,7 @@ function Dashboard() {
 }
 
 /** `bfcacheId` reinicia las casillas y el selector al entrar por un enlace, no con atrás. */
-export function DashboardView() {
+export function DashboardView(props: DashboardViewProps) {
   const { bfcacheId } = useRouter();
-  return <Dashboard key={bfcacheId} />;
+  return <Dashboard key={bfcacheId} {...props} />;
 }
