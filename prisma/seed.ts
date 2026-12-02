@@ -1,6 +1,7 @@
 // Siembra `rol`, `rol_permission`, `users`, `client`, `client_activity`,
-// `project`, `project_milestone` y `project_activity` con los datos de
-// ejemplo, y restablece la fila única de `settings`. Se ejecuta con
+// `project`, `project_milestone`, `project_activity`, `tickets` y
+// `ticket_activity` con los datos de ejemplo, y restablece la fila única de
+// `settings`. Se ejecuta con
 // `npx prisma db seed` y se puede repetir: hace upsert por UUID.
 import "dotenv/config";
 
@@ -10,13 +11,17 @@ import { PrismaClient } from "@prisma/client";
 import { clients } from "@/data/clients";
 import { projects } from "@/data/projects";
 import { roles } from "@/data/roles";
+import { tickets } from "@/data/tickets";
 import { users } from "@/data/users";
 import { DEMO_PASSWORD } from "@/features/auth/constants";
 import type { ProjectActivityAction } from "@/features/projects/types/project";
 import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
+import type { TicketActivityKind } from "@/features/tickets/types/ticket";
+import { CURRENT_USER_ID } from "@/features/users/constants";
 import { hashPassword } from "@/lib/password";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 // Cada transacción hace decenas de operaciones contra Neon: con su latencia,
 // los 5 s que Prisma permite por defecto a veces no alcanzan.
@@ -24,6 +29,10 @@ const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 
 function daysAgo(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY_MS);
+}
+
+function hoursAgo(now: Date, hours: number): Date {
+  return new Date(now.getTime() - hours * HOUR_MS);
 }
 
 /** La fecha UTC de `now` más `days` días, a medianoche UTC (columna DATE). */
@@ -41,6 +50,21 @@ function getProjectNumber(code: string): number {
   const number = Number(code.replace(/^PRJ-/, ""));
   if (!Number.isInteger(number)) throw new Error(`Código inválido: ${code}`);
   return number;
+}
+
+/** "#T-1048" → 1048. */
+function getTicketNumber(code: string): number {
+  const number = Number(code.replace(/^#T-/, ""));
+  if (!Number.isInteger(number)) throw new Error(`Código inválido: ${code}`);
+  return number;
+}
+
+/** El tipo de una entrada de actividad de ejemplo, según su frase. */
+function getSampleTicketKind(action: string): TicketActivityKind {
+  if (action.startsWith("abrió el ticket")) return "opened";
+  if (action === "agregó una nota") return "note";
+  if (action.startsWith("cambió la prioridad")) return "priority_changed";
+  throw new Error(`Entrada de actividad sin tipo: ${action}`);
 }
 
 /** La acción de una entrada de historial de ejemplo, según su texto. */
@@ -221,6 +245,58 @@ async function main() {
     // El siguiente alta sigue al mayor número guardado (PRJ-026 tras el seed).
     await db.$executeRaw`SELECT setval(pg_get_serial_sequence('project', 'number_project'), (SELECT MAX(number_project) FROM project))`;
 
+    // Restablece los 11 tickets de ejemplo con su actividad, aunque se hayan
+    // editado o eliminado desde la app; los creados desde la app no se tocan.
+    // Las horas se convierten en fechas respecto a `now`, y la fecha límite
+    // respecto al día UTC de hoy. El ticket se creó con su entrada más antigua.
+    await db.$transaction(
+      tickets.flatMap((ticket) => {
+        const oldest = ticket.activity.at(-1);
+        const data = {
+          number_ticket: getTicketNumber(ticket.code),
+          name_ticket: ticket.title,
+          type_ticket: ticket.type,
+          description: ticket.description || null,
+          id_project: ticket.projectId,
+          id_client: ticket.requesterId,
+          reported_by_me: false,
+          assignee_id: null,
+          priority: ticket.priority,
+          state_ticket: ticket.status,
+          due_date:
+            ticket.dueInDays === null
+              ? null
+              : dateInDays(now, ticket.dueInDays),
+          waiting_for: ticket.waitingFor || null,
+          resolution: null,
+          created_at: hoursAgo(now, oldest?.hoursAgo ?? 0),
+        };
+        return [
+          db.ticket_activity.deleteMany({ where: { id_ticket: ticket.id } }),
+          db.tickets.upsert({
+            where: { id_ticket: ticket.id },
+            create: { id_ticket: ticket.id, ...data },
+            update: data,
+          }),
+          db.ticket_activity.createMany({
+            data: ticket.activity.map((entry) => ({
+              id_ticket: ticket.id,
+              id_user: entry.isOwn ? CURRENT_USER_ID : null,
+              id_client: entry.isOwn ? null : ticket.requesterId,
+              kind: getSampleTicketKind(entry.action),
+              action: entry.action,
+              text: entry.text || null,
+              created_at: hoursAgo(now, entry.hoursAgo),
+            })),
+          }),
+        ];
+      }),
+      TRANSACTION_OPTIONS,
+    );
+
+    // El siguiente alta sigue al mayor número guardado (#T-1052 tras el seed).
+    await db.$executeRaw`SELECT setval(pg_get_serial_sequence('tickets', 'number_ticket'), (SELECT MAX(number_ticket) FROM tickets))`;
+
     // Restablece los ajustes por defecto: borra lo guardado desde la app.
     const settings = {
       time_zone: DEFAULT_SETTINGS.regional.timeZone,
@@ -252,8 +328,12 @@ async function main() {
       (total, project) => total + project.history.length,
       0,
     );
+    const ticketActivityCount = tickets.reduce(
+      (total, ticket) => total + ticket.activity.length,
+      0,
+    );
     console.log(
-      `Seed: ${roles.length} roles, ${permissionCount} permisos, ${users.length} usuarios, ${clients.length} clientes con ${activityCount} entradas de historial, ${projects.length} proyectos con ${milestoneCount} hitos y ${projectActivityCount} entradas de historial, y ajustes por defecto.`,
+      `Seed: ${roles.length} roles, ${permissionCount} permisos, ${users.length} usuarios, ${clients.length} clientes con ${activityCount} entradas de historial, ${projects.length} proyectos con ${milestoneCount} hitos y ${projectActivityCount} entradas de historial, ${tickets.length} tickets con ${ticketActivityCount} entradas de actividad, y ajustes por defecto.`,
     );
   } finally {
     await db.$disconnect();

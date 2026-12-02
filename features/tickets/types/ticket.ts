@@ -2,6 +2,15 @@ export type TicketStatus = "Abierto" | "En curso" | "En espera" | "Cerrado";
 export type TicketType = "Bug" | "Mejora" | "Cambio" | "Consulta";
 export type TicketPriority = "Baja" | "Media" | "Alta" | "Urgente";
 
+// La columna `kind` de ticket_activity.
+export type TicketActivityKind =
+  | "opened"
+  | "status_changed"
+  | "priority_changed"
+  | "moved"
+  | "edited"
+  | "note";
+
 // Entrada de actividad de data/tickets.ts, con desfase en horas.
 export interface SampleTicketActivity {
   author: string;
