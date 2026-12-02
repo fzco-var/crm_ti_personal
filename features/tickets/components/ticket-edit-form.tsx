@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel, TextField } from "@/components/form-field";
+import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { findProjectById } from "@/features/projects/sample-utils";
@@ -22,6 +22,7 @@ import { TicketDangerZone } from "@/features/tickets/components/ticket-danger-zo
 import { TicketSidebar } from "@/features/tickets/components/ticket-sidebar";
 import { useToday } from "@/components/use-today";
 import {
+  TICKET_MAX_LENGTH,
   TICKET_PRIORITIES,
   TICKET_STATUS_TONES,
   TICKET_TYPES,
@@ -32,12 +33,12 @@ import type {
   TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
+import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
 import {
-  addDays,
-  formatDuration,
-  isMissingResolution,
-  isValidTitle,
-} from "@/features/tickets/utils";
+  hasTicketFieldErrors,
+  validateUpdateTicket,
+} from "@/features/tickets/schemas";
+import { addDays, formatDuration } from "@/features/tickets/utils";
 
 const TYPE_OPTIONS = TICKET_TYPES.map((value) => ({ value }));
 
@@ -141,16 +142,10 @@ function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
   const [deleted, setDeleted] = useState(false);
 
   const changes = getChanges(values, original);
-  const missingResolution = isMissingResolution(values, original.status);
-  const isValid = isValidTitle(values.title) && !missingResolution;
-
-  const errors: TicketFormErrors = {};
-  if (tried && !isValidTitle(values.title)) {
-    errors.title = "Usa al menos 6 caracteres.";
-  }
-  if (tried && missingResolution) {
-    errors.resolution = "Escribe la resolución para cerrar el ticket.";
-  }
+  const codes = validateUpdateTicket(values, original.status);
+  const errors = translateTicketErrors(codes, { mode: "edit", tried });
+  const missingResolution = codes.resolution === "tooShort";
+  const isValid = !hasTicketFieldErrors(codes);
 
   function change(patch: Partial<TicketFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
@@ -406,6 +401,7 @@ function DetailSection({
       <TextField
         label="Nombre del ticket"
         value={values.title}
+        maxLength={TICKET_MAX_LENGTH.title}
         error={errors.title}
         modified={values.title !== original.title}
         onChange={(event) => onChange({ title: event.target.value })}
@@ -429,8 +425,16 @@ function DetailSection({
           rows={4}
           className="crm-textarea"
           value={values.description}
+          maxLength={TICKET_MAX_LENGTH.description}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={
+            errors.description ? `${id}-description-error` : undefined
+          }
           onChange={(event) => onChange({ description: event.target.value })}
         />
+        <FieldError id={`${id}-description-error`}>
+          {errors.description}
+        </FieldError>
       </div>
       <ProjectFields
         values={values}

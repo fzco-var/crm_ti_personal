@@ -7,6 +7,7 @@ import type { SampleProject } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import {
+  TICKET_MAX_LENGTH,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
 } from "@/features/tickets/constants";
@@ -180,6 +181,7 @@ function EditStatusOptions({
             className="crm-textarea"
             placeholder="Ej. Se paginó la consulta al ERP y se agregó caché de 10 minutos para las facturas."
             value={values.resolution}
+            maxLength={TICKET_MAX_LENGTH.resolution}
             aria-invalid={errors.resolution ? true : undefined}
             aria-describedby={
               errors.resolution
@@ -205,6 +207,8 @@ function EditStatusOptions({
           className="crm-field crm-field-sm"
           placeholder="Ej. Que el cliente entregue el acceso a la API del ERP"
           value={values.waitingFor}
+          maxLength={TICKET_MAX_LENGTH.waitingFor}
+          error={errors.waitingFor}
           modified={waitingModified}
           onChange={(event) => onChange({ waitingFor: event.target.value })}
         />

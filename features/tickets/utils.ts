@@ -1,14 +1,11 @@
 import { tickets } from "@/data/tickets";
 import type {
   SampleTicket,
-  TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
 import { normalizeText } from "@/lib/text";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MIN_TITLE_LENGTH = 6;
-const MIN_RESOLUTION_LENGTH = 10;
 
 export function findTicketById(id: string) {
   return tickets.find((ticket) => ticket.id === id);
@@ -85,25 +82,9 @@ export function getDaysUntil(date: string, today: string) {
   return Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
 }
 
-export function isValidTitle(title: string) {
-  return title.trim().length >= MIN_TITLE_LENGTH;
-}
-
 /** `today` es nula durante el prerender. */
 export function isPastDate(date: string, today: string | null) {
   return Boolean(date && today && date < today);
-}
-
-/** Cerrar exige una resolución; un ticket ya cerrado no la pide. */
-export function isMissingResolution(
-  { status, resolution }: Pick<TicketFormValues, "status" | "resolution">,
-  savedStatus: TicketStatus,
-) {
-  return (
-    status === "Cerrado" &&
-    savedStatus !== "Cerrado" &&
-    resolution.trim().length < MIN_RESOLUTION_LENGTH
-  );
 }
 
 function getWords(text: string) {

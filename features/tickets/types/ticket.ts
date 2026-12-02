@@ -51,4 +51,7 @@ export interface TicketFormValues {
   resolution: string;
 }
 
-export type TicketFormErrors = Partial<Record<keyof TicketFormValues, string>>;
+// Textos de error por campo; `note` es "Agregar nota".
+export type TicketFormErrors = Partial<
+  Record<keyof TicketFormValues | "note", string>
+>;

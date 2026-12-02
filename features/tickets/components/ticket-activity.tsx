@@ -1,7 +1,14 @@
 "use client";
 
 import { useId, useState } from "react";
+import { FieldError } from "@/components/form-field";
 import { findProjectById } from "@/features/projects/sample-utils";
+import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
+import { TICKET_MAX_LENGTH } from "@/features/tickets/constants";
+import {
+  hasTicketFieldErrors,
+  validateTicketNote,
+} from "@/features/tickets/schemas";
 import type {
   SampleTicketActivity as ActivityEntry,
   TicketFormValues,
@@ -95,9 +102,14 @@ export function TicketActivity({
 }) {
   const id = useId();
   const [note, setNote] = useState("");
+  const codes = validateTicketNote(note);
+  const error = translateTicketErrors(codes, {
+    mode: "edit",
+    tried: false,
+  }).note;
 
   function addNote() {
-    if (!note.trim()) return;
+    if (hasTicketFieldErrors(codes)) return;
     onChange([createOwnEntry("agregó una nota", note.trim()), ...activity]);
     setNote("");
   }
@@ -117,13 +129,17 @@ export function TicketActivity({
           className="crm-textarea text-sm"
           placeholder="Lo que probaste, lo que te dijo el cliente, próximos pasos…"
           value={note}
+          maxLength={TICKET_MAX_LENGTH.note}
           disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-note-error` : undefined}
           onChange={(event) => setNote(event.target.value)}
         />
+        <FieldError id={`${id}-note-error`}>{error}</FieldError>
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-secondary self-end"
-          disabled={disabled || !note.trim()}
+          disabled={disabled || hasTicketFieldErrors(codes)}
           onClick={addNote}
         >
           Agregar nota

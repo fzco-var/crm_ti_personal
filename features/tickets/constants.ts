@@ -13,6 +13,28 @@ export const TICKET_STATUSES: TicketStatus[] = [
   "Cerrado",
 ];
 
+// Un ticket nuevo no empieza cerrado.
+export const CREATE_TICKET_STATUSES: TicketStatus[] = [
+  "Abierto",
+  "En curso",
+  "En espera",
+];
+
+// Largos de las columnas de `tickets` y `ticket_activity`; también son los
+// `maxLength` de los campos.
+export const TICKET_MAX_LENGTH = {
+  title: 100,
+  description: 2000,
+  waitingFor: 255,
+  resolution: 1000,
+  note: 1000,
+} as const;
+
+export const TICKET_MIN_LENGTH = {
+  title: 6,
+  resolution: 10, // solo al cerrar
+} as const;
+
 export const TICKET_STATUS_TONES: Record<TicketStatus, Tone> = {
   Abierto: "orange",
   "En curso": "blue",

@@ -133,6 +133,7 @@ function NewProjectFields({
         <RequesterField
           project={project}
           requesterId={values.requesterId}
+          error={errors.requesterId}
           onChange={(requesterId) => onChange({ requesterId })}
         />
       )}
@@ -143,6 +144,7 @@ function NewProjectFields({
 /** Un solicitante ajeno a la empresa del nuevo proyecto pasa al principal; "Yo" se conserva. */
 function EditProjectFields({
   values,
+  errors,
   original,
   onChange,
 }: ProjectFieldsProps & { original: TicketFormValues }) {
@@ -184,11 +186,17 @@ function EditProjectFields({
           id={`${id}-project`}
           className="crm-field px-3 text-sm"
           value={values.projectId}
-          aria-describedby={moved ? `${id}-move` : undefined}
+          aria-invalid={errors.projectId ? true : undefined}
+          aria-describedby={
+            [errors.projectId && `${id}-error`, moved && `${id}-move`]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           onChange={(event) => changeProject(event.target.value)}
         >
           <ProjectOptions projects={PROJECT_OPTIONS} />
         </select>
+        <FieldError id={`${id}-error`}>{errors.projectId}</FieldError>
         {moved && (
           <span
             id={`${id}-move`}
@@ -203,6 +211,7 @@ function EditProjectFields({
         <RequesterField
           project={project}
           requesterId={values.requesterId}
+          error={errors.requesterId}
           modified={values.requesterId !== original.requesterId}
           onChange={(requesterId) => onChange({ requesterId })}
         />
@@ -314,11 +323,13 @@ function DuplicateNotice({
 function RequesterField({
   project,
   requesterId,
+  error,
   modified,
   onChange,
 }: {
   project: SampleProject;
   requesterId: string | null;
+  error?: string;
   modified?: boolean;
   onChange: (requesterId: string | null) => void;
 }) {
@@ -333,6 +344,8 @@ function RequesterField({
         id={id}
         className="crm-field px-3"
         value={requesterId ?? ME}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) =>
           onChange(event.target.value === ME ? null : event.target.value)
         }
@@ -344,6 +357,7 @@ function RequesterField({
         ))}
         <option value={ME}>Yo (lo detecté yo)</option>
       </select>
+      <FieldError id={`${id}-error`}>{error}</FieldError>
     </div>
   );
 }

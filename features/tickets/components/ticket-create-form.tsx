@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel, TextField } from "@/components/form-field";
+import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { tickets } from "@/data/tickets";
 import { findProjectById } from "@/features/projects/sample-utils";
@@ -14,12 +14,17 @@ import { ProjectFields } from "@/features/tickets/components/project-fields";
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketPreview } from "@/features/tickets/components/ticket-preview";
 import { useToday } from "@/components/use-today";
-import { TICKET_TYPES } from "@/features/tickets/constants";
+import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
+import { TICKET_MAX_LENGTH, TICKET_TYPES } from "@/features/tickets/constants";
+import {
+  hasTicketFieldErrors,
+  validateCreateTicket,
+} from "@/features/tickets/schemas";
 import type {
   TicketFormErrors,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
-import { isPastDate, isValidTitle } from "@/features/tickets/utils";
+import { isPastDate } from "@/features/tickets/utils";
 
 const EMPTY_VALUES: TicketFormValues = {
   title: "",
@@ -40,25 +45,11 @@ const TYPE_OPTIONS = TICKET_TYPES.map((value) => ({ value }));
 const FIRST_CODE_NUMBER =
   Math.max(1000, ...tickets.map(({ code }) => Number(code.slice(3)))) + 1;
 
-/** Nombre y proyecto se marcan al primer intento; la fecha pasada, al momento. */
-function getErrors(
-  values: TicketFormValues,
-  tried: boolean,
-  today: string | null,
-): TicketFormErrors {
-  const errors: TicketFormErrors = {};
-  if (tried && !isValidTitle(values.title)) {
-    errors.title = values.title.trim()
-      ? "Usa al menos 6 caracteres para que se entienda."
-      : "Ponle un nombre al ticket.";
-  }
-  if (tried && !values.projectId) {
-    errors.projectId = "Elige a qué proyecto pertenece.";
-  }
-  if (isPastDate(values.dueDate, today)) {
-    errors.dueDate = "La fecha límite no puede ser anterior a hoy.";
-  }
-  return errors;
+/** Los códigos del esquema, más la fecha pasada, que solo ve el navegador. */
+function getCodes(values: TicketFormValues, today: string | null) {
+  const codes = validateCreateTicket(values);
+  if (isPastDate(values.dueDate, today)) codes.dueDate = "past";
+  return codes;
 }
 
 /**
@@ -79,11 +70,9 @@ function CreateForm({ clientId }: { clientId?: string }) {
 
   const code = `#T-${codeNumber}`;
   const project = findProjectById(values.projectId);
-  const errors = getErrors(values, tried, today);
-  const isValid =
-    isValidTitle(values.title) &&
-    Boolean(project) &&
-    !isPastDate(values.dueDate, today);
+  const codes = getCodes(values, today);
+  const errors = translateTicketErrors(codes, { mode: "create", tried });
+  const isValid = !hasTicketFieldErrors(codes) && Boolean(project);
 
   function change(changes: Partial<TicketFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
@@ -220,6 +209,7 @@ function TicketSection({
           label="Nombre del ticket"
           placeholder="Ej. El formulario de contacto no envía el correo"
           value={values.title}
+          maxLength={TICKET_MAX_LENGTH.title}
           error={errors.title}
           onChange={(event) => onChange({ title: event.target.value })}
         >
@@ -255,8 +245,16 @@ function TicketSection({
           className="crm-textarea"
           placeholder="Qué pasa, pasos para reproducirlo, en qué navegador o dispositivo y qué ya probaste."
           value={values.description}
+          maxLength={TICKET_MAX_LENGTH.description}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={
+            errors.description ? `${id}-description-error` : undefined
+          }
           onChange={(event) => onChange({ description: event.target.value })}
         />
+        <FieldError id={`${id}-description-error`}>
+          {errors.description}
+        </FieldError>
       </div>
     </section>
   );
