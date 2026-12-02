@@ -351,3 +351,29 @@ export async function unarchiveProject(
 ): Promise<ProjectActionResult> {
   return setArchived("unarchiveProject", id, false);
 }
+
+/**
+ * Borra el proyecto para siempre. Las relaciones son `NoAction`: en una
+ * transacción deja sin proyecto sus tickets y servicios, borra sus hitos y
+ * su historial, y después el proyecto. No revalida: Next volvería a pedir la
+ * edición del proyecto borrado, que mostraría "no encontrado" en vez del aviso.
+ */
+export async function deleteProject(id: string): Promise<ProjectActionResult> {
+  const parsedId = projectIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: PROJECT_GONE };
+  const projectId = parsedId.data;
+
+  try {
+    await db.$transaction(async (tx) => {
+      const where = { id_project: projectId };
+      await tx.tickets.updateMany({ where, data: { id_project: null } });
+      await tx.services.updateMany({ where, data: { id_project: null } });
+      await tx.project_milestone.deleteMany({ where });
+      await tx.project_activity.deleteMany({ where });
+      await tx.project.delete({ where, select: { id_project: true } });
+    });
+  } catch (error) {
+    return handleWriteError("deleteProject", error);
+  }
+  return { ok: true };
+}

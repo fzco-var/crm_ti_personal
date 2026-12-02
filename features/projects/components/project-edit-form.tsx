@@ -10,6 +10,7 @@ import { TONE_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
 import {
   archiveProject,
+  deleteProject,
   unarchiveProject,
   updateProject,
 } from "@/features/projects/actions";
@@ -169,6 +170,7 @@ function EditForm({
   const [saving, startSaving] = useTransition();
   const [actionError, setActionError] = useState("");
   const [archivePending, startArchive] = useTransition();
+  const [deletePending, startDelete] = useTransition();
 
   const changes = getChanges(values, original);
   const codes = getClientCodes(values, reason, projects, project.id);
@@ -257,9 +259,19 @@ function EditForm({
     });
   }
 
-  function deleteProject() {
-    setDeleted(true);
-    setNotice(`Proyecto ${project.code} eliminado.`);
+  /** Borra en la base. Al responder `ok`, bloquea la pantalla con su aviso. */
+  function removeProject() {
+    if (deletePending) return;
+    setActionError("");
+    startDelete(async () => {
+      const result = await deleteProject(project.id);
+      if (!result.ok) {
+        setActionError(result.formError ?? "");
+        return;
+      }
+      setDeleted(true);
+      setNotice(`Proyecto ${project.code} eliminado.`);
+    });
   }
 
   return (
@@ -368,7 +380,7 @@ function EditForm({
         <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
-      {actionError && !archivePending && (
+      {actionError && !archivePending && !deletePending && (
         <Alert variant="danger" onClose={() => setActionError("")}>
           {actionError}
         </Alert>
@@ -440,8 +452,9 @@ function EditForm({
             ticketCount={getTicketsByProject(project.id).length}
             disabled={deleted}
             archivePending={archivePending}
+            deletePending={deletePending}
             onToggleArchive={toggleArchive}
-            onDelete={deleteProject}
+            onDelete={removeProject}
           />
         </div>
         <ProjectSidebar
