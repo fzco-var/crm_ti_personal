@@ -43,7 +43,7 @@ import {
   getPhoneDigits,
   getPhoneLengthError,
 } from "@/features/clients/utils";
-import { getTicketsByRequester } from "@/features/tickets/utils";
+import type { Ticket } from "@/features/tickets/types/ticket";
 import { getInitials } from "@/lib/text";
 
 function getMessages(values: ClientFormValues): ClientErrorMessages {
@@ -99,6 +99,8 @@ interface ClientEditFormProps {
   clients: Client[];
   /** De la entrada más reciente a la más antigua. */
   activity: ClientActivity[];
+  /** Los tickets que solicitó, de `listTicketsByClient`. */
+  tickets: Ticket[];
   /** Viene del alta (`?created=1`): muestra "… quedó guardado en …". */
   created?: boolean;
 }
@@ -113,6 +115,7 @@ function EditForm({
   client,
   clients,
   activity,
+  tickets,
   created = false,
 }: ClientEditFormProps) {
   const [values, setValues] = useState(() => toFormValues(client));
@@ -331,7 +334,7 @@ function EditForm({
             <NotesField {...fieldsProps} />
           </fieldset>
           <ClientDangerZone
-            ticketCount={getTicketsByRequester(client.id).length}
+            ticketCount={tickets.length}
             archived={archived}
             disabled={deleted}
             archivePending={archivePending}
@@ -344,6 +347,7 @@ function EditForm({
           client={client}
           clients={clients}
           activity={entries}
+          tickets={tickets}
           company={original.company}
           deleted={deleted}
         />

@@ -5,38 +5,35 @@ import { useId, type ReactNode } from "react";
 import { Alert } from "@/components/alert";
 import { FieldError, FieldLabel } from "@/components/form-field";
 import { TONE_CLASSES } from "@/components/tone";
-import { clients } from "@/data/clients";
-import { projects } from "@/data/projects";
+import type { Client } from "@/features/clients/types/client";
 import { PROJECT_STATUS_TONES } from "@/features/projects/constants";
-import type { SampleProject } from "@/features/projects/types/project";
+import type { Project } from "@/features/projects/types/project";
 import {
-  findProjectById,
   getProjectCompany,
   getProjectContacts,
-} from "@/features/projects/sample-utils";
+} from "@/features/projects/utils";
 import type {
+  Ticket,
   TicketFormErrors,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
 import {
   findDuplicateTicket,
   formatDays,
+  getDaysUntil,
   getTicketsByProject,
 } from "@/features/tickets/utils";
 
 // Valor del `select` para `requesterId: null`.
 const ME = "me";
 
-const PROJECT_OPTIONS = [...projects].sort((a, b) =>
-  a.code.localeCompare(b.code),
-);
-
-function getProjectNotice({ status, endInDays }: SampleProject) {
+function getProjectNotice({ status, endDate }: Project, today: string | null) {
   if (status === "Completado") {
     return "Este proyecto ya está completado. Si es un bug nuevo, quizás corresponde a la mantención del cliente o a un proyecto nuevo.";
   }
-  if (endInDays < 0) {
-    return `Este proyecto está atrasado ${formatDays(-endInDays)}.`;
+  const days = today ? getDaysUntil(endDate, today) : 0;
+  if (days < 0) {
+    return `Este proyecto está atrasado ${formatDays(-days)}.`;
   }
   if (status === "En pausa") {
     return "Este proyecto está en pausa. El ticket se creará igual, pero tenlo en cuenta al priorizar.";
@@ -44,9 +41,45 @@ function getProjectNotice({ status, endInDays }: SampleProject) {
   return "";
 }
 
+export function findProject(projects: Project[], projectId: string) {
+  return projectId ? projects.find(({ id }) => id === projectId) : undefined;
+}
+
+/**
+ * Los no archivados, más el guardado aunque esté archivado, por código.
+ */
+function getProjectOptions(projects: Project[], savedProjectId = "") {
+  return projects
+    .filter(({ id, archivedAt }) => !archivedAt || id === savedProjectId)
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+
+/**
+ * Los contactos no archivados de la empresa del proyecto, con el principal
+ * primero, más el solicitante guardado aunque esté archivado.
+ */
+export function getRequesterOptions(
+  clients: Client[],
+  project: Project,
+  savedRequesterId: string | null = null,
+) {
+  return getProjectContacts(clients, project).filter(
+    ({ id, archivedAt }) => !archivedAt || id === savedRequesterId,
+  );
+}
+
+/** El primer contacto no archivado del proyecto, o ninguno. */
+function getDefaultRequester(clients: Client[], project: Project) {
+  return getRequesterOptions(clients, project)[0]?.id ?? "";
+}
+
 interface ProjectFieldsProps {
   values: TicketFormValues;
   errors: TicketFormErrors;
+  projects: Project[];
+  clients: Client[];
+  tickets: Ticket[];
+  today: string | null;
   onChange: (changes: Partial<TicketFormValues>) => void;
   /** Solo en el alta: el cliente de `?client=`. */
   clientId?: string;
@@ -70,24 +103,31 @@ export function ProjectFields(props: ProjectFieldsProps) {
 function NewProjectFields({
   values,
   errors,
+  projects,
+  clients,
+  tickets,
+  today,
   clientId,
   onChange,
 }: ProjectFieldsProps) {
   const id = useId();
-  const project = findProjectById(values.projectId);
+  const project = findProject(projects, values.projectId);
   const client = clients.find(({ id: other }) => other === clientId);
+  const options = getProjectOptions(projects);
 
   function changeProject(projectId: string) {
-    const newProject = findProjectById(projectId);
+    const newProject = findProject(projects, projectId);
     if (!newProject) {
       onChange({ projectId, requesterId: null });
       return;
     }
     const isClientProject =
-      client && getProjectCompany(newProject) === client.company;
+      client && getProjectCompany(clients, newProject) === client.company;
     onChange({
       projectId,
-      requesterId: isClientProject ? client.id : newProject.clientId,
+      requesterId: isClientProject
+        ? client.id
+        : getDefaultRequester(clients, newProject),
     });
   }
 
@@ -114,25 +154,36 @@ function NewProjectFields({
         >
           <option value="">Elige un proyecto</option>
           {client ? (
-            <ClientProjectOptions company={client.company} />
+            <ClientProjectOptions
+              projects={options}
+              clients={clients}
+              company={client.company}
+            />
           ) : (
-            <ProjectOptions projects={PROJECT_OPTIONS} />
+            <ProjectOptions projects={options} />
           )}
         </select>
         <FieldError id={`${id}-error`}>{errors.projectId}</FieldError>
         {project && <ProjectLink project={project} />}
       </div>
 
-      {project && <ProjectSummary project={project} />}
-      {project && getProjectNotice(project) && (
-        <Alert variant="warning">{getProjectNotice(project)}</Alert>
+      {project && (
+        <ProjectSummary project={project} clients={clients} tickets={tickets} />
       )}
-      <DuplicateNotice title={values.title} projectId={values.projectId} />
+      {project && getProjectNotice(project, today) && (
+        <Alert variant="warning">{getProjectNotice(project, today)}</Alert>
+      )}
+      <DuplicateNotice
+        tickets={tickets}
+        title={values.title}
+        projectId={values.projectId}
+      />
 
       {project && (
         <RequesterField
-          project={project}
+          contacts={getRequesterOptions(clients, project)}
           requesterId={values.requesterId}
+          error={errors.requesterId}
           onChange={(requesterId) => onChange({ requesterId })}
         />
       )}
@@ -140,35 +191,48 @@ function NewProjectFields({
   );
 }
 
-/** Un solicitante ajeno a la empresa del nuevo proyecto pasa al principal; "Yo" se conserva. */
+/**
+ * Un solicitante ajeno a la empresa del nuevo proyecto pasa al principal; "Yo"
+ * se conserva. Sin proyecto o sin solicitante guardados, el selector ofrece
+ * la opción vacía, que no se puede guardar.
+ */
 function EditProjectFields({
   values,
+  errors,
+  projects,
+  clients,
   original,
   onChange,
 }: ProjectFieldsProps & { original: TicketFormValues }) {
   const id = useId();
-  const project = findProjectById(values.projectId);
-  const originalProject = findProjectById(original.projectId);
+  const project = findProject(projects, values.projectId);
+  const originalProject = findProject(projects, original.projectId);
   const moved = values.projectId !== original.projectId;
+  const contacts = project
+    ? getRequesterOptions(clients, project, original.requesterId)
+    : [];
 
   function changeProject(projectId: string) {
-    const newProject = findProjectById(projectId);
+    const newProject = findProject(projects, projectId);
     if (!newProject) return;
     const keepsRequester =
       values.requesterId === null ||
-      getProjectContacts(newProject).some(
+      getRequesterOptions(clients, newProject, original.requesterId).some(
         ({ id: contactId }) => contactId === values.requesterId,
       );
     onChange({
       projectId,
-      requesterId: keepsRequester ? values.requesterId : newProject.clientId,
+      requesterId: keepsRequester
+        ? values.requesterId
+        : getDefaultRequester(clients, newProject),
     });
   }
 
   function getMoveText() {
-    if (!project || !originalProject) return "";
-    const from = getProjectCompany(originalProject);
-    const to = getProjectCompany(project);
+    if (!project) return "";
+    if (!originalProject) return `Se moverá a ${project.code}.`;
+    const from = getProjectCompany(clients, originalProject);
+    const to = getProjectCompany(clients, project);
     const companyText =
       from === to ? "" : ` (cambia de cliente: ${from} → ${to})`;
     return `Se moverá de ${originalProject.code} a ${project.code}${companyText}.`;
@@ -184,11 +248,20 @@ function EditProjectFields({
           id={`${id}-project`}
           className="crm-field px-3 text-sm"
           value={values.projectId}
-          aria-describedby={moved ? `${id}-move` : undefined}
+          aria-invalid={errors.projectId ? true : undefined}
+          aria-describedby={
+            [errors.projectId && `${id}-error`, moved && `${id}-move`]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           onChange={(event) => changeProject(event.target.value)}
         >
-          <ProjectOptions projects={PROJECT_OPTIONS} />
+          {!original.projectId && <option value="">Sin proyecto</option>}
+          <ProjectOptions
+            projects={getProjectOptions(projects, original.projectId)}
+          />
         </select>
+        <FieldError id={`${id}-error`}>{errors.projectId}</FieldError>
         {moved && (
           <span
             id={`${id}-move`}
@@ -201,8 +274,10 @@ function EditProjectFields({
       </div>
       {project && (
         <RequesterField
-          project={project}
+          contacts={contacts}
           requesterId={values.requesterId}
+          allowEmpty={original.requesterId === ""}
+          error={errors.requesterId}
           modified={values.requesterId !== original.requesterId}
           onChange={(requesterId) => onChange({ requesterId })}
         />
@@ -211,19 +286,28 @@ function EditProjectFields({
   );
 }
 
-function ProjectOptions({ projects: options }: { projects: SampleProject[] }) {
-  return options.map(({ id, code, name }) => (
+function ProjectOptions({ projects }: { projects: Project[] }) {
+  return projects.map(({ id, code, name, archivedAt }) => (
     <option key={id} value={id}>
       {code} · {name}
+      {archivedAt ? " (archivado)" : ""}
     </option>
   ));
 }
 
-function ClientProjectOptions({ company }: { company: string }) {
-  const own = PROJECT_OPTIONS.filter(
-    (project) => getProjectCompany(project) === company,
+function ClientProjectOptions({
+  projects,
+  clients,
+  company,
+}: {
+  projects: Project[];
+  clients: Client[];
+  company: string;
+}) {
+  const own = projects.filter(
+    (project) => getProjectCompany(clients, project) === company,
   );
-  const others = PROJECT_OPTIONS.filter((project) => !own.includes(project));
+  const others = projects.filter((project) => !own.includes(project));
 
   return (
     <>
@@ -237,7 +321,7 @@ function ClientProjectOptions({ company }: { company: string }) {
   );
 }
 
-function ProjectLink({ project }: { project: SampleProject }) {
+function ProjectLink({ project }: { project: Project }) {
   return (
     <Link
       href={`/projects/${project.id}`}
@@ -248,15 +332,25 @@ function ProjectLink({ project }: { project: SampleProject }) {
   );
 }
 
-function ProjectSummary({ project }: { project: SampleProject }) {
-  const openCount = getTicketsByProject(project.id).filter(
+function ProjectSummary({
+  project,
+  clients,
+  tickets,
+}: {
+  project: Project;
+  clients: Client[];
+  tickets: Ticket[];
+}) {
+  const openCount = getTicketsByProject(tickets, project.id).filter(
     ({ status }) => status !== "Cerrado",
   ).length;
 
   return (
     <dl className="flex flex-wrap gap-x-6 gap-y-4 rounded-xl bg-surface-muted p-4">
       <SummaryItem label="Cliente" className="flex-[1_1_200px]">
-        <span className="text-sm font-bold">{getProjectCompany(project)}</span>
+        <span className="text-sm font-bold">
+          {getProjectCompany(clients, project) || "Sin contacto"}
+        </span>
       </SummaryItem>
       <SummaryItem label="Estado" className="flex-[1_1_140px]">
         <span
@@ -293,13 +387,15 @@ function SummaryItem({
 }
 
 function DuplicateNotice({
+  tickets,
   title,
   projectId,
 }: {
+  tickets: Ticket[];
   title: string;
   projectId: string;
 }) {
-  const duplicate = findDuplicateTicket(title, projectId);
+  const duplicate = findDuplicateTicket(tickets, title, projectId);
   if (!duplicate) return null;
 
   return (
@@ -311,14 +407,19 @@ function DuplicateNotice({
   );
 }
 
+/** `allowEmpty`: el solicitante guardado se eliminó; la opción vacía no se puede guardar. */
 function RequesterField({
-  project,
+  contacts,
   requesterId,
+  allowEmpty,
+  error,
   modified,
   onChange,
 }: {
-  project: SampleProject;
+  contacts: Client[];
   requesterId: string | null;
+  allowEmpty?: boolean;
+  error?: string;
   modified?: boolean;
   onChange: (requesterId: string | null) => void;
 }) {
@@ -333,17 +434,24 @@ function RequesterField({
         id={id}
         className="crm-field px-3"
         value={requesterId ?? ME}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) =>
           onChange(event.target.value === ME ? null : event.target.value)
         }
       >
-        {getProjectContacts(project).map((contact) => (
+        {(allowEmpty || requesterId === "") && (
+          <option value="">Sin solicitante</option>
+        )}
+        {contacts.map((contact) => (
           <option key={contact.id} value={contact.id}>
             {contact.firstName} {contact.lastName} · {contact.role}
+            {contact.archivedAt ? " (archivado)" : ""}
           </option>
         ))}
         <option value={ME}>Yo (lo detecté yo)</option>
       </select>
+      <FieldError id={`${id}-error`}>{error}</FieldError>
     </div>
   );
 }

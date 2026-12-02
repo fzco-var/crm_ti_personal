@@ -2,24 +2,43 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel, TextField } from "@/components/form-field";
+import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
-import { tickets } from "@/data/tickets";
-import { findProjectById } from "@/features/projects/sample-utils";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
-import { ProjectFields } from "@/features/tickets/components/project-fields";
+import {
+  findProject,
+  ProjectFields,
+} from "@/features/tickets/components/project-fields";
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketPreview } from "@/features/tickets/components/ticket-preview";
 import { useToday } from "@/components/use-today";
-import { TICKET_TYPES } from "@/features/tickets/constants";
+import {
+  getTicketServerCodes,
+  translateTicketErrors,
+  type TicketServerResult,
+} from "@/features/tickets/components/ticket-errors";
+import { createTicket } from "@/features/tickets/actions";
+import { TICKET_MAX_LENGTH, TICKET_TYPES } from "@/features/tickets/constants";
+import {
+  hasTicketFieldErrors,
+  toTicketInput,
+  validateCreateTicket,
+} from "@/features/tickets/schemas";
 import type {
+  Ticket,
   TicketFormErrors,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
-import { isPastDate, isValidTitle } from "@/features/tickets/utils";
+import {
+  formatTicketCode,
+  getNextTicketCode,
+  isPastDate,
+} from "@/features/tickets/utils";
 
 const EMPTY_VALUES: TicketFormValues = {
   title: "",
@@ -36,77 +55,105 @@ const EMPTY_VALUES: TicketFormValues = {
 
 const TYPE_OPTIONS = TICKET_TYPES.map((value) => ({ value }));
 
-// El siguiente al mayor de los ejemplos: #T-1052.
-const FIRST_CODE_NUMBER =
-  Math.max(1000, ...tickets.map(({ code }) => Number(code.slice(3)))) + 1;
-
-/** Nombre y proyecto se marcan al primer intento; la fecha pasada, al momento. */
-function getErrors(
-  values: TicketFormValues,
-  tried: boolean,
-  today: string | null,
-): TicketFormErrors {
-  const errors: TicketFormErrors = {};
-  if (tried && !isValidTitle(values.title)) {
-    errors.title = values.title.trim()
-      ? "Usa al menos 6 caracteres para que se entienda."
-      : "Ponle un nombre al ticket.";
-  }
-  if (tried && !values.projectId) {
-    errors.projectId = "Elige a qué proyecto pertenece.";
-  }
-  if (isPastDate(values.dueDate, today)) {
-    errors.dueDate = "La fecha límite no puede ser anterior a hoy.";
-  }
-  return errors;
+/** Los códigos del esquema, más la fecha pasada, que solo ve el navegador. */
+function getCodes(values: TicketFormValues, today: string | null) {
+  const codes = validateCreateTicket(values);
+  if (isPastDate(values.dueDate, today)) codes.dueDate = "past";
+  return codes;
 }
 
-/**
- * `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás.
- * `clientId` llega de `?client=` y ya está validado.
- */
-export function TicketCreateForm({ clientId }: { clientId?: string }) {
+interface TicketCreateFormProps {
+  tickets: Ticket[];
+  projects: Project[];
+  clients: Client[];
+  /** De `?client=`, ya validado: existe y no está archivado. */
+  clientId?: string;
+}
+
+/** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
+export function TicketCreateForm(props: TicketCreateFormProps) {
   const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} clientId={clientId} />;
+  return <CreateForm key={bfcacheId} {...props} />;
 }
 
-function CreateForm({ clientId }: { clientId?: string }) {
+function CreateForm({
+  tickets,
+  projects,
+  clients,
+  clientId,
+}: TicketCreateFormProps) {
   const today = useToday();
   const [values, setValues] = useState(EMPTY_VALUES);
   const [tried, setTried] = useState(false);
   const [savedText, setSavedText] = useState("");
-  const [codeNumber, setCodeNumber] = useState(FIRST_CODE_NUMBER);
+  const [serverResult, setServerResult] = useState<TicketServerResult | null>(
+    null,
+  );
+  // El botón pulsado: solo ese dice "Creando…".
+  const [pendingMode, setPendingMode] = useState<"open" | "another" | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
+  // Orientativo: el número real lo asigna la base.
+  const [codeNumber, setCodeNumber] = useState(() =>
+    Number(getNextTicketCode(tickets).slice(3)),
+  );
 
-  const code = `#T-${codeNumber}`;
-  const project = findProjectById(values.projectId);
-  const errors = getErrors(values, tried, today);
-  const isValid =
-    isValidTitle(values.title) &&
-    Boolean(project) &&
-    !isPastDate(values.dueDate, today);
+  const code = formatTicketCode(codeNumber);
+  const project = findProject(projects, values.projectId);
+  const codes = getCodes(values, today);
+  const errors = translateTicketErrors(
+    { ...getTicketServerCodes(serverResult, values), ...codes },
+    { mode: "create", tried },
+  );
+  const isValid = !hasTicketFieldErrors(codes) && Boolean(project);
 
   function change(changes: Partial<TicketFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
     setSavedText("");
   }
 
+  /**
+   * Valida en el navegador y, si pasa, guarda. "Crear ticket" redirige a la
+   * edición con `?created=1`; "Crear y abrir otro" se queda con el aviso y
+   * el código real. Si falla, los valores se quedan.
+   */
   function create(createAnother: boolean) {
+    if (pending) return;
     if (!isValid || !project) {
       setTried(true);
       setSavedText("");
       return;
     }
-    const text = `${code} «${values.title.trim()}» creado en ${project.code} · ${values.status}, prioridad ${values.priority.toLowerCase()}.`;
+    const submitted = values;
+    const projectCode = project.code;
     setTried(false);
-
-    if (createAnother) {
-      const { projectId, requesterId, type } = values;
+    setSavedText("");
+    setServerResult(null);
+    setPendingMode(createAnother ? "another" : "open");
+    startTransition(async () => {
+      const result = await createTicket({
+        ...toTicketInput(submitted),
+        createAnother,
+      });
+      setPendingMode(null);
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      const ticket = result.ticket;
+      if (!ticket) return;
+      const { projectId, requesterId, type } = submitted;
       setValues({ ...EMPTY_VALUES, projectId, requesterId, type });
-      setCodeNumber(codeNumber + 1);
-      setSavedText(`${text} Listo para el siguiente en el mismo proyecto.`);
-    } else {
-      setSavedText(text);
-    }
+      setCodeNumber(Number(ticket.code.slice(3)) + 1);
+      setSavedText(
+        `${ticket.code} «${ticket.title}» creado en ${projectCode} · ${ticket.status}, prioridad ${ticket.priority.toLowerCase()}. Listo para el siguiente en el mismo proyecto.`,
+      );
+    });
   }
 
   return (
@@ -136,13 +183,18 @@ function CreateForm({ clientId }: { clientId?: string }) {
           <button
             type="button"
             className="crm-btn crm-btn-secondary"
+            disabled={pending}
             onClick={() => create(true)}
           >
-            Crear y abrir otro
+            {pendingMode === "another" ? "Creando…" : "Crear y abrir otro"}
           </button>
-          <button type="submit" className="crm-btn crm-btn-primary">
+          <button
+            type="submit"
+            className="crm-btn crm-btn-primary"
+            disabled={pending}
+          >
             <CheckIcon />
-            Crear ticket
+            {pendingMode === "open" ? "Creando…" : "Crear ticket"}
           </button>
         </div>
       </div>
@@ -163,6 +215,10 @@ function CreateForm({ clientId }: { clientId?: string }) {
         </Alert>
       )}
 
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           Revisa los campos marcados antes de crear el ticket.
@@ -180,6 +236,10 @@ function CreateForm({ clientId }: { clientId?: string }) {
           <ProjectFields
             values={values}
             errors={errors}
+            projects={projects}
+            clients={clients}
+            tickets={tickets}
+            today={today}
             clientId={clientId}
             onChange={change}
           />
@@ -191,7 +251,12 @@ function CreateForm({ clientId }: { clientId?: string }) {
             onChange={change}
           />
         </div>
-        <TicketPreview code={code} values={values} />
+        <TicketPreview
+          code={code}
+          values={values}
+          projects={projects}
+          clients={clients}
+        />
       </div>
     </form>
   );
@@ -220,6 +285,7 @@ function TicketSection({
           label="Nombre del ticket"
           placeholder="Ej. El formulario de contacto no envía el correo"
           value={values.title}
+          maxLength={TICKET_MAX_LENGTH.title}
           error={errors.title}
           onChange={(event) => onChange({ title: event.target.value })}
         >
@@ -255,8 +321,16 @@ function TicketSection({
           className="crm-textarea"
           placeholder="Qué pasa, pasos para reproducirlo, en qué navegador o dispositivo y qué ya probaste."
           value={values.description}
+          maxLength={TICKET_MAX_LENGTH.description}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={
+            errors.description ? `${id}-description-error` : undefined
+          }
           onChange={(event) => onChange({ description: event.target.value })}
         />
+        <FieldError id={`${id}-description-error`}>
+          {errors.description}
+        </FieldError>
       </div>
     </section>
   );

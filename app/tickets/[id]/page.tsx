@@ -1,28 +1,71 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { tickets } from "@/data/tickets";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { listClients } from "@/features/clients/queries";
+import { listProjects } from "@/features/projects/queries";
 import { TicketEditForm } from "@/features/tickets/components/ticket-edit-form";
-import { findTicketById } from "@/features/tickets/utils";
+import {
+  getTicketById,
+  listTicketActivity,
+  listTickets,
+} from "@/features/tickets/queries";
 
-export function generateStaticParams() {
-  return tickets.map(({ id }) => ({ id }));
-}
-
+// Lee `params` y la base, así que se resuelve en cada petición, junto con la
+// página. `getTicketById` usa `cache`: la página no repite la consulta.
 export async function generateMetadata({
   params,
 }: PageProps<"/tickets/[id]">): Promise<Metadata> {
   const { id } = await params;
+  await connection();
   return {
-    title: findTicketById(id) ? "Editar ticket" : "Ticket no encontrado",
+    title: (await getTicketById(id)) ? "Editar ticket" : "Ticket no encontrado",
   };
 }
 
-export default async function EditTicketPage({
+export default function EditTicketPage({
   params,
+  searchParams,
 }: PageProps<"/tickets/[id]">) {
-  const { id } = await params;
-  const ticket = findTicketById(id);
+  return (
+    <Suspense
+      fallback={
+        <div className="crm-content">
+          <p role="status" className="text-sm text-ink-muted">
+            Cargando ticket…
+          </p>
+        </div>
+      }
+    >
+      <TicketData params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+/** `?created=1` llega desde el alta y muestra su aviso. */
+async function TicketData({
+  params,
+  searchParams,
+}: PageProps<"/tickets/[id]">) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
+  await connection();
+  const [ticket, activity, tickets, projects, clients] = await Promise.all([
+    getTicketById(id),
+    listTicketActivity(id),
+    listTickets(),
+    listProjects(),
+    listClients(),
+  ]);
   if (!ticket) notFound();
 
-  return <TicketEditForm ticket={ticket} />;
+  return (
+    <TicketEditForm
+      ticket={ticket}
+      activity={activity}
+      tickets={tickets}
+      projects={projects}
+      clients={clients}
+      created={created === "1"}
+    />
+  );
 }

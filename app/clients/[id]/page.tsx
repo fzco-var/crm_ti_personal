@@ -8,6 +8,7 @@ import {
   listClientActivity,
   listClients,
 } from "@/features/clients/queries";
+import { listTicketsByClient } from "@/features/tickets/queries";
 
 // Lee `params` y la base, así que se resuelve en cada petición, junto con la
 // página. `getClientById` usa `cache`: la página no repite la consulta.
@@ -49,10 +50,11 @@ async function ClientData({
 }: PageProps<"/clients/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
-  const [client, clients, activity] = await Promise.all([
+  const [client, clients, activity, tickets] = await Promise.all([
     getClientById(id),
     listClients(),
     listClientActivity(id),
+    listTicketsByClient(id),
   ]);
   if (!client) notFound();
 
@@ -61,6 +63,7 @@ async function ClientData({
       client={client}
       clients={clients}
       activity={activity}
+      tickets={tickets}
       created={created === "1"}
     />
   );

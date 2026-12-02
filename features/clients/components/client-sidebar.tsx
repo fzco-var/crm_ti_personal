@@ -6,7 +6,8 @@ import { ChevronRightIcon, PlusIcon } from "@/components/icons";
 import type { Client, ClientActivity } from "@/features/clients/types/client";
 import { getOtherContacts } from "@/features/clients/utils";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
-import { formatDate, getTicketsByRequester } from "@/features/tickets/utils";
+import type { Ticket } from "@/features/tickets/types/ticket";
+import { formatDate } from "@/features/tickets/utils";
 import { getInitials } from "@/lib/text";
 
 /**
@@ -17,18 +18,20 @@ export function ClientSidebar({
   client,
   clients,
   activity,
+  tickets,
   company,
   deleted,
 }: {
   client: Client;
   clients: Client[];
   activity: ClientActivity[];
+  tickets: Ticket[];
   company: string;
   deleted: boolean;
 }) {
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-      <TicketsPanel clientId={client.id} deleted={deleted} />
+      <TicketsPanel clientId={client.id} tickets={tickets} deleted={deleted} />
       <OtherContactsPanel
         contacts={getOtherContacts(clients, { id: client.id, company })}
         company={company}
@@ -66,15 +69,16 @@ function EmptyText({ children }: { children: string }) {
   return <p className="text-compact text-ink-muted">{children}</p>;
 }
 
-/** Los tickets que el cliente solicitó, en el orden de `data/tickets.ts`. */
+/** Los tickets que el cliente solicitó, del más nuevo al más antiguo. */
 function TicketsPanel({
   clientId,
+  tickets,
   deleted,
 }: {
   clientId: string;
+  tickets: Ticket[];
   deleted: boolean;
 }) {
-  const tickets = getTicketsByRequester(clientId);
   const newTicketClassName =
     "crm-btn crm-btn-sm crm-btn-secondary gap-1.5 px-0 whitespace-nowrap";
   const newTicketContent = (

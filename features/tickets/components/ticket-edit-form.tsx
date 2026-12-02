@@ -2,41 +2,58 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel, TextField } from "@/components/form-field";
+import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import { findProjectById } from "@/features/projects/sample-utils";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
-import { ProjectFields } from "@/features/tickets/components/project-fields";
+import {
+  findProject,
+  ProjectFields,
+} from "@/features/tickets/components/project-fields";
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import {
-  getSaveEntries,
   TicketActivity,
   type TicketChange,
 } from "@/features/tickets/components/ticket-activity";
 import { TicketDangerZone } from "@/features/tickets/components/ticket-danger-zone";
 import { TicketSidebar } from "@/features/tickets/components/ticket-sidebar";
-import { useToday } from "@/components/use-today";
+import { useNow, useToday } from "@/components/use-today";
 import {
+  TICKET_MAX_LENGTH,
   TICKET_PRIORITIES,
   TICKET_STATUS_TONES,
   TICKET_TYPES,
 } from "@/features/tickets/constants";
 import type {
   Ticket,
+  TicketActivity as ActivityEntry,
   TicketFormErrors,
   TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
 import {
-  addDays,
+  getTicketServerCodes,
+  translateTicketErrors,
+  type TicketServerResult,
+} from "@/features/tickets/components/ticket-errors";
+import { deleteTicket, updateTicket } from "@/features/tickets/actions";
+import {
+  hasTicketFieldErrors,
+  toTicketInput,
+  validateUpdateTicket,
+} from "@/features/tickets/schemas";
+import {
+  findOpening,
   formatDuration,
-  isMissingResolution,
-  isValidTitle,
+  getHoursSince,
+  isWaitingChanged,
+  toTicketFormValues,
 } from "@/features/tickets/utils";
 
 const TYPE_OPTIONS = TICKET_TYPES.map((value) => ({ value }));
@@ -67,33 +84,6 @@ const CHANGE_LABELS: [keyof TicketFormValues, string][] = [
   ["dueDate", "fecha límite"],
 ];
 
-function toFormValues(ticket: Ticket, today: string): TicketFormValues {
-  return {
-    title: ticket.title,
-    type: ticket.type,
-    description: ticket.description,
-    projectId: ticket.projectId,
-    requesterId: ticket.requesterId,
-    status: ticket.status,
-    priority: ticket.priority,
-    dueDate: ticket.dueInDays === null ? "" : addDays(today, ticket.dueInDays),
-    waitingFor: ticket.waitingFor,
-    resolution: "",
-  };
-}
-
-/** Si cambia el estado, la espera no cuenta como cambio aparte. */
-function isWaitingModified(
-  values: TicketFormValues,
-  original: TicketFormValues,
-) {
-  return (
-    values.status === original.status &&
-    values.status === "En espera" &&
-    values.waitingFor !== original.waitingFor
-  );
-}
-
 function getChanges(
   values: TicketFormValues,
   original: TicketFormValues,
@@ -107,20 +97,34 @@ function getChanges(
         ? `estado (${original.status} → ${values.status})`
         : label,
   }));
-  return isWaitingModified(values, original)
+  // Si cambia el estado, la espera no cuenta como cambio aparte.
+  return isWaitingChanged(original, values)
     ? [...changes, { field: "waitingFor", label: "espera" }]
     : changes;
 }
 
+interface TicketEditFormProps {
+  ticket: Ticket;
+  /** De la entrada más reciente a la más antigua. */
+  activity: ActivityEntry[];
+  tickets: Ticket[];
+  projects: Project[];
+  clients: Client[];
+  /** Viene del alta (`?created=1`): muestra "Ticket #T-1052 creado.". */
+  created?: boolean;
+}
+
 /**
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
- * La fecha límite depende del día del navegador: sin él, no hay formulario.
+ * Los textos de fechas y horas dependen del navegador: sin ellos, no hay
+ * formulario.
  */
-export function TicketEditForm({ ticket }: { ticket: Ticket }) {
+export function TicketEditForm(props: TicketEditFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
+  const now = useNow();
 
-  if (!today) {
+  if (!today || now === null) {
     return (
       <div className="crm-content">
         <p role="status" className="text-sm text-ink-muted">
@@ -129,58 +133,135 @@ export function TicketEditForm({ ticket }: { ticket: Ticket }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} ticket={ticket} today={today} />;
+  return <EditForm key={bfcacheId} {...props} today={today} now={now} />;
 }
 
-function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
-  const [original, setOriginal] = useState(() => toFormValues(ticket, today));
+/** La apertura: sin entrada `opened`, la creación y "Contacto eliminado". */
+function getOpening(ticket: Ticket, activity: ActivityEntry[]) {
+  const opening = findOpening(activity);
+  return {
+    at: opening?.createdAt ?? ticket.createdAt,
+    by: opening?.author ?? "Contacto eliminado",
+  };
+}
+
+/** "Abierto hace 1 día y 2 horas por …"; antes de la primera hora, "recién". */
+function getOpenedText(opening: { at: string; by: string }, now: number) {
+  const hours = getHoursSince(opening.at, now);
+  const since = hours < 1 ? "recién" : `hace ${formatDuration(hours)}`;
+  return `Abierto ${since} por ${opening.by}`;
+}
+
+function EditForm({
+  ticket,
+  activity: initialActivity,
+  tickets,
+  projects,
+  clients,
+  created = false,
+  today,
+  now,
+}: TicketEditFormProps & { today: string; now: number }) {
+  const [original, setOriginal] = useState(() => toTicketFormValues(ticket));
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [activity, setActivity] = useState(ticket.activity);
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [notice, setNotice] = useState(() =>
+    created ? `Ticket ${ticket.code} creado.` : "",
+  );
+  const [createdNotice, setCreatedNotice] = useState(created);
+  const [activity, setActivity] = useState(initialActivity);
   const [deleted, setDeleted] = useState(false);
+  const [serverResult, setServerResult] = useState<TicketServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
+  const [deletePending, startDelete] = useTransition();
+  const [deleteError, setDeleteError] = useState("");
+  const busy = pending || deletePending;
+  const opening = getOpening(ticket, initialActivity);
 
   const changes = getChanges(values, original);
-  const missingResolution = isMissingResolution(values, original.status);
-  const isValid = isValidTitle(values.title) && !missingResolution;
-
-  const errors: TicketFormErrors = {};
-  if (tried && !isValidTitle(values.title)) {
-    errors.title = "Usa al menos 6 caracteres.";
-  }
-  if (tried && missingResolution) {
-    errors.resolution = "Escribe la resolución para cerrar el ticket.";
-  }
+  const codes = validateUpdateTicket(values, original.status);
+  const errors = translateTicketErrors(
+    { ...getTicketServerCodes(serverResult, values), ...codes },
+    { mode: "edit", tried },
+  );
+  const missingResolution = codes.resolution === "tooShort";
+  const isValid = !hasTicketFieldErrors(codes);
 
   function change(patch: Partial<TicketFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    if (createdNotice) {
+      setCreatedNotice(false);
+      setNotice("");
+    }
   }
 
+  /**
+   * Valida en el navegador y, si pasa, guarda. El ticket devuelto pasa a ser
+   * lo guardado y las entradas nuevas aparecen arriba en "Actividad". Si
+   * falla, lo escrito se conserva.
+   */
   function save() {
+    if (pending) return;
     if (!isValid) {
       setTried(true);
       return;
     }
-    const closed = values.status === "Cerrado" && original.status !== "Cerrado";
-    const saved: TicketFormValues = {
-      ...values,
-      resolution: "",
-      waitingFor: values.status === "En espera" ? values.waitingFor : "",
-    };
-    setActivity([...getSaveEntries(values, original, changes), ...activity]);
-    setOriginal(saved);
-    setValues(saved);
-    setTried(false);
-    setNotice(
-      closed
-        ? `${ticket.code} cerrado. La resolución quedó en la actividad.`
-        : `Cambios guardados (${changes.length}).`,
-    );
+    const submitted = values;
+    const count = changes.length;
+    const closed =
+      submitted.status === "Cerrado" && original.status !== "Cerrado";
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await updateTicket({
+        id: ticket.id,
+        ...toTicketInput(submitted),
+        resolution: submitted.resolution,
+      });
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      if (result.ticket) {
+        const saved = toTicketFormValues(result.ticket);
+        setOriginal(saved);
+        setValues(saved);
+      }
+      const entries = result.entries ?? [];
+      setActivity((current) => [...entries, ...current]);
+      setTried(false);
+      setCreatedNotice(false);
+      setNotice(
+        closed
+          ? `${ticket.code} cerrado. La resolución quedó en la actividad.`
+          : `Cambios guardados (${count}).`,
+      );
+    });
   }
 
-  function deleteTicket() {
-    setDeleted(true);
-    setNotice(`${ticket.code} eliminado.`);
+  /** Al responder `ok`, el aviso y el bloqueo; si falla, el error. */
+  function removeTicket() {
+    if (busy) return;
+    setDeleteError("");
+    startDelete(async () => {
+      const result = await deleteTicket(ticket.id);
+      if (!result.ok) {
+        setDeleteError(
+          result.formError ||
+            "No pudimos guardar los cambios. Inténtalo de nuevo.",
+        );
+        return;
+      }
+      setDeleted(true);
+      setCreatedNotice(false);
+      setNotice(`${ticket.code} eliminado.`);
+    });
   }
 
   function discard() {
@@ -199,10 +280,13 @@ function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
     >
       <EditHeader
         ticket={ticket}
+        project={findProject(projects, original.projectId)}
+        openedText={getOpenedText(opening, now)}
         original={original}
         status={values.status}
-        canSave={changes.length > 0 && !deleted}
-        disabled={deleted}
+        canSave={changes.length > 0 && !deleted && !busy}
+        pending={pending}
+        disabled={deleted || busy}
         onStatusChange={(status) => change({ status })}
       />
 
@@ -221,7 +305,7 @@ function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
           <button
             type="button"
             className="crm-btn crm-btn-sm crm-btn-secondary"
-            disabled={deleted}
+            disabled={deleted || busy}
             onClick={discard}
           >
             Descartar
@@ -248,6 +332,14 @@ function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
         </Alert>
       )}
 
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
+      {deleteError && !deletePending && (
+        <Alert variant="danger">{deleteError}</Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           {missingResolution
@@ -260,14 +352,14 @@ function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <fieldset
             role="presentation"
-            disabled={deleted}
+            disabled={deleted || busy}
             className="flex min-w-0 flex-col gap-6"
           >
             <StatusFields
               values={values}
               errors={errors}
               original={original}
-              waitingModified={isWaitingModified(values, original)}
+              waitingModified={isWaitingChanged(original, values)}
               today={today}
               onChange={change}
             />
@@ -275,21 +367,36 @@ function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
               values={values}
               errors={errors}
               original={original}
+              projects={projects}
+              clients={clients}
+              tickets={tickets}
+              today={today}
               onChange={change}
             />
           </fieldset>
           <TicketActivity
+            ticketId={ticket.id}
             activity={activity}
+            now={now}
             disabled={deleted}
-            onChange={setActivity}
+            onAdd={(entry) => setActivity((current) => [entry, ...current])}
           />
-          <TicketDangerZone disabled={deleted} onDelete={deleteTicket} />
+          <TicketDangerZone
+            disabled={deleted || pending}
+            pending={deletePending}
+            onDelete={removeTicket}
+          />
         </div>
         <TicketSidebar
           ticket={ticket}
           values={values}
           savedStatus={original.status}
           activity={activity}
+          openedAt={opening.at}
+          projects={projects}
+          clients={clients}
+          tickets={tickets}
+          now={now}
         />
       </div>
     </form>
@@ -298,21 +405,27 @@ function EditForm({ ticket, today }: { ticket: Ticket; today: string }) {
 
 function EditHeader({
   ticket,
+  project,
+  openedText,
   original,
   status,
   canSave,
+  pending,
   disabled,
   onStatusChange,
 }: {
   ticket: Ticket;
+  /** El proyecto guardado; sin él, "Sin proyecto". */
+  project: Project | undefined;
+  openedText: string;
   original: TicketFormValues;
   status: TicketStatus;
   canSave: boolean;
+  /** Mientras guarda: "Guardando…". */
+  pending: boolean;
   disabled: boolean;
   onStatusChange: (status: TicketStatus) => void;
 }) {
-  const opening = ticket.activity[ticket.activity.length - 1];
-  const project = findProjectById(original.projectId);
   const priorityTone =
     TICKET_PRIORITIES.find(({ value }) => value === original.priority)?.tone ??
     "blue";
@@ -344,16 +457,18 @@ function EditHeader({
             {original.title}
           </h1>
           <span className="text-sm text-ink-muted">
-            Abierto hace {formatDuration(opening.hoursAgo)} por {opening.author}
-            {project && (
-              <>
-                {" · "}
-                <span className="font-semibold text-ink-soft">
+            {openedText}
+            {" · "}
+            <span className="font-semibold text-ink-soft">
+              {project ? (
+                <>
                   <span className="font-mono">{project.code}</span>{" "}
                   {project.name}
-                </span>
-              </>
-            )}
+                </>
+              ) : (
+                "Sin proyecto"
+              )}
+            </span>
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -377,7 +492,7 @@ function EditHeader({
             disabled={!canSave}
           >
             <CheckIcon />
-            Guardar cambios
+            {pending ? "Guardando…" : "Guardar cambios"}
           </button>
         </div>
       </div>
@@ -389,11 +504,19 @@ function DetailSection({
   values,
   errors,
   original,
+  projects,
+  clients,
+  tickets,
+  today,
   onChange,
 }: {
   values: TicketFormValues;
   errors: TicketFormErrors;
   original: TicketFormValues;
+  projects: Project[];
+  clients: Client[];
+  tickets: Ticket[];
+  today: string;
   onChange: (patch: Partial<TicketFormValues>) => void;
 }) {
   const id = useId();
@@ -406,6 +529,7 @@ function DetailSection({
       <TextField
         label="Nombre del ticket"
         value={values.title}
+        maxLength={TICKET_MAX_LENGTH.title}
         error={errors.title}
         modified={values.title !== original.title}
         onChange={(event) => onChange({ title: event.target.value })}
@@ -429,13 +553,25 @@ function DetailSection({
           rows={4}
           className="crm-textarea"
           value={values.description}
+          maxLength={TICKET_MAX_LENGTH.description}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={
+            errors.description ? `${id}-description-error` : undefined
+          }
           onChange={(event) => onChange({ description: event.target.value })}
         />
+        <FieldError id={`${id}-description-error`}>
+          {errors.description}
+        </FieldError>
       </div>
       <ProjectFields
         values={values}
         errors={errors}
         original={original}
+        projects={projects}
+        clients={clients}
+        tickets={tickets}
+        today={today}
         onChange={onChange}
       />
     </section>

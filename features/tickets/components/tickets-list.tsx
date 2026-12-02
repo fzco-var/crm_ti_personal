@@ -12,7 +12,10 @@ import {
   TicketsIcon,
 } from "@/components/icons";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import { projects } from "@/data/projects";
+import { useNow, useToday } from "@/components/use-today";
+import { updateTicketStatus } from "@/features/tickets/actions";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import {
   TicketsTable,
   type TicketsSort,
@@ -23,6 +26,7 @@ import {
   TICKET_STATUS_TONES,
 } from "@/features/tickets/constants";
 import type { Ticket, TicketStatus } from "@/features/tickets/types/ticket";
+import { getHoursSince, getRequesterName } from "@/features/tickets/utils";
 import { normalizeText } from "@/lib/text";
 
 type StatusFilter = TicketStatus | "Sin cerrar" | "Todos";
@@ -40,14 +44,36 @@ const SUMMARY_TILES: { label: string; status: TicketStatus }[] = [
   { label: "Cerrados", status: "Cerrado" },
 ];
 
-const PROJECT_OPTIONS = [...projects].sort((a, b) =>
-  a.code.localeCompare(b.code),
-);
-
-/** Estados cambiados en el listado; "Deshacer" vuelve a la versión anterior. */
+/** Los tickets y los cambiados en el listado ("actualizado recién"). */
 interface ListState {
   tickets: Ticket[];
   updatedIds: ReadonlySet<string>;
+}
+
+/** El último cambio del listado: "Deshacer" vuelve a `from`. */
+interface LastChange {
+  id: string;
+  from: TicketStatus;
+}
+
+const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+
+function withTicket(list: ListState, ticket: Ticket, updated: boolean) {
+  return {
+    tickets: list.tickets.map((other) =>
+      other.id === ticket.id ? ticket : other,
+    ),
+    updatedIds: updated
+      ? new Set(list.updatedIds).add(ticket.id)
+      : list.updatedIds,
+  };
+}
+
+interface TicketsListProps {
+  tickets: Ticket[];
+  projects: Project[];
+  clients: Client[];
+  projectId?: string;
 }
 
 function filterByStatus(tickets: Ticket[], filter: StatusFilter) {
@@ -58,10 +84,13 @@ function filterByStatus(tickets: Ticket[], filter: StatusFilter) {
   return tickets.filter(({ status }) => status === filter);
 }
 
-function matchesSearch(ticket: Ticket, search: string) {
+function matchesSearch(
+  ticket: Ticket,
+  project: Project | undefined,
+  search: string,
+) {
   const query = normalizeText(search);
   if (!query) return true;
-  const project = projects.find(({ id }) => id === ticket.projectId);
   return normalizeText(
     [ticket.title, ticket.type, ticket.code, project?.code, project?.name].join(
       " ",
@@ -76,24 +105,69 @@ function plural(count: number, singular: string, pluralText: string) {
 function getSummary(tickets: Ticket[]) {
   if (tickets.length === 0) return "Todavía no hay tickets.";
   const open = filterByStatus(tickets, "Sin cerrar");
-  const projectCount = new Set(open.map(({ projectId }) => projectId)).size;
+  const projectCount = new Set(
+    open.flatMap(({ projectId }) => (projectId ? [projectId] : [])),
+  ).size;
   return `${open.length} sin cerrar en ${plural(projectCount, "proyecto", "proyectos")} · ${tickets.length} en total`;
 }
 
-/** Con `projectId` (de `?project=`), abre filtrado por ese proyecto y "Todos". */
-export function TicketsList({
+/**
+ * Los proyectos con tickets, más el de `?project=`: primero los no
+ * archivados y después los archivados, cada grupo por código.
+ */
+function getProjectOptions(
+  projects: Project[],
+  tickets: Ticket[],
+  initialProjectId: string | undefined,
+) {
+  const ids = new Set(tickets.map(({ projectId }) => projectId));
+  return projects
+    .filter(({ id }) => ids.has(id) || id === initialProjectId)
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) ||
+        a.code.localeCompare(b.code),
+    );
+}
+
+/**
+ * Con `projectId` (de `?project=`), abre filtrado por ese proyecto y "Todos".
+ * Las horas relativas dependen de la hora del navegador: sin ella, no hay
+ * listado.
+ */
+export function TicketsList(props: TicketsListProps) {
+  const today = useToday();
+  const now = useNow();
+
+  if (!today || now === null) {
+    return (
+      <div className="crm-content">
+        <p role="status" className="text-sm text-ink-muted">
+          Cargando tickets…
+        </p>
+      </div>
+    );
+  }
+  return <List {...props} now={now} />;
+}
+
+function List({
   tickets,
+  projects,
+  clients,
   projectId: initialProjectId,
-}: {
-  tickets: Ticket[];
-  projectId?: string;
-}) {
+  now,
+}: TicketsListProps & { now: number }) {
   const [list, setList] = useState<ListState>({
     tickets,
     updatedIds: new Set(),
   });
-  const [undoState, setUndoState] = useState<ListState | null>(null);
+  const [lastChange, setLastChange] = useState<LastChange | null>(null);
   const [notice, setNotice] = useState("");
+  const [errorText, setErrorText] = useState("");
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [search, setSearch] = useState("");
   const [projectId, setProjectId] = useState(initialProjectId ?? "");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(
@@ -109,35 +183,88 @@ export function TicketsList({
   useLayoutEffect(() => () => closeNotice(), []);
 
   const allTickets = list.tickets;
+  const projectsById = new Map(
+    projects.map((project) => [project.id, project]),
+  );
+  const projectOptions = getProjectOptions(
+    projects,
+    allTickets,
+    initialProjectId,
+  );
   const visibleTickets = filterByStatus(allTickets, statusFilter).filter(
     (ticket) =>
       (!projectId || ticket.projectId === projectId) &&
-      matchesSearch(ticket, search),
+      matchesSearch(
+        ticket,
+        ticket.projectId ? projectsById.get(ticket.projectId) : undefined,
+        search,
+      ),
   );
   const isEmpty = allTickets.length === 0;
 
   function closeNotice() {
     setNotice("");
-    setUndoState(null);
+    setLastChange(null);
+  }
+
+  function setPending(id: string, pending: boolean) {
+    setPendingIds((current) => {
+      const next = new Set(current);
+      if (pending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /**
+   * Muestra el estado al momento y lo guarda con `updateTicketStatus`; el
+   * selector queda deshabilitado mientras espera. Si falla, vuelve al
+   * anterior y muestra el error.
+   */
+  async function saveStatus(
+    ticket: Ticket,
+    status: TicketStatus,
+    onSaved: () => void,
+  ) {
+    setErrorText("");
+    setPending(ticket.id, true);
+    setList((current) => withTicket(current, { ...ticket, status }, false));
+    let result;
+    try {
+      result = await updateTicketStatus({ id: ticket.id, status });
+    } catch {
+      result = { ok: false as const, formError: SAVE_ERROR };
+    }
+    setPending(ticket.id, false);
+    if (!result.ok || !result.ticket) {
+      setList((current) => withTicket(current, ticket, false));
+      closeNotice();
+      setErrorText((!result.ok && result.formError) || SAVE_ERROR);
+      return;
+    }
+    const saved = result.ticket;
+    setList((current) => withTicket(current, saved, true));
+    onSaved();
   }
 
   function changeStatus(ticket: Ticket, status: TicketStatus) {
-    if (status === ticket.status) return;
-    setUndoState(list);
-    setList({
-      tickets: allTickets.map((other) =>
-        other.id === ticket.id ? { ...other, status } : other,
-      ),
-      updatedIds: new Set(list.updatedIds).add(ticket.id),
+    if (status === ticket.status || pendingIds.has(ticket.id)) return;
+    closeNotice();
+    void saveStatus(ticket, status, () => {
+      setLastChange({ id: ticket.id, from: ticket.status });
+      setNotice(`${ticket.code} pasó de ${ticket.status} a ${status}.`);
     });
-    setNotice(`${ticket.code} pasó de ${ticket.status} a ${status}.`);
   }
 
+  /** Otro cambio de estado, con su propia entrada en la actividad. */
   function undo() {
-    if (!undoState) return;
-    setList(undoState);
-    setUndoState(null);
-    setNotice("Cambio deshecho.");
+    if (!lastChange) return;
+    const ticket = allTickets.find(({ id }) => id === lastChange.id);
+    if (!ticket || pendingIds.has(ticket.id)) return;
+    void saveStatus(ticket, lastChange.from, () => {
+      setLastChange(null);
+      setNotice("Cambio deshecho.");
+    });
   }
 
   function changeSort(newSort: TicketsSort) {
@@ -180,10 +307,11 @@ export function TicketsList({
           variant="success"
           onClose={closeNotice}
           action={
-            undoState && (
+            lastChange && (
               <button
                 type="button"
                 className="crm-btn crm-btn-sm crm-btn-secondary border-tone-green-line text-tone-green-fg"
+                disabled={pendingIds.has(lastChange.id)}
                 onClick={undo}
               >
                 Deshacer
@@ -194,6 +322,8 @@ export function TicketsList({
           {notice}
         </Alert>
       )}
+
+      {errorText && <Alert variant="danger">{errorText}</Alert>}
 
       <section
         aria-label="Listado de tickets"
@@ -226,9 +356,10 @@ export function TicketsList({
                 onChange={(event) => setProjectId(event.target.value)}
               >
                 <option value="">Todos los proyectos</option>
-                {PROJECT_OPTIONS.map(({ id, code, name }) => (
+                {projectOptions.map(({ id, code, name, archivedAt }) => (
                   <option key={id} value={id}>
                     {code} · {name}
+                    {archivedAt ? " (archivado)" : ""}
                   </option>
                 ))}
               </select>
@@ -284,7 +415,11 @@ export function TicketsList({
           <TicketsTable
             tickets={visibleTickets}
             allTickets={allTickets}
+            projects={projects}
+            getRequesterName={(ticket) => getRequesterName(clients, ticket)}
+            getHoursSince={(iso) => getHoursSince(iso, now)}
             updatedIds={list.updatedIds}
+            pendingIds={pendingIds}
             view={view}
             sort={sort}
             onSortChange={changeSort}

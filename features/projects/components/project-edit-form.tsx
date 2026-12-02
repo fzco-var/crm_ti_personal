@@ -44,7 +44,8 @@ import {
   findProjectClient,
   toProjectFormValues,
 } from "@/features/projects/utils";
-import { formatDate, getTicketsByProject } from "@/features/tickets/utils";
+import type { Ticket } from "@/features/tickets/types/ticket";
+import { formatDate } from "@/features/tickets/utils";
 
 type ChangeKey =
   | "name"
@@ -114,6 +115,8 @@ interface ProjectEditFormProps {
   clients: Client[];
   /** De la entrada más reciente a la más antigua. */
   activity: ProjectActivity[];
+  /** Los tickets del proyecto, de `listTicketsByProject`. */
+  tickets: Ticket[];
   /** Viene del alta (`?created=1`): muestra "Proyecto … creado para …". */
   created?: boolean;
 }
@@ -152,6 +155,7 @@ function EditForm({
   projects,
   clients,
   activity,
+  tickets,
   created = false,
   today,
 }: ProjectEditFormProps & { today: string }) {
@@ -449,7 +453,7 @@ function EditForm({
           />
           <ProjectDangerZone
             archived={archived}
-            ticketCount={getTicketsByProject(project.id).length}
+            ticketCount={tickets.length}
             disabled={deleted}
             archivePending={archivePending}
             deletePending={deletePending}
@@ -459,6 +463,7 @@ function EditForm({
         </div>
         <ProjectSidebar
           projectId={project.id}
+          tickets={tickets}
           values={values}
           history={history}
           today={today}

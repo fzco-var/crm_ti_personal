@@ -26,3 +26,29 @@ export function useToday(): string | null {
     () => null,
   );
 }
+
+// La hora que comparten los componentes montados. Se fija al montarse uno y
+// al volver a la pestaña; entre medias no cambia, para que el valor sea estable.
+let now: number | null = null;
+
+function subscribeNow(onChange: () => void) {
+  now = Date.now();
+  function update() {
+    now = Date.now();
+    onChange();
+  }
+  document.addEventListener("visibilitychange", update);
+  return () => document.removeEventListener("visibilitychange", update);
+}
+
+/**
+ * La hora del navegador al montarse, en milisegundos. Como `useToday`, es nula
+ * en el servidor y durante la hidratación.
+ */
+export function useNow(): number | null {
+  return useSyncExternalStore(
+    subscribeNow,
+    () => (now ??= Date.now()),
+    () => null,
+  );
+}

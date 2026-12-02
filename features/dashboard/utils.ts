@@ -25,7 +25,7 @@ import {
   getServicesSummary,
 } from "@/features/services/utils";
 import { TICKET_STATUSES } from "@/features/tickets/constants";
-import type { Ticket } from "@/features/tickets/types/ticket";
+import type { SampleTicket } from "@/features/tickets/types/ticket";
 import {
   formatDays,
   formatHoursAgo,
@@ -39,16 +39,18 @@ import {
 
 // Definiciones
 
-export function isOpenTicket({ status }: Pick<Ticket, "status">) {
+export function isOpenTicket({ status }: Pick<SampleTicket, "status">) {
   return status !== "Cerrado";
 }
 
-export function isHighPriority({ priority }: Pick<Ticket, "priority">) {
+export function isHighPriority({ priority }: Pick<SampleTicket, "priority">) {
   return priority === "Alta" || priority === "Urgente";
 }
 
 /** "hace 1 día": la actividad más antigua es la apertura. */
-export function getTicketOpenedText({ activity }: Pick<Ticket, "activity">) {
+export function getTicketOpenedText({
+  activity,
+}: Pick<SampleTicket, "activity">) {
   return formatHoursAgo(activity.at(-1)?.hoursAgo ?? 0);
 }
 
@@ -147,7 +149,7 @@ function getOverdueProjectItems(): AttentionItem[] {
       "Proyecto atrasado",
       getProjectCompany(project),
       formatOpenTickets(
-        getTicketsByProject(project.id).filter(isOpenTicket).length,
+        getTicketsByProject(tickets, project.id).filter(isOpenTicket).length,
       ),
     ].join(" · "),
     href: `/projects/${project.id}`,

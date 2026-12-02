@@ -1,25 +1,182 @@
-import { tickets } from "@/data/tickets";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import type {
   Ticket,
+  TicketActivity,
+  TicketActivityKind,
   TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
 import { normalizeText } from "@/lib/text";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const MIN_TITLE_LENGTH = 6;
-const MIN_RESOLUTION_LENGTH = 10;
+/*
+ * Las listas de tickets las pasa la página: las de la base (`listTickets()`),
+ * o las de data/tickets.ts en el dashboard. Por eso las búsquedas aceptan
+ * cualquier ticket con los campos que comparan.
+ */
 
-export function findTicketById(id: string) {
-  return tickets.find((ticket) => ticket.id === id);
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+// Códigos
+
+/** 1048 → "#T-1048". */
+export function formatTicketCode(number: number) {
+  return `#T-${number}`;
 }
 
-export function getTicketsByRequester(clientId: string) {
+/** El código siguiente al mayor de la lista. Orientativo: lo asigna la base. */
+export function getNextTicketCode(tickets: Pick<Ticket, "code">[]) {
+  const max = tickets.reduce(
+    (current, { code }) => Math.max(current, Number(code.slice(3)) || 0),
+    0,
+  );
+  return formatTicketCode(max + 1);
+}
+
+// Búsquedas
+
+export function getTicketsByRequester<T extends Pick<Ticket, "requesterId">>(
+  tickets: T[],
+  clientId: string,
+) {
   return tickets.filter(({ requesterId }) => requesterId === clientId);
 }
 
-export function getTicketsByProject(projectId: string) {
+export function getTicketsByProject<T extends { projectId: string | null }>(
+  tickets: T[],
+  projectId: string,
+) {
   return tickets.filter((ticket) => ticket.projectId === projectId);
+}
+
+/** La apertura es la entrada `opened` más antigua; la lista va de la más reciente a la más antigua. */
+export function findOpening(activity: TicketActivity[]) {
+  return activity.findLast(({ kind }) => kind === "opened");
+}
+
+/** `projectId` nulo pasa a `""`; el solicitante es `null` con "Yo" y `""` sin él. */
+export function toTicketFormValues(ticket: Ticket): TicketFormValues {
+  return {
+    title: ticket.title,
+    type: ticket.type,
+    description: ticket.description,
+    projectId: ticket.projectId ?? "",
+    requesterId: ticket.reportedByMe ? null : (ticket.requesterId ?? ""),
+    status: ticket.status,
+    priority: ticket.priority,
+    dueDate: ticket.dueDate,
+    waitingFor: ticket.waitingFor,
+    resolution: "",
+  };
+}
+
+// Actividad de un guardado
+
+/** Una entrada que escribe `updateTicket`; el autor es el usuario del CRM. */
+export interface TicketUpdateEntry {
+  kind: TicketActivityKind;
+  action: string;
+  text: string;
+}
+
+// Los campos de "editó …", en el orden de la frase.
+const EDITED_FIELDS: [keyof TicketFormValues, string][] = [
+  ["title", "nombre"],
+  ["type", "tipo"],
+  ["description", "descripción"],
+  ["requesterId", "solicitante"],
+  ["dueDate", "fecha límite"],
+];
+
+/** La espera solo cuenta como cambio si el ticket sigue en espera. */
+export function isWaitingChanged(
+  saved: TicketFormValues,
+  values: TicketFormValues,
+) {
+  return (
+    values.status === saved.status &&
+    values.status === "En espera" &&
+    values.waitingFor !== saved.waitingFor
+  );
+}
+
+function getStatusText(values: TicketFormValues) {
+  if (values.status === "Cerrado") {
+    return `Resolución: ${values.resolution.trim()}`;
+  }
+  if (values.status === "En espera" && values.waitingFor.trim()) {
+    return `Esperando: ${values.waitingFor.trim()}`;
+  }
+  return "";
+}
+
+/**
+ * Las entradas de guardar `values` sobre lo guardado (`saved`), de arriba
+ * abajo: estado, prioridad, proyecto y edición. Vacía si nada cambió.
+ */
+export function getUpdateEntries(
+  projects: Pick<Project, "id" | "code">[],
+  saved: TicketFormValues,
+  values: TicketFormValues,
+): TicketUpdateEntry[] {
+  const entries: TicketUpdateEntry[] = [];
+  if (values.status !== saved.status) {
+    entries.push({
+      kind: "status_changed",
+      action: `cambió el estado de ${saved.status} a ${values.status}`,
+      text: getStatusText(values),
+    });
+  }
+  if (values.priority !== saved.priority) {
+    entries.push({
+      kind: "priority_changed",
+      action: `cambió la prioridad de ${saved.priority} a ${values.priority}`,
+      text: "",
+    });
+  }
+  if (values.projectId !== saved.projectId) {
+    const codeOf = (id: string) =>
+      projects.find((project) => project.id === id)?.code;
+    const from = codeOf(saved.projectId);
+    const to = codeOf(values.projectId);
+    entries.push({
+      kind: "moved",
+      action: from
+        ? `movió el ticket de ${from} a ${to}`
+        : `movió el ticket a ${to}`,
+      text: "",
+    });
+  }
+  const edited = EDITED_FIELDS.filter(
+    ([field]) => values[field] !== saved[field],
+  ).map(([, label]) => label);
+  if (isWaitingChanged(saved, values)) edited.push("espera");
+  if (edited.length > 0) {
+    entries.push({
+      kind: "edited",
+      action: `editó ${edited.join(", ")}`,
+      text: "",
+    });
+  }
+  return entries;
+}
+
+/** "Yo", el nombre del contacto o "Sin solicitante" (contacto eliminado). */
+export function getRequesterName(
+  clients: Pick<Client, "id" | "firstName" | "lastName">[],
+  { requesterId, reportedByMe }: Pick<Ticket, "requesterId" | "reportedByMe">,
+) {
+  if (reportedByMe) return "Yo";
+  const client = clients.find(({ id }) => id === requesterId);
+  return client ? `${client.firstName} ${client.lastName}` : "Sin solicitante";
+}
+
+// Tiempos
+
+/** Horas enteras desde `iso` hasta `now` (milisegundos), nunca negativas. */
+export function getHoursSince(iso: string, now: number) {
+  return Math.max(0, Math.floor((now - Date.parse(iso)) / HOUR_MS));
 }
 
 export function formatDays(days: number) {
@@ -85,25 +242,9 @@ export function getDaysUntil(date: string, today: string) {
   return Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
 }
 
-export function isValidTitle(title: string) {
-  return title.trim().length >= MIN_TITLE_LENGTH;
-}
-
 /** `today` es nula durante el prerender. */
 export function isPastDate(date: string, today: string | null) {
   return Boolean(date && today && date < today);
-}
-
-/** Cerrar exige una resolución; un ticket ya cerrado no la pide. */
-export function isMissingResolution(
-  { status, resolution }: Pick<TicketFormValues, "status" | "resolution">,
-  savedStatus: TicketStatus,
-) {
-  return (
-    status === "Cerrado" &&
-    savedStatus !== "Cerrado" &&
-    resolution.trim().length < MIN_RESOLUTION_LENGTH
-  );
 }
 
 function getWords(text: string) {
@@ -114,6 +255,7 @@ function getWords(text: string) {
 
 /** Mismo proyecto y mismo nombre, o dos palabras en común de más de 3 letras. */
 export function findDuplicateTicket(
+  tickets: Ticket[],
   title: string,
   projectId: string,
 ): Ticket | undefined {
@@ -121,7 +263,7 @@ export function findDuplicateTicket(
   const keywords = words.filter((word) => word.length > 3);
   if (keywords.length === 0) return undefined;
 
-  return getTicketsByProject(projectId).find((ticket) => {
+  return getTicketsByProject(tickets, projectId).find((ticket) => {
     const ticketWords = getWords(ticket.title);
     if (ticketWords.join(" ") === words.join(" ")) return true;
 

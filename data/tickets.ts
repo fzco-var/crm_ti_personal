@@ -1,7 +1,7 @@
-import type { Ticket } from "@/features/tickets/types/ticket";
+import type { SampleTicket } from "@/features/tickets/types/ticket";
 
-// Datos de ejemplo, ficticios: se retiran al conectar la base.
-export const tickets: Ticket[] = [
+// Datos de ejemplo, ficticios: los usan el seed y el dashboard.
+export const tickets: SampleTicket[] = [
   {
     id: "eecfa0d6-b08f-43f6-87c1-83828049ce2b",
     code: "#T-1051",

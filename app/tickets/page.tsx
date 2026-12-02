@@ -1,28 +1,44 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
-import { projects } from "@/data/projects";
-import { tickets } from "@/data/tickets";
+import { listClients } from "@/features/clients/queries";
+import { listProjects } from "@/features/projects/queries";
 import { TicketsList } from "@/features/tickets/components/tickets-list";
+import { listTickets } from "@/features/tickets/queries";
 
 export const metadata: Metadata = { title: "Tickets" };
 
-/** `searchParams` va dentro de `Suspense`: la página sigue teniendo una parte estática. */
 export default function TicketsPage({ searchParams }: PageProps<"/tickets">) {
   return (
-    <Suspense fallback={<TicketsList tickets={tickets} />}>
-      <ListForProject searchParams={searchParams} />
+    <Suspense
+      fallback={
+        <div className="crm-content">
+          <p role="status" className="text-sm text-ink-muted">
+            Cargando tickets…
+          </p>
+        </div>
+      }
+    >
+      <TicketsData searchParams={searchParams} />
     </Suspense>
   );
 }
 
 /**
- * Un `project` ausente o desconocido deja el listado normal. El proyecto es
- * la `key`: otro parámetro reinicia el estado conservado del listado.
+ * Lee la base en cada petición, nunca al prerenderizar. Un `project` ausente
+ * o desconocido deja el listado normal. El proyecto es la `key`: otro
+ * parámetro reinicia el estado conservado del listado.
  */
-async function ListForProject({
+async function TicketsData({
   searchParams,
 }: Pick<PageProps<"/tickets">, "searchParams">) {
   const { project } = await searchParams;
+  await connection();
+  const [tickets, projects, clients] = await Promise.all([
+    listTickets(),
+    listProjects(),
+    listClients(),
+  ]);
   const projectId =
     typeof project === "string" && projects.some(({ id }) => id === project)
       ? project
@@ -32,6 +48,8 @@ async function ListForProject({
     <TicketsList
       key={projectId ?? ""}
       tickets={tickets}
+      projects={projects}
+      clients={clients}
       projectId={projectId}
     />
   );

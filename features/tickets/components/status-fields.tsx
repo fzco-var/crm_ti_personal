@@ -3,10 +3,11 @@
 import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import type { SampleProject } from "@/features/projects/types/project";
+import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import {
+  TICKET_MAX_LENGTH,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
 } from "@/features/tickets/constants";
@@ -47,7 +48,7 @@ interface StatusFieldsProps {
   today: string | null;
   onChange: (changes: Partial<TicketFormValues>) => void;
   /** Solo en el alta: avisa si la fecha supera el término del proyecto. */
-  project?: SampleProject;
+  project?: Project;
   /** Valores guardados. Solo en la edición: marca los cambios. */
   original?: TicketFormValues;
   /** En la edición, la espera cuenta como cambio. */
@@ -180,6 +181,7 @@ function EditStatusOptions({
             className="crm-textarea"
             placeholder="Ej. Se paginó la consulta al ERP y se agregó caché de 10 minutos para las facturas."
             value={values.resolution}
+            maxLength={TICKET_MAX_LENGTH.resolution}
             aria-invalid={errors.resolution ? true : undefined}
             aria-describedby={
               errors.resolution
@@ -205,6 +207,8 @@ function EditStatusOptions({
           className="crm-field crm-field-sm"
           placeholder="Ej. Que el cliente entregue el acceso a la API del ERP"
           value={values.waitingFor}
+          maxLength={TICKET_MAX_LENGTH.waitingFor}
+          error={errors.waitingFor}
           modified={waitingModified}
           onChange={(event) => onChange({ waitingFor: event.target.value })}
         />
@@ -222,8 +226,7 @@ function NewDueDateField({
 }: StatusFieldsProps) {
   const id = useId();
   const errorId = `${id}-error`;
-  const projectEnd =
-    today && project ? addDays(today, project.endInDays) : null;
+  const projectEnd = project?.endDate ?? null;
   const isAfterProjectEnd = Boolean(
     projectEnd &&
     project?.status !== "Completado" &&

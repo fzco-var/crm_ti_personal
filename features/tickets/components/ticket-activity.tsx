@@ -1,12 +1,20 @@
 "use client";
 
-import { useId, useState } from "react";
-import { findProjectById } from "@/features/projects/sample-utils";
+import { useId, useState, useTransition } from "react";
+import { Alert } from "@/components/alert";
+import { FieldError } from "@/components/form-field";
+import { addTicketNote } from "@/features/tickets/actions";
+import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
+import { TICKET_MAX_LENGTH } from "@/features/tickets/constants";
+import {
+  hasTicketFieldErrors,
+  validateTicketNote,
+} from "@/features/tickets/schemas";
 import type {
   TicketActivity as ActivityEntry,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
-import { formatHoursAgo } from "@/features/tickets/utils";
+import { formatHoursAgo, getHoursSince } from "@/features/tickets/utils";
 
 /** Un cambio sin guardar: el campo y su nombre en el aviso. */
 export interface TicketChange {
@@ -14,92 +22,50 @@ export interface TicketChange {
   label: string;
 }
 
-// Los campos con entrada propia; el resto va en "editó …".
-const OWN_ENTRY_FIELDS: (keyof TicketFormValues)[] = [
-  "status",
-  "priority",
-  "projectId",
-];
-
-/** Las entradas del usuario del CRM son de Martín Vidal, como en el menú. */
-function createOwnEntry(action: string, text = ""): ActivityEntry {
-  return {
-    author: "Martín Vidal",
-    initials: "MV",
-    isOwn: true,
-    action,
-    hoursAgo: 0,
-    text,
-  };
-}
-
-function getStatusText(values: TicketFormValues) {
-  if (values.status === "Cerrado") {
-    return `Resolución: ${values.resolution.trim()}`;
-  }
-  if (values.status === "En espera" && values.waitingFor.trim()) {
-    return `Esperando: ${values.waitingFor.trim()}`;
-  }
-  return "";
-}
-
-/** Entradas al guardar, de la más reciente a la más antigua. */
-export function getSaveEntries(
-  values: TicketFormValues,
-  original: TicketFormValues,
-  changes: TicketChange[],
-): ActivityEntry[] {
-  const changed = new Set(changes.map(({ field }) => field));
-  const entries: ActivityEntry[] = [];
-
-  if (changed.has("status")) {
-    entries.push(
-      createOwnEntry(
-        `cambió el estado de ${original.status} a ${values.status}`,
-        getStatusText(values),
-      ),
-    );
-  }
-  if (changed.has("priority")) {
-    entries.push(
-      createOwnEntry(
-        `cambió la prioridad de ${original.priority} a ${values.priority}`,
-      ),
-    );
-  }
-  if (changed.has("projectId")) {
-    const from = findProjectById(original.projectId)?.code;
-    const to = findProjectById(values.projectId)?.code;
-    entries.push(createOwnEntry(`movió el ticket de ${from} a ${to}`));
-  }
-  const others = changes.filter(
-    ({ field }) => !OWN_ENTRY_FIELDS.includes(field),
-  );
-  if (others.length > 0) {
-    entries.push(
-      createOwnEntry(`editó ${others.map(({ label }) => label).join(", ")}`),
-    );
-  }
-  return entries.reverse();
-}
-
-/** "Agregar nota" actúa al instante, sin guardar el formulario. */
+/**
+ * "Agregar nota" guarda al instante con `addTicketNote`, sin guardar el
+ * formulario. Si falla, la nota escrita se conserva.
+ */
 export function TicketActivity({
+  ticketId,
   activity,
+  now,
   disabled,
-  onChange,
+  onAdd,
 }: {
+  ticketId: string;
   activity: ActivityEntry[];
+  /** La hora del navegador, en milisegundos: da "· hace N horas". */
+  now: number;
   disabled?: boolean;
-  onChange: (activity: ActivityEntry[]) => void;
+  onAdd: (entry: ActivityEntry) => void;
 }) {
   const id = useId();
   const [note, setNote] = useState("");
+  const [formError, setFormError] = useState("");
+  const [pending, startTransition] = useTransition();
+  const codes = validateTicketNote(note);
+  const error = translateTicketErrors(codes, {
+    mode: "edit",
+    tried: false,
+  }).note;
 
   function addNote() {
-    if (!note.trim()) return;
-    onChange([createOwnEntry("agregó una nota", note.trim()), ...activity]);
-    setNote("");
+    if (pending || hasTicketFieldErrors(codes)) return;
+    setFormError("");
+    startTransition(async () => {
+      const result = await addTicketNote({ id: ticketId, note });
+      const entry = result.ok ? result.entries?.[0] : undefined;
+      if (!entry) {
+        setFormError(
+          (!result.ok && result.formError) ||
+            "No pudimos guardar los cambios. Inténtalo de nuevo.",
+        );
+        return;
+      }
+      onAdd(entry);
+      setNote("");
+    });
   }
 
   return (
@@ -117,28 +83,33 @@ export function TicketActivity({
           className="crm-textarea text-sm"
           placeholder="Lo que probaste, lo que te dijo el cliente, próximos pasos…"
           value={note}
-          disabled={disabled}
+          maxLength={TICKET_MAX_LENGTH.note}
+          disabled={disabled || pending}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-note-error` : undefined}
           onChange={(event) => setNote(event.target.value)}
         />
+        <FieldError id={`${id}-note-error`}>{error}</FieldError>
+        {formError && !pending && <Alert variant="danger">{formError}</Alert>}
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-secondary self-end"
-          disabled={disabled || !note.trim()}
+          disabled={disabled || pending || hasTicketFieldErrors(codes)}
           onClick={addNote}
         >
           Agregar nota
         </button>
       </div>
       <ol className="flex flex-col">
-        {activity.map((entry, index) => (
-          <ActivityItem key={activity.length - index} entry={entry} />
+        {activity.map((entry) => (
+          <ActivityItem key={entry.id} entry={entry} now={now} />
         ))}
       </ol>
     </section>
   );
 }
 
-function ActivityItem({ entry }: { entry: ActivityEntry }) {
+function ActivityItem({ entry, now }: { entry: ActivityEntry; now: number }) {
   return (
     <li className="flex gap-3.5">
       <span
@@ -157,7 +128,7 @@ function ActivityItem({ entry }: { entry: ActivityEntry }) {
           <strong>{entry.author}</strong>
           <span className="text-ink-soft">{entry.action}</span>
           <span className="text-ink-muted">
-            · {formatHoursAgo(entry.hoursAgo)}
+            · {formatHoursAgo(getHoursSince(entry.createdAt, now))}
           </span>
         </span>
         {entry.text && (

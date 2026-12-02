@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { TONE_CLASSES } from "@/components/tone";
-import {
-  findProjectById,
-  getProjectCompany,
-} from "@/features/projects/sample-utils";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
+import { getProjectCompany } from "@/features/projects/utils";
+import { findProject } from "@/features/tickets/components/project-fields";
 import { TICKET_STATUS_TONES } from "@/features/tickets/constants";
 import type {
   Ticket,
@@ -17,26 +17,38 @@ import type {
 import {
   formatDuration,
   formatHoursAgo,
+  getHoursSince,
   getTicketsByProject,
 } from "@/features/tickets/utils";
 
 /**
  * Detalles y tickets relacionados. Cliente, tipo y relacionados siguen a los
- * valores del formulario; "Tiempo abierto", al estado guardado.
+ * valores del formulario; "Tiempo abierto", al estado guardado. `openedAt` es
+ * la fecha de la apertura y `now`, la hora del navegador.
  */
 export function TicketSidebar({
   ticket,
   values,
   savedStatus,
   activity,
+  openedAt,
+  projects,
+  clients,
+  tickets,
+  now,
 }: {
   ticket: Ticket;
   values: TicketFormValues;
   savedStatus: TicketStatus;
   activity: TicketActivity[];
+  openedAt: string;
+  projects: Project[];
+  clients: Client[];
+  tickets: Ticket[];
+  now: number;
 }) {
-  const project = findProjectById(values.projectId);
-  const opening = ticket.activity[ticket.activity.length - 1];
+  const project = findProject(projects, values.projectId);
+  const lastActivityAt = activity[0]?.createdAt ?? ticket.updatedAt;
 
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
@@ -47,14 +59,14 @@ export function TicketSidebar({
               label="Tiempo abierto"
               className="font-mono font-medium"
             >
-              {formatDuration(opening.hoursAgo)}
+              {formatDuration(getHoursSince(openedAt, now))}
             </DetailItem>
           )}
           <DetailItem label="Última actividad">
-            {formatHoursAgo(activity[0].hoursAgo)}
+            {formatHoursAgo(getHoursSince(lastActivityAt, now))}
           </DetailItem>
           <DetailItem label="Cliente" className="text-right font-semibold">
-            {project ? getProjectCompany(project) : "—"}
+            {(project && getProjectCompany(clients, project)) || "—"}
           </DetailItem>
           <DetailItem label="Tipo" className="font-semibold">
             {values.type}
@@ -63,6 +75,7 @@ export function TicketSidebar({
       </Panel>
       {project && (
         <RelatedPanel
+          tickets={tickets}
           ticketId={ticket.id}
           projectId={project.id}
           projectCode={project.code}
@@ -103,15 +116,17 @@ function DetailItem({
 }
 
 function RelatedPanel({
+  tickets,
   ticketId,
   projectId,
   projectCode,
 }: {
+  tickets: Ticket[];
   ticketId: string;
   projectId: string;
   projectCode: string;
 }) {
-  const related = getTicketsByProject(projectId).filter(
+  const related = getTicketsByProject(tickets, projectId).filter(
     ({ id }) => id !== ticketId,
   );
 

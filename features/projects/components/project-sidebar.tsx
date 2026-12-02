@@ -14,16 +14,20 @@ import {
   isEndBeforeStart,
 } from "@/features/projects/utils";
 import { TICKET_STATUS_TONES } from "@/features/tickets/constants";
-import { getDaysUntil, getTicketsByProject } from "@/features/tickets/utils";
+import type { Ticket } from "@/features/tickets/types/ticket";
+import { getDaysUntil } from "@/features/tickets/utils";
 
 /** Avance, tickets e historial. El avance sigue a los valores del formulario. */
 export function ProjectSidebar({
   projectId,
+  tickets,
   values,
   history,
   today,
 }: {
   projectId: string;
+  /** Los tickets del proyecto, del más nuevo al más antiguo. */
+  tickets: Ticket[];
   values: ProjectFormValues;
   /** De la entrada más reciente a la más antigua. */
   history: ProjectActivity[];
@@ -32,7 +36,7 @@ export function ProjectSidebar({
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
       <ProgressPanel values={values} today={today} />
-      <TicketsPanel projectId={projectId} />
+      <TicketsPanel projectId={projectId} projectTickets={tickets} />
       <Panel title="Historial" className="gap-2">
         <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-compact leading-[1.45] text-ink-soft">
           {history.map((entry) => (
@@ -156,9 +160,13 @@ function Stat({
   );
 }
 
-function TicketsPanel({ projectId }: { projectId: string }) {
-  const projectTickets = getTicketsByProject(projectId);
-
+function TicketsPanel({
+  projectId,
+  projectTickets,
+}: {
+  projectId: string;
+  projectTickets: Ticket[];
+}) {
   return (
     <Panel
       title="Tickets del proyecto"
