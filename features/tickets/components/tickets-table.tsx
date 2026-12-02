@@ -67,12 +67,14 @@ type RowProps = {
   getProjectCode: (ticket: Ticket) => string;
   getRequesterName: (ticket: Ticket) => string;
   getHoursAgo: (ticket: Ticket) => number;
+  isPending: (ticket: Ticket) => boolean;
   onStatusChange: (ticket: Ticket, status: TicketStatus) => void;
 };
 
 /**
  * `allTickets` da el resumen de cada grupo. `updatedIds` son los tickets
- * cambiados en el listado: dicen "actualizado recién". `getHoursSince`
+ * cambiados en el listado: dicen "actualizado recién"; los de `pendingIds`
+ * esperan al servidor y su selector queda deshabilitado. `getHoursSince`
  * cuenta las horas desde una fecha ISO hasta la hora del navegador.
  */
 export function TicketsTable({
@@ -82,6 +84,7 @@ export function TicketsTable({
   getRequesterName,
   getHoursSince,
   updatedIds,
+  pendingIds,
   view,
   sort,
   onSortChange,
@@ -93,6 +96,7 @@ export function TicketsTable({
   getRequesterName: (ticket: Ticket) => string;
   getHoursSince: (iso: string) => number;
   updatedIds: ReadonlySet<string>;
+  pendingIds: ReadonlySet<string>;
   view: TicketsView;
   sort: TicketsSort;
   onSortChange: (sort: TicketsSort) => void;
@@ -109,6 +113,7 @@ export function TicketsTable({
     getRequesterName,
     getHoursAgo: (ticket) =>
       updatedIds.has(ticket.id) ? 0 : getHoursSince(ticket.updatedAt),
+    isPending: (ticket) => pendingIds.has(ticket.id),
     onStatusChange,
   };
 
@@ -251,6 +256,7 @@ function TicketRow({
   getProject,
   getRequesterName,
   getHoursAgo,
+  isPending,
   onStatusChange,
 }: RowProps & { ticket: Ticket }) {
   const project = getProject(ticket);
@@ -301,6 +307,7 @@ function TicketRow({
         <TicketStatusSelect
           code={ticket.code}
           status={ticket.status}
+          disabled={isPending(ticket)}
           onChange={(status) => onStatusChange(ticket, status)}
         />
       </td>

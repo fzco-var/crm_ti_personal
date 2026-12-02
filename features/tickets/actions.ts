@@ -17,11 +17,13 @@ import {
   isMissingResolution,
   ticketIdSchema,
   ticketNoteSchema,
+  ticketStatusSchema,
   updateTicketSchema,
   type CreateTicketInput,
   type TicketFieldErrors,
   type TicketFields,
   type TicketNoteInput,
+  type TicketStatusInput,
   type UpdateTicketInput,
 } from "@/features/tickets/schemas";
 import type {
@@ -351,4 +353,82 @@ export async function addTicketNote(
 
   revalidateTickets();
   return { ok: true, entries: [entry] };
+}
+
+/**
+ * El cambio de estado del listado, sin resolución: solo cambia el estado y
+ * escribe la entrada `status_changed`. Con el estado ya guardado, devuelve
+ * el ticket sin escribir. Al cerrar, también escribe "Se cerró el ticket …"
+ * en el historial del solicitante.
+ */
+export async function updateTicketStatus(
+  input: TicketStatusInput,
+): Promise<TicketActionResult> {
+  const parsedId = ticketIdSchema.safeParse(
+    (input as { id?: unknown } | null)?.id,
+  );
+  if (!parsedId.success) return { ok: false, formError: TICKET_GONE };
+  const parsed = ticketStatusSchema.safeParse(input);
+  if (!parsed.success) return invalid(getTicketFieldErrors(parsed.error));
+  const { id, status } = parsed.data;
+
+  let result: { ticket: Ticket; entries: TicketActivity[]; wrote: boolean };
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.tickets.findUnique({
+        where: { id_ticket: id },
+        select: TICKET_SELECT,
+      });
+      if (!row) throw new TicketGoneError();
+      const current = toTicket(row);
+      if (current.status === status) {
+        return { ticket: current, entries: [], wrote: false };
+      }
+
+      const now = new Date();
+      const entry = await tx.ticket_activity.create({
+        data: {
+          id_ticket: id,
+          id_user: CURRENT_USER_ID,
+          kind: "status_changed",
+          action: `cambió el estado de ${current.status} a ${status}`,
+          created_at: now,
+        },
+        select: TICKET_ACTIVITY_SELECT,
+      });
+      const updated = await tx.tickets.update({
+        where: { id_ticket: id },
+        data: {
+          state_ticket: status,
+          // Salir de "En espera" borra la espera; sin resolución, cerrar o
+          // reabrir deja `resolution` nula.
+          ...(status !== "En espera" && { waiting_for: null }),
+          resolution: null,
+        },
+        select: TICKET_SELECT,
+      });
+
+      if (status === "Cerrado" && current.requesterId) {
+        await tx.client_activity.create({
+          data: {
+            id_client: current.requesterId,
+            action: "ticket_closed",
+            text: `Se cerró el ticket ${current.code}`,
+            created_at: now,
+          },
+          select: { id_activity: true },
+        });
+      }
+      return {
+        ticket: toTicket(updated),
+        entries: [toTicketActivity(entry)],
+        wrote: true,
+      };
+    });
+  } catch (error) {
+    return handleWriteError("updateTicketStatus", error);
+  }
+
+  if (result.wrote) revalidateTickets();
+  return { ok: true, ticket: result.ticket, entries: result.entries };
 }

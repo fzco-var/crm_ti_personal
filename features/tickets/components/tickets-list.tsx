@@ -13,6 +13,7 @@ import {
 } from "@/components/icons";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { useNow, useToday } from "@/components/use-today";
+import { updateTicketStatus } from "@/features/tickets/actions";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import {
@@ -43,10 +44,29 @@ const SUMMARY_TILES: { label: string; status: TicketStatus }[] = [
   { label: "Cerrados", status: "Cerrado" },
 ];
 
-/** Estados cambiados en el listado; "Deshacer" vuelve a la versión anterior. */
+/** Los tickets y los cambiados en el listado ("actualizado recién"). */
 interface ListState {
   tickets: Ticket[];
   updatedIds: ReadonlySet<string>;
+}
+
+/** El último cambio del listado: "Deshacer" vuelve a `from`. */
+interface LastChange {
+  id: string;
+  from: TicketStatus;
+}
+
+const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+
+function withTicket(list: ListState, ticket: Ticket, updated: boolean) {
+  return {
+    tickets: list.tickets.map((other) =>
+      other.id === ticket.id ? ticket : other,
+    ),
+    updatedIds: updated
+      ? new Set(list.updatedIds).add(ticket.id)
+      : list.updatedIds,
+  };
 }
 
 interface TicketsListProps {
@@ -142,8 +162,12 @@ function List({
     tickets,
     updatedIds: new Set(),
   });
-  const [undoState, setUndoState] = useState<ListState | null>(null);
+  const [lastChange, setLastChange] = useState<LastChange | null>(null);
   const [notice, setNotice] = useState("");
+  const [errorText, setErrorText] = useState("");
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [search, setSearch] = useState("");
   const [projectId, setProjectId] = useState(initialProjectId ?? "");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(
@@ -180,26 +204,67 @@ function List({
 
   function closeNotice() {
     setNotice("");
-    setUndoState(null);
+    setLastChange(null);
+  }
+
+  function setPending(id: string, pending: boolean) {
+    setPendingIds((current) => {
+      const next = new Set(current);
+      if (pending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /**
+   * Muestra el estado al momento y lo guarda con `updateTicketStatus`; el
+   * selector queda deshabilitado mientras espera. Si falla, vuelve al
+   * anterior y muestra el error.
+   */
+  async function saveStatus(
+    ticket: Ticket,
+    status: TicketStatus,
+    onSaved: () => void,
+  ) {
+    setErrorText("");
+    setPending(ticket.id, true);
+    setList((current) => withTicket(current, { ...ticket, status }, false));
+    let result;
+    try {
+      result = await updateTicketStatus({ id: ticket.id, status });
+    } catch {
+      result = { ok: false as const, formError: SAVE_ERROR };
+    }
+    setPending(ticket.id, false);
+    if (!result.ok || !result.ticket) {
+      setList((current) => withTicket(current, ticket, false));
+      closeNotice();
+      setErrorText((!result.ok && result.formError) || SAVE_ERROR);
+      return;
+    }
+    const saved = result.ticket;
+    setList((current) => withTicket(current, saved, true));
+    onSaved();
   }
 
   function changeStatus(ticket: Ticket, status: TicketStatus) {
-    if (status === ticket.status) return;
-    setUndoState(list);
-    setList({
-      tickets: allTickets.map((other) =>
-        other.id === ticket.id ? { ...other, status } : other,
-      ),
-      updatedIds: new Set(list.updatedIds).add(ticket.id),
+    if (status === ticket.status || pendingIds.has(ticket.id)) return;
+    closeNotice();
+    void saveStatus(ticket, status, () => {
+      setLastChange({ id: ticket.id, from: ticket.status });
+      setNotice(`${ticket.code} pasó de ${ticket.status} a ${status}.`);
     });
-    setNotice(`${ticket.code} pasó de ${ticket.status} a ${status}.`);
   }
 
+  /** Otro cambio de estado, con su propia entrada en la actividad. */
   function undo() {
-    if (!undoState) return;
-    setList(undoState);
-    setUndoState(null);
-    setNotice("Cambio deshecho.");
+    if (!lastChange) return;
+    const ticket = allTickets.find(({ id }) => id === lastChange.id);
+    if (!ticket || pendingIds.has(ticket.id)) return;
+    void saveStatus(ticket, lastChange.from, () => {
+      setLastChange(null);
+      setNotice("Cambio deshecho.");
+    });
   }
 
   function changeSort(newSort: TicketsSort) {
@@ -242,10 +307,11 @@ function List({
           variant="success"
           onClose={closeNotice}
           action={
-            undoState && (
+            lastChange && (
               <button
                 type="button"
                 className="crm-btn crm-btn-sm crm-btn-secondary border-tone-green-line text-tone-green-fg"
+                disabled={pendingIds.has(lastChange.id)}
                 onClick={undo}
               >
                 Deshacer
@@ -256,6 +322,8 @@ function List({
           {notice}
         </Alert>
       )}
+
+      {errorText && <Alert variant="danger">{errorText}</Alert>}
 
       <section
         aria-label="Listado de tickets"
@@ -351,6 +419,7 @@ function List({
             getRequesterName={(ticket) => getRequesterName(clients, ticket)}
             getHoursSince={(iso) => getHoursSince(iso, now)}
             updatedIds={list.updatedIds}
+            pendingIds={pendingIds}
             view={view}
             sort={sort}
             onSortChange={changeSort}

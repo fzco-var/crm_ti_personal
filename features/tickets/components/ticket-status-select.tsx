@@ -19,10 +19,13 @@ const BORDER_CLASSES: Partial<Record<Tone, string>> = {
 export function TicketStatusSelect({
   code,
   status,
+  disabled,
   onChange,
 }: {
   code: string;
   status: TicketStatus;
+  /** Mientras el servidor guarda el cambio. */
+  disabled?: boolean;
   onChange: (status: TicketStatus) => void;
 }) {
   const tone = TICKET_STATUS_TONES[status];
@@ -39,8 +42,9 @@ export function TicketStatusSelect({
       <select
         aria-label={`Estado de ${code}`}
         value={status}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value as TicketStatus)}
-        className="absolute inset-0 cursor-pointer opacity-0"
+        className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-wait"
       >
         {TICKET_STATUSES.map((option) => (
           <option key={option} value={option}>
