@@ -2,20 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { createProject } from "@/features/projects/actions";
 import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
 import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
-import { translateProjectErrors } from "@/features/projects/components/project-errors";
+import {
+  getServerCodes,
+  translateProjectErrors,
+  type ProjectServerResult,
+} from "@/features/projects/components/project-errors";
 import { ProjectMilestones } from "@/features/projects/components/project-milestones";
 import { ProjectPreview } from "@/features/projects/components/project-preview";
 import { ProjectStatusFields } from "@/features/projects/components/project-status-fields";
 import {
   hasProjectFieldErrors,
+  toProjectInput,
   validateCreateProject,
+  type ProjectFieldErrors,
 } from "@/features/projects/schemas";
 import type { Client } from "@/features/clients/types/client";
 import type {
@@ -23,16 +30,27 @@ import type {
   ProjectFormValues,
 } from "@/features/projects/types/project";
 import {
-  findProjectClient,
+  findProjectByName,
   getNextProjectCode,
 } from "@/features/projects/utils";
-import { formatDate } from "@/features/tickets/utils";
 
 interface ProjectCreateFormProps {
   /** Todos los proyectos: el código siguiente y cuántos tiene un contacto. */
   projects: Project[];
   /** Todos los contactos; el selector ofrece los activos. */
   clients: Client[];
+}
+
+/** El esquema del alta más el nombre repetido, contra la lista. */
+function getClientCodes(
+  values: ProjectFormValues,
+  projects: Project[],
+): ProjectFieldErrors {
+  const codes = validateCreateProject(values);
+  if (!codes.name && findProjectByName(projects, values.name)) {
+    codes.name = "duplicate";
+  }
+  return codes;
 }
 
 /**
@@ -83,29 +101,44 @@ function CreateForm({
     milestones: [],
   }));
   const [tried, setTried] = useState(false);
-  const [savedText, setSavedText] = useState("");
+  const [serverResult, setServerResult] = useState<ProjectServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
 
-  const codes = validateCreateProject(values);
-  const errors = translateProjectErrors(codes, { mode: "create", tried });
+  const codes = getClientCodes(values, projects);
+  const errors = translateProjectErrors(
+    { ...getServerCodes(serverResult, values), ...codes },
+    { mode: "create", tried },
+  );
   const isValid = !hasProjectFieldErrors(codes);
 
   function change(changes: Partial<ProjectFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
-    setSavedText("");
   }
 
-  /** Sin persistencia: muestra el aviso y conserva los valores. */
+  /**
+   * Valida en el navegador y, si pasa, guarda. Al guardar, `createProject`
+   * redirige a la edición con `?created=1`; si falla, los valores se quedan.
+   */
   function create() {
-    const client = findProjectClient(clients, values.clientId);
-    if (!isValid || !client) {
+    if (pending) return;
+    if (!isValid) {
       setTried(true);
-      setSavedText("");
       return;
     }
-    setTried(false);
-    setSavedText(
-      `Proyecto ${nextCode} «${values.name.trim()}» creado para ${client.firstName} ${client.lastName} (${client.company}). Termina el ${formatDate(values.endDate)}.`,
-    );
+    const submitted = values;
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await createProject(toProjectInput(submitted));
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+      }
+    });
   }
 
   return (
@@ -132,27 +165,19 @@ function CreateForm({
           <Link href="/projects" className="crm-btn crm-btn-secondary">
             Cancelar
           </Link>
-          <button type="submit" className="crm-btn crm-btn-primary">
+          <button
+            type="submit"
+            className="crm-btn crm-btn-primary"
+            disabled={pending}
+          >
             <CheckIcon />
-            Crear proyecto
+            {pending ? "Creando…" : "Crear proyecto"}
           </button>
         </div>
       </div>
 
-      {savedText && (
-        <Alert
-          variant="success"
-          action={
-            <Link
-              href="/projects"
-              className="crm-hit font-bold text-tone-green-fg underline"
-            >
-              Ver listado
-            </Link>
-          }
-        >
-          {savedText}
-        </Alert>
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
       {tried && !isValid && (

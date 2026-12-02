@@ -134,6 +134,17 @@ interface ProjectEditFormProps {
   clients: Client[];
   /** De la entrada más reciente a la más antigua. */
   activity: ProjectActivity[];
+  /** Viene del alta (`?created=1`): muestra "Proyecto … creado para …". */
+  created?: boolean;
+}
+
+/** "Proyecto PRJ-026 «Migración a la nube» creado para Andrea Valdés (…)". */
+function getCreatedText(project: Project, clients: Client[]) {
+  const client = findProjectClient(clients, project.clientId);
+  const owner = client
+    ? ` para ${client.firstName} ${client.lastName} (${client.company})`
+    : "";
+  return `Proyecto ${project.code} «${project.name}» creado${owner}. Termina el ${formatDate(project.endDate)}.`;
 }
 
 /**
@@ -161,6 +172,7 @@ function EditForm({
   projects,
   clients,
   activity,
+  created = false,
   today,
 }: ProjectEditFormProps & { today: string }) {
   const [original, setOriginal] = useState(() => toProjectFormValues(project));
@@ -169,6 +181,7 @@ function EditForm({
   const [history, setHistory] = useState(activity);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
+  const [createdOpen, setCreatedOpen] = useState(created);
   const [archived, setArchived] = useState(project.archivedAt !== null);
   const [deleted, setDeleted] = useState(false);
 
@@ -180,6 +193,7 @@ function EditForm({
 
   function change(patch: Partial<ProjectFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    setCreatedOpen(false);
   }
 
   function save() {
@@ -293,6 +307,12 @@ function EditForm({
             Descartar
           </button>
         </div>
+      )}
+
+      {createdOpen && (
+        <Alert variant="success" onClose={() => setCreatedOpen(false)}>
+          {getCreatedText(project, clients)}
+        </Alert>
       )}
 
       {notice && (

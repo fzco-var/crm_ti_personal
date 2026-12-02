@@ -16,7 +16,16 @@ import type {
 // comprobación es un código de error, que los formularios traducen a texto.
 
 export type ProjectFieldError =
-  "empty" | "invalid" | "tooLong" | "endBeforeStart" | "outOfRange" | "tooMany";
+  | "empty"
+  | "invalid"
+  | "tooLong"
+  | "endBeforeStart"
+  | "outOfRange"
+  | "tooMany"
+  // Fuera del esquema: nombre repetido y contacto eliminado o archivado.
+  | "duplicate"
+  | "gone"
+  | "archived";
 
 const isoDate = z.iso.date();
 

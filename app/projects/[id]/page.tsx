@@ -26,6 +26,7 @@ export async function generateMetadata({
 
 export default function EditProjectPage({
   params,
+  searchParams,
 }: PageProps<"/projects/[id]">) {
   return (
     <Suspense
@@ -37,15 +38,17 @@ export default function EditProjectPage({
         </div>
       }
     >
-      <ProjectData params={params} />
+      <ProjectData params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
+/** `?created=1` llega desde el alta y muestra su aviso. */
 async function ProjectData({
   params,
-}: Pick<PageProps<"/projects/[id]">, "params">) {
-  const { id } = await params;
+  searchParams,
+}: PageProps<"/projects/[id]">) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
   const [project, projects, clients, activity] = await Promise.all([
     getProjectById(id),
@@ -61,6 +64,7 @@ async function ProjectData({
       projects={projects}
       clients={clients}
       activity={activity}
+      created={created === "1"}
     />
   );
 }

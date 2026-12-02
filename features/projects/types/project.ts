@@ -1,3 +1,5 @@
+import type { ProjectFieldErrors } from "@/features/projects/schemas";
+
 export type ProjectStatus =
   "Planificado" | "En curso" | "En pausa" | "Completado";
 export type ProjectPriority = "Baja" | "Media" | "Alta";
@@ -61,6 +63,13 @@ export interface MilestoneFormValues {
   date: string; // "2026-11-26" o ""
   done: boolean;
 }
+
+// Resultado de las acciones de features/projects/actions.ts. `fieldErrors`
+// lleva códigos que traduce cada formulario; `formError`, un texto listo
+// para mostrar.
+export type ProjectActionResult =
+  | { ok: true; project?: Project; entries?: ProjectActivity[] }
+  | { ok: false; fieldErrors?: ProjectFieldErrors; formError?: string };
 
 // Valores editables; el alta admite `clientId` y `endDate` vacíos, y la
 // edición `clientId` vacío si el contacto se eliminó.

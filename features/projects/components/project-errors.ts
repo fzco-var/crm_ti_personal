@@ -7,6 +7,8 @@ import type {
   ProjectFieldError,
   ProjectFieldErrors,
 } from "@/features/projects/schemas";
+import type { ProjectFormValues } from "@/features/projects/types/project";
+import { areMilestonesEqual } from "@/features/projects/utils";
 
 export interface MilestoneErrorTexts {
   name?: string;
@@ -76,10 +78,18 @@ export function translateProjectErrors(
 
   if (codes.name === "tooLong") {
     errors.name = tooLong(PROJECT_MAX_LENGTH.name);
+  } else if (codes.name === "duplicate") {
+    errors.name = "Ya existe un proyecto con ese nombre.";
   } else if (show(codes.name)) {
     errors.name = EMPTY_TEXTS[mode].name;
   }
-  if (show(codes.clientId)) errors.clientId = "Elige a qué cliente pertenece.";
+  if (codes.clientId === "gone") {
+    errors.clientId = "Ese contacto ya no existe.";
+  } else if (codes.clientId === "archived") {
+    errors.clientId = "Ese contacto está archivado.";
+  } else if (show(codes.clientId)) {
+    errors.clientId = "Elige a qué cliente pertenece.";
+  }
   if (codes.description) {
     errors.description = tooLong(PROJECT_MAX_LENGTH.description);
   }
@@ -103,4 +113,45 @@ export function translateProjectErrors(
     if (texts.name || texts.date) errors.milestoneErrors[Number(index)] = texts;
   }
   return errors;
+}
+
+// Lo que respondió el servidor, junto con los valores que se le enviaron.
+export interface ProjectServerResult {
+  submitted: ProjectFormValues;
+  fieldErrors: ProjectFieldErrors;
+  formError: string;
+}
+
+const SERVER_FIELDS = [
+  "name",
+  "clientId",
+  "description",
+  "status",
+  "priority",
+  "startDate",
+  "endDate",
+] as const;
+
+/**
+ * Los códigos del servidor que siguen vigentes: un error se muestra mientras
+ * su campo conserve el valor enviado. Los de hitos, mientras no cambien.
+ */
+export function getServerCodes(
+  result: ProjectServerResult | null,
+  values: ProjectFormValues,
+): ProjectFieldErrors {
+  if (!result) return {};
+  const { submitted, fieldErrors } = result;
+  const codes: ProjectFieldErrors = {};
+  for (const field of SERVER_FIELDS) {
+    const code = fieldErrors[field];
+    if (code && values[field] === submitted[field]) codes[field] = code;
+  }
+  if (areMilestonesEqual(values.milestones, submitted.milestones)) {
+    if (fieldErrors.milestones) codes.milestones = fieldErrors.milestones;
+    if (fieldErrors.milestoneErrors) {
+      codes.milestoneErrors = fieldErrors.milestoneErrors;
+    }
+  }
+  return codes;
 }
