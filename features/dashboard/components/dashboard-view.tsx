@@ -32,7 +32,7 @@ interface DashboardViewProps {
   tickets: Ticket[];
 }
 
-// Las listas todavía no se usan: las utilidades se conectan en los pasos 2 a 4 del SPEC 19.
+// `tickets` todavía no se usa: las utilidades de tickets se conectan en el paso 3 del SPEC 19.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
   const today = useToday();
@@ -57,7 +57,7 @@ function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
     );
   }
 
-  const attention = getAttentionItems();
+  const attention = getAttentionItems(clients, projects, today);
   const pendingCount = attention.items.filter(
     ({ id }) => !resolvedIds.includes(id),
   ).length;
@@ -65,7 +65,7 @@ function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
   return (
     <div className="crm-content">
       <DashboardHeader today={today} hour={hour} pendingCount={pendingCount} />
-      <DashboardKpis kpis={getDashboardKpis()} />
+      <DashboardKpis kpis={getDashboardKpis(projects, today)} />
       <AttentionList
         items={attention.items}
         moreCount={attention.moreCount}
@@ -73,7 +73,9 @@ function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
         onToggle={toggleResolved}
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-6">
-        <ActiveProjects projects={getActiveProjects()} />
+        <ActiveProjects
+          projects={getActiveProjects(clients, projects, today)}
+        />
         <RevenueByCompany rows={getRevenueByCompany().rows} />
         <OpenTickets
           statusCounts={getTicketStatusCounts()}

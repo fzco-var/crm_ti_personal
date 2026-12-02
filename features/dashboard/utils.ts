@@ -1,6 +1,6 @@
-import { projects } from "@/data/projects";
 import { services } from "@/data/services";
 import { tickets } from "@/data/tickets";
+import type { Client } from "@/features/clients/types/client";
 import {
   ATTENTION_KIND_ORDER,
   ATTENTION_LIMIT,
@@ -11,12 +11,9 @@ import type {
   AttentionItem,
   RenewalRange,
 } from "@/features/dashboard/types/dashboard";
-import {
-  findProjectById,
-  getProjectCompany,
-  isOverdue,
-} from "@/features/projects/sample-utils";
-import type { SampleProject } from "@/features/projects/types/project";
+import { findProjectById } from "@/features/projects/sample-utils";
+import type { Project } from "@/features/projects/types/project";
+import { getProjectCompany, isOverdue } from "@/features/projects/utils";
 import type { Service } from "@/features/services/types/service";
 import {
   formatCLP,
@@ -29,12 +26,13 @@ import type { SampleTicket } from "@/features/tickets/types/ticket";
 import {
   formatDays,
   formatHoursAgo,
+  getDaysUntil,
   getTicketsByProject,
 } from "@/features/tickets/utils";
 
 /*
- * El dashboard solo lee: todo sale de `data/` con las utilidades de proyectos,
- * servicios y tickets.
+ * El dashboard solo lee: recibe las listas de la base y las calcula con las
+ * utilidades de proyectos, servicios y tickets.
  */
 
 // Definiciones
@@ -54,8 +52,24 @@ export function getTicketOpenedText({
   return formatHoursAgo(activity.at(-1)?.hoursAgo ?? 0);
 }
 
-export function isActiveProject({ status }: Pick<SampleProject, "status">) {
-  return status !== "Completado";
+/** Ni archivado ni completado. */
+export function isActiveProject({
+  status,
+  archivedAt,
+}: Pick<Project, "status" | "archivedAt">) {
+  return archivedAt === null && status !== "Completado";
+}
+
+function isOverdueProject(project: Project, today: string) {
+  return isActiveProject(project) && isOverdue(project, today);
+}
+
+/** La empresa del contacto, también si está archivado; "Sin contacto" si se eliminó. */
+export function getCompany(
+  clients: Client[],
+  { clientId }: Pick<Project, "clientId">,
+) {
+  return getProjectCompany(clients, { clientId }) || "Sin contacto";
 }
 
 /** Cargos sin pagar de servicios no cancelados, en el orden de `data/services`. */
@@ -99,7 +113,7 @@ export function formatRelativeDays(days: number) {
 
 // Indicadores
 
-export function getDashboardKpis() {
+export function getDashboardKpis(projects: Project[], today: string) {
   const { revenue, margin, marginPercent } = getServicesSummary(services);
   const pending = getPendingCharges();
   const openTickets = tickets.filter(isOpenTicket);
@@ -117,7 +131,9 @@ export function getDashboardKpis() {
       .length,
     highPriorityCount: openTickets.filter(isHighPriority).length,
     activeProjectCount: activeProjects.length,
-    overdueProjectCount: activeProjects.filter(isOverdue).length,
+    overdueProjectCount: activeProjects.filter((project) =>
+      isOverdue(project, today),
+    ).length,
   };
 }
 
@@ -140,22 +156,32 @@ function formatChargeMonth(monthsAgo: number) {
   return monthsAgo === 1 ? "hace 1 mes" : `hace ${monthsAgo} meses`;
 }
 
-function getOverdueProjectItems(): AttentionItem[] {
-  return projects.filter(isOverdue).map((project) => ({
-    id: `project-${project.id}`,
-    kind: "critical",
-    title: `${project.code} · ${project.name}`,
-    detail: [
-      "Proyecto atrasado",
-      getProjectCompany(project),
-      formatOpenTickets(
-        getTicketsByProject(tickets, project.id).filter(isOpenTicket).length,
-      ),
-    ].join(" · "),
-    href: `/projects/${project.id}`,
-    whenText: formatRelativeDays(project.endInDays),
-    sortDays: project.endInDays,
-  }));
+function getOverdueProjectItems(
+  clients: Client[],
+  projects: Project[],
+  today: string,
+): AttentionItem[] {
+  return projects
+    .filter((project) => isOverdueProject(project, today))
+    .map((project) => {
+      const days = getDaysUntil(project.endDate, today);
+      return {
+        id: `project-${project.id}`,
+        kind: "critical",
+        title: `${project.code} · ${project.name}`,
+        detail: [
+          "Proyecto atrasado",
+          getCompany(clients, project),
+          formatOpenTickets(
+            getTicketsByProject(tickets, project.id).filter(isOpenTicket)
+              .length,
+          ),
+        ].join(" · "),
+        href: `/projects/${project.id}`,
+        whenText: formatRelativeDays(days),
+        sortDays: days,
+      };
+    });
 }
 
 function getHighPriorityTicketItems(): AttentionItem[] {
@@ -211,29 +237,39 @@ function getManualRenewalItems(): AttentionItem[] {
     }));
 }
 
-function getEndingProjectItems(): AttentionItem[] {
+function getEndingProjectItems(
+  clients: Client[],
+  projects: Project[],
+  today: string,
+): AttentionItem[] {
   return projects
-    .filter(
-      ({ status, endInDays }) =>
-        status === "En curso" &&
-        endInDays >= 0 &&
-        endInDays <= ATTENTION_SOON_DAYS,
-    )
-    .map((project) => ({
-      id: `project-${project.id}`,
-      kind: "clock",
-      title: `${project.code} · ${project.name}`,
-      detail: [
-        "Termina pronto",
-        getProjectCompany(project),
-        formatPendingMilestones(
-          project.milestones.filter(({ done }) => !done).length,
-        ),
-      ].join(" · "),
-      href: `/projects/${project.id}`,
-      whenText: formatRelativeDays(project.endInDays),
-      sortDays: project.endInDays,
-    }));
+    .filter((project) => {
+      const days = getDaysUntil(project.endDate, today);
+      return (
+        isActiveProject(project) &&
+        project.status === "En curso" &&
+        days >= 0 &&
+        days <= ATTENTION_SOON_DAYS
+      );
+    })
+    .map((project) => {
+      const days = getDaysUntil(project.endDate, today);
+      return {
+        id: `project-${project.id}`,
+        kind: "clock",
+        title: `${project.code} · ${project.name}`,
+        detail: [
+          "Termina pronto",
+          getCompany(clients, project),
+          formatPendingMilestones(
+            project.milestones.filter(({ done }) => !done).length,
+          ),
+        ].join(" · "),
+        href: `/projects/${project.id}`,
+        whenText: formatRelativeDays(days),
+        sortDays: days,
+      };
+    });
 }
 
 /** `sortDays` ascendente con los `null` al final, luego el tipo; el orden de los datos lo da `sort`, que es estable. */
@@ -249,13 +285,17 @@ function compareAttentionItems(a: AttentionItem, b: AttentionItem) {
 }
 
 /** Los 6 avisos más urgentes y cuántos quedan fuera. */
-export function getAttentionItems() {
+export function getAttentionItems(
+  clients: Client[],
+  projects: Project[],
+  today: string,
+) {
   const all = [
-    ...getOverdueProjectItems(),
+    ...getOverdueProjectItems(clients, projects, today),
     ...getHighPriorityTicketItems(),
     ...getPendingChargeItems(),
     ...getManualRenewalItems(),
-    ...getEndingProjectItems(),
+    ...getEndingProjectItems(clients, projects, today),
   ].sort(compareAttentionItems);
 
   return {
@@ -267,13 +307,17 @@ export function getAttentionItems() {
 // Proyectos activos
 
 /** "En pausa", "Atrasado 3 días", "Planificado · termina en 12 d", "Termina hoy" o "Termina en 4 d". */
-function getProjectDeadline(project: SampleProject): {
+function getProjectDeadline(
+  project: Project,
+  today: string,
+): {
   text: string;
   tone: "danger" | "warning" | null;
 } {
-  const { status, endInDays } = project;
+  const { status } = project;
+  const endInDays = getDaysUntil(project.endDate, today);
   if (status === "En pausa") return { text: "En pausa", tone: null };
-  if (isOverdue(project)) {
+  if (isOverdue(project, today)) {
     return { text: `Atrasado ${formatDays(-endInDays)}`, tone: "danger" };
   }
   if (status === "Planificado") {
@@ -285,11 +329,17 @@ function getProjectDeadline(project: SampleProject): {
   };
 }
 
-/** Proyectos no completados por término ascendente, con plazo y avance. */
-export function getActiveProjects() {
+/** Proyectos ni archivados ni completados por término ascendente, con plazo y avance. */
+export function getActiveProjects(
+  clients: Client[],
+  projects: Project[],
+  today: string,
+) {
   return projects
     .filter(isActiveProject)
-    .sort((a, b) => a.endInDays - b.endInDays)
+    .sort(
+      (a, b) => getDaysUntil(a.endDate, today) - getDaysUntil(b.endDate, today),
+    )
     .map((project) => {
       const total = project.milestones.length;
       const done = project.milestones.filter(
@@ -297,10 +347,10 @@ export function getActiveProjects() {
       ).length;
       return {
         project,
-        company: getProjectCompany(project),
-        deadline: getProjectDeadline(project),
+        company: getCompany(clients, project),
+        deadline: getProjectDeadline(project, today),
         // El atraso pesa más que la pausa.
-        barTone: isOverdue(project)
+        barTone: isOverdue(project, today)
           ? ("danger" as const)
           : project.status === "En pausa"
             ? ("paused" as const)
