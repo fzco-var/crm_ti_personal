@@ -7,16 +7,26 @@ import { CREATED_ACTIVITY_TEXT } from "@/features/projects/constants";
 import {
   PROJECT_ACTIVITY_SELECT,
   PROJECT_SELECT,
+  toProject,
+  toProjectActivity,
 } from "@/features/projects/queries";
 import {
   createProjectSchema,
   getProjectFieldErrors,
   hasProjectFieldErrors,
+  projectIdSchema,
+  updateProjectSchema,
   type CreateProjectInput,
   type ProjectFieldErrors,
   type ProjectFields,
+  type UpdateProjectInput,
 } from "@/features/projects/schemas";
-import type { ProjectActionResult } from "@/features/projects/types/project";
+import type {
+  Project,
+  ProjectActionResult,
+  ProjectActivity,
+} from "@/features/projects/types/project";
+import { getUpdateEntries, hasProjectChanges } from "@/features/projects/utils";
 import { normalizeText } from "@/lib/text";
 import { db } from "@/lib/db";
 
@@ -24,6 +34,7 @@ import { db } from "@/lib/db";
 // sesión, así que solo se usan en local y en preview.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+const PROJECT_GONE = "Este proyecto ya no existe.";
 
 /**
  * Los errores de campo van como códigos. Uno sin campo (una clave de más o
@@ -129,10 +140,24 @@ async function checkName(
   }
 }
 
-/** Los errores de campo, el nombre repetido (`P2002`) o el genérico. */
+/** Lanzado dentro de una transacción si el proyecto ya no existe. */
+class ProjectGoneError extends Error {}
+
+/**
+ * Los errores de campo, el proyecto que ya no existe (`P2025`: la fila
+ * desapareció entre la lectura y la escritura), el nombre repetido
+ * (`P2002`) o el genérico.
+ */
 function handleWriteError(action: string, error: unknown): ProjectActionResult {
   if (error instanceof FieldErrorsThrown) {
     return { ok: false, fieldErrors: error.fieldErrors };
+  }
+  if (
+    error instanceof ProjectGoneError ||
+    (error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025")
+  ) {
+    return { ok: false, formError: PROJECT_GONE };
   }
   if (isUniqueError(error)) {
     return { ok: false, fieldErrors: { name: "duplicate" } };
@@ -186,4 +211,76 @@ export async function createProject(
   revalidateProjects();
   // Fuera del try: `redirect` lanza para navegar.
   redirect(`/projects/${id}?created=1`);
+}
+
+/**
+ * Compara con lo guardado, no con lo que el formulario cree que había: el
+ * historial solo dice lo que de verdad cambió. Si nada cambió, devuelve el
+ * proyecto sin escribir. Si no, en una transacción actualiza el proyecto,
+ * borra y recrea sus hitos y escribe las entradas, cada una un milisegundo
+ * antes que la anterior para que el orden por fecha sea el de la pantalla.
+ */
+export async function updateProject(
+  input: UpdateProjectInput,
+): Promise<ProjectActionResult> {
+  const parsedId = projectIdSchema.safeParse(
+    (input as { id?: unknown } | null)?.id,
+  );
+  if (!parsedId.success) return { ok: false, formError: PROJECT_GONE };
+  const parsed = updateProjectSchema.safeParse(input);
+  if (!parsed.success) return invalid(getProjectFieldErrors(parsed.error));
+  const { id, reason, ...values } = parsed.data;
+
+  // `wrote` es falso si nada cambió: sin escritura no hay que revalidar.
+  let result: { project: Project; entries: ProjectActivity[]; wrote: boolean };
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.project.findUnique({
+        where: { id_project: id },
+        select: PROJECT_SELECT,
+      });
+      if (!row) throw new ProjectGoneError();
+      const original = toProject(row);
+      if (!hasProjectChanges(original, values)) {
+        return { project: original, entries: [], wrote: false };
+      }
+
+      await checkClient(tx, values.clientId, original.clientId);
+      await checkName(tx, values.name, id);
+      await tx.project_milestone.deleteMany({ where: { id_project: id } });
+      const updated = await tx.project.update({
+        where: { id_project: id },
+        data: {
+          ...toProjectData(values),
+          project_milestone: { create: toMilestoneData(values) },
+        },
+        select: PROJECT_SELECT,
+      });
+
+      const now = Date.now();
+      const entries: ProjectActivity[] = [];
+      for (const [index, entry] of getUpdateEntries(
+        original,
+        values,
+        reason,
+      ).entries()) {
+        const created = await tx.project_activity.create({
+          data: {
+            id_project: id,
+            action: entry.action,
+            text: entry.text,
+            created_at: new Date(now - index),
+          },
+          select: PROJECT_ACTIVITY_SELECT,
+        });
+        entries.push(toProjectActivity(created));
+      }
+      return { project: toProject(updated), entries, wrote: true };
+    });
+  } catch (error) {
+    return handleWriteError("updateProject", error);
+  }
+
+  if (result.wrote) revalidateProjects();
+  return { ok: true, project: result.project, entries: result.entries };
 }

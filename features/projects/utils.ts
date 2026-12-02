@@ -5,6 +5,7 @@ import type {
   Project,
   ProjectActivity,
   ProjectFormValues,
+  ProjectPriority,
   ProjectStatus,
 } from "@/features/projects/types/project";
 import { formatDate, formatDays, getDaysUntil } from "@/features/tickets/utils";
@@ -222,17 +223,102 @@ export function getTimelinePercent(
   return Math.max(0, Math.min(100, Math.round(percent)));
 }
 
+/** Fecha local del navegador de un instante ISO, como "2026-11-26". */
+function toLocalDate(iso: string) {
+  const date = new Date(iso);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /**
- * "Hito «MVP» completado · 16 nov 2026", o "… · ahora" si es de hoy. Cuenta
- * los días desde la fecha UTC de `createdAt` hasta `today`.
+ * "Hito «MVP» completado · 16 nov 2026", o "… · ahora" si es de hoy. Usa la
+ * fecha local de `createdAt`, como `useToday`: lo recién guardado siempre es
+ * de hoy, también de noche en Chile, cuando en UTC ya es el día siguiente.
+ * Solo se llama en el navegador.
  */
 export function formatHistoryEntry(
   { text, createdAt }: Pick<ProjectActivity, "text" | "createdAt">,
   today: string,
 ) {
-  const date = createdAt.slice(0, 10);
+  const date = toLocalDate(createdAt);
   const when = getDaysUntil(today, date) === 0 ? "ahora" : formatDate(date);
   return `${text} · ${when}`;
+}
+
+/** Los campos de un guardado, ya validados: los hitos con `date`. */
+export interface ProjectSaveValues {
+  name: string;
+  clientId: string;
+  description: string;
+  status: ProjectStatus;
+  priority: ProjectPriority;
+  startDate: string;
+  endDate: string;
+  milestones: { name: string; date: string; done: boolean }[];
+}
+
+/** Si el guardado cambia algo respecto a lo guardado. */
+export function hasProjectChanges(
+  original: Project,
+  values: ProjectSaveValues,
+) {
+  return (
+    original.name !== values.name ||
+    original.clientId !== values.clientId ||
+    original.description !== values.description ||
+    original.status !== values.status ||
+    original.priority !== values.priority ||
+    original.startDate !== values.startDate ||
+    original.endDate !== values.endDate ||
+    original.milestones.length !== values.milestones.length ||
+    original.milestones.some(
+      (milestone, index) =>
+        milestone.name !== values.milestones[index].name ||
+        milestone.dueDate !== values.milestones[index].date ||
+        milestone.done !== values.milestones[index].done,
+    )
+  );
+}
+
+/**
+ * Las entradas del historial de un guardado, comparando con lo guardado, en
+ * el orden en que se muestran: estado, término e hitos completados (en el
+ * orden del formulario). Un hito cuenta si está hecho y ningún hito hecho de
+ * lo guardado tenía su nombre. El motivo solo se usa si cambió el término.
+ */
+export function getUpdateEntries(
+  original: Project,
+  values: ProjectSaveValues,
+  reason: string,
+): Pick<ProjectActivity, "action" | "text">[] {
+  const entries: Pick<ProjectActivity, "action" | "text">[] = [];
+  if (values.status !== original.status) {
+    entries.push({
+      action: "status_changed",
+      text: `Estado: ${original.status} → ${values.status}`,
+    });
+  }
+  if (values.endDate !== original.endDate) {
+    const delta = getDaysUntil(values.endDate, original.endDate);
+    const motive = reason ? ` · motivo: ${reason}` : "";
+    entries.push({
+      action: "end_moved",
+      text: `Término movido ${formatDayDelta(delta)}${motive}`,
+    });
+  }
+  const doneNames = new Set(
+    original.milestones.filter(({ done }) => done).map(({ name }) => name),
+  );
+  for (const milestone of values.milestones) {
+    if (milestone.done && !doneNames.has(milestone.name)) {
+      entries.push({
+        action: "milestone_done",
+        text: `Hito «${milestone.name}» completado`,
+      });
+    }
+  }
+  return entries;
 }
 
 /** "Vencido hace 2 días", o nulo si está hecho o no ha vencido. */

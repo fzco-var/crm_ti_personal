@@ -118,6 +118,8 @@ export function translateProjectErrors(
 // Lo que respondió el servidor, junto con los valores que se le enviaron.
 export interface ProjectServerResult {
   submitted: ProjectFormValues;
+  /** Solo en la edición: el motivo enviado. */
+  reason?: string;
   fieldErrors: ProjectFieldErrors;
   formError: string;
 }
@@ -139,6 +141,7 @@ const SERVER_FIELDS = [
 export function getServerCodes(
   result: ProjectServerResult | null,
   values: ProjectFormValues,
+  reason?: string,
 ): ProjectFieldErrors {
   if (!result) return {};
   const { submitted, fieldErrors } = result;
@@ -146,6 +149,9 @@ export function getServerCodes(
   for (const field of SERVER_FIELDS) {
     const code = fieldErrors[field];
     if (code && values[field] === submitted[field]) codes[field] = code;
+  }
+  if (fieldErrors.reason && reason === result.reason) {
+    codes.reason = fieldErrors.reason;
   }
   if (areMilestonesEqual(values.milestones, submitted.milestones)) {
     if (fieldErrors.milestones) codes.milestones = fieldErrors.milestones;
