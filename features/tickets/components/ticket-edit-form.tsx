@@ -355,10 +355,11 @@ function EditForm({
             />
           </fieldset>
           <TicketActivity
+            ticketId={ticket.id}
             activity={activity}
             now={now}
             disabled={deleted}
-            onChange={setActivity}
+            onAdd={(entry) => setActivity((current) => [entry, ...current])}
           />
           <TicketDangerZone disabled={deleted} onDelete={deleteTicket} />
         </div>

@@ -1,7 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
+import { Alert } from "@/components/alert";
 import { FieldError } from "@/components/form-field";
+import { addTicketNote } from "@/features/tickets/actions";
 import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
 import { TICKET_MAX_LENGTH } from "@/features/tickets/constants";
 import {
@@ -10,7 +12,6 @@ import {
 } from "@/features/tickets/schemas";
 import type {
   TicketActivity as ActivityEntry,
-  TicketActivityKind,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
 import { formatHoursAgo, getHoursSince } from "@/features/tickets/utils";
@@ -21,39 +22,28 @@ export interface TicketChange {
   label: string;
 }
 
-/** Las entradas del usuario del CRM son de Martín Vidal, como en el menú. */
-function createOwnEntry(
-  kind: TicketActivityKind,
-  action: string,
-  text = "",
-): ActivityEntry {
-  return {
-    id: crypto.randomUUID(),
-    kind,
-    author: "Martín Vidal",
-    initials: "MV",
-    isOwn: true,
-    action,
-    text,
-    createdAt: new Date().toISOString(),
-  };
-}
-
-/** "Agregar nota" actúa al instante, sin guardar el formulario. */
+/**
+ * "Agregar nota" guarda al instante con `addTicketNote`, sin guardar el
+ * formulario. Si falla, la nota escrita se conserva.
+ */
 export function TicketActivity({
+  ticketId,
   activity,
   now,
   disabled,
-  onChange,
+  onAdd,
 }: {
+  ticketId: string;
   activity: ActivityEntry[];
   /** La hora del navegador, en milisegundos: da "· hace N horas". */
   now: number;
   disabled?: boolean;
-  onChange: (activity: ActivityEntry[]) => void;
+  onAdd: (entry: ActivityEntry) => void;
 }) {
   const id = useId();
   const [note, setNote] = useState("");
+  const [formError, setFormError] = useState("");
+  const [pending, startTransition] = useTransition();
   const codes = validateTicketNote(note);
   const error = translateTicketErrors(codes, {
     mode: "edit",
@@ -61,12 +51,21 @@ export function TicketActivity({
   }).note;
 
   function addNote() {
-    if (hasTicketFieldErrors(codes)) return;
-    onChange([
-      createOwnEntry("note", "agregó una nota", note.trim()),
-      ...activity,
-    ]);
-    setNote("");
+    if (pending || hasTicketFieldErrors(codes)) return;
+    setFormError("");
+    startTransition(async () => {
+      const result = await addTicketNote({ id: ticketId, note });
+      const entry = result.ok ? result.entries?.[0] : undefined;
+      if (!entry) {
+        setFormError(
+          (!result.ok && result.formError) ||
+            "No pudimos guardar los cambios. Inténtalo de nuevo.",
+        );
+        return;
+      }
+      onAdd(entry);
+      setNote("");
+    });
   }
 
   return (
@@ -85,16 +84,17 @@ export function TicketActivity({
           placeholder="Lo que probaste, lo que te dijo el cliente, próximos pasos…"
           value={note}
           maxLength={TICKET_MAX_LENGTH.note}
-          disabled={disabled}
+          disabled={disabled || pending}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-note-error` : undefined}
           onChange={(event) => setNote(event.target.value)}
         />
         <FieldError id={`${id}-note-error`}>{error}</FieldError>
+        {formError && !pending && <Alert variant="danger">{formError}</Alert>}
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-secondary self-end"
-          disabled={disabled || hasTicketFieldErrors(codes)}
+          disabled={disabled || pending || hasTicketFieldErrors(codes)}
           onClick={addNote}
         >
           Agregar nota

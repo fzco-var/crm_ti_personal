@@ -16,10 +16,12 @@ import {
   hasTicketFieldErrors,
   isMissingResolution,
   ticketIdSchema,
+  ticketNoteSchema,
   updateTicketSchema,
   type CreateTicketInput,
   type TicketFieldErrors,
   type TicketFields,
+  type TicketNoteInput,
   type UpdateTicketInput,
 } from "@/features/tickets/schemas";
 import type {
@@ -308,4 +310,45 @@ export async function updateTicket(
 
   if (result.wrote) revalidateTickets();
   return { ok: true, ticket: result.ticket, entries: result.entries };
+}
+
+/** Escribe la nota como entrada propia, sin tocar el ticket. */
+export async function addTicketNote(
+  input: TicketNoteInput,
+): Promise<TicketActionResult> {
+  const parsedId = ticketIdSchema.safeParse(
+    (input as { id?: unknown } | null)?.id,
+  );
+  if (!parsedId.success) return { ok: false, formError: TICKET_GONE };
+  const parsed = ticketNoteSchema.safeParse(input);
+  if (!parsed.success) return invalid(getTicketFieldErrors(parsed.error));
+  const { id, note } = parsed.data;
+
+  let entry: TicketActivity;
+  try {
+    entry = await db.$transaction(async (tx) => {
+      const ticket = await tx.tickets.findUnique({
+        where: { id_ticket: id },
+        select: { id_ticket: true },
+      });
+      if (!ticket) throw new TicketGoneError();
+      const row = await tx.ticket_activity.create({
+        data: {
+          id_ticket: id,
+          id_user: CURRENT_USER_ID,
+          kind: "note",
+          action: "agregó una nota",
+          text: note,
+          created_at: new Date(),
+        },
+        select: TICKET_ACTIVITY_SELECT,
+      });
+      return toTicketActivity(row);
+    });
+  } catch (error) {
+    return handleWriteError("addTicketNote", error);
+  }
+
+  revalidateTickets();
+  return { ok: true, entries: [entry] };
 }
