@@ -42,7 +42,7 @@ import {
   translateTicketErrors,
   type TicketServerResult,
 } from "@/features/tickets/components/ticket-errors";
-import { updateTicket } from "@/features/tickets/actions";
+import { deleteTicket, updateTicket } from "@/features/tickets/actions";
 import {
   hasTicketFieldErrors,
   toTicketInput,
@@ -176,6 +176,9 @@ function EditForm({
     null,
   );
   const [pending, startTransition] = useTransition();
+  const [deletePending, startDelete] = useTransition();
+  const [deleteError, setDeleteError] = useState("");
+  const busy = pending || deletePending;
   const opening = getOpening(ticket, initialActivity);
 
   const changes = getChanges(values, original);
@@ -242,10 +245,23 @@ function EditForm({
     });
   }
 
-  function deleteTicket() {
-    setDeleted(true);
-    setCreatedNotice(false);
-    setNotice(`${ticket.code} eliminado.`);
+  /** Al responder `ok`, el aviso y el bloqueo; si falla, el error. */
+  function removeTicket() {
+    if (busy) return;
+    setDeleteError("");
+    startDelete(async () => {
+      const result = await deleteTicket(ticket.id);
+      if (!result.ok) {
+        setDeleteError(
+          result.formError ||
+            "No pudimos guardar los cambios. Inténtalo de nuevo.",
+        );
+        return;
+      }
+      setDeleted(true);
+      setCreatedNotice(false);
+      setNotice(`${ticket.code} eliminado.`);
+    });
   }
 
   function discard() {
@@ -268,9 +284,9 @@ function EditForm({
         openedText={getOpenedText(opening, now)}
         original={original}
         status={values.status}
-        canSave={changes.length > 0 && !deleted && !pending}
+        canSave={changes.length > 0 && !deleted && !busy}
         pending={pending}
-        disabled={deleted || pending}
+        disabled={deleted || busy}
         onStatusChange={(status) => change({ status })}
       />
 
@@ -289,7 +305,7 @@ function EditForm({
           <button
             type="button"
             className="crm-btn crm-btn-sm crm-btn-secondary"
-            disabled={deleted || pending}
+            disabled={deleted || busy}
             onClick={discard}
           >
             Descartar
@@ -320,6 +336,10 @@ function EditForm({
         <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
+      {deleteError && !deletePending && (
+        <Alert variant="danger">{deleteError}</Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           {missingResolution
@@ -332,7 +352,7 @@ function EditForm({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <fieldset
             role="presentation"
-            disabled={deleted || pending}
+            disabled={deleted || busy}
             className="flex min-w-0 flex-col gap-6"
           >
             <StatusFields
@@ -361,7 +381,11 @@ function EditForm({
             disabled={deleted}
             onAdd={(entry) => setActivity((current) => [entry, ...current])}
           />
-          <TicketDangerZone disabled={deleted} onDelete={deleteTicket} />
+          <TicketDangerZone
+            disabled={deleted || pending}
+            pending={deletePending}
+            onDelete={removeTicket}
+          />
         </div>
         <TicketSidebar
           ticket={ticket}

@@ -432,3 +432,26 @@ export async function updateTicketStatus(
   if (result.wrote) revalidateTickets();
   return { ok: true, ticket: result.ticket, entries: result.entries };
 }
+
+/**
+ * Borra el ticket para siempre. Las relaciones son `NoAction`: en una
+ * transacción borra su actividad y después el ticket. No revalida: Next
+ * volvería a pedir la edición del ticket borrado, que mostraría "no
+ * encontrado" en vez del aviso.
+ */
+export async function deleteTicket(id: string): Promise<TicketActionResult> {
+  const parsedId = ticketIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, formError: TICKET_GONE };
+  const ticketId = parsedId.data;
+
+  try {
+    await db.$transaction(async (tx) => {
+      const where = { id_ticket: ticketId };
+      await tx.ticket_activity.deleteMany({ where });
+      await tx.tickets.delete({ where, select: { id_ticket: true } });
+    });
+  } catch (error) {
+    return handleWriteError("deleteTicket", error);
+  }
+  return { ok: true };
+}

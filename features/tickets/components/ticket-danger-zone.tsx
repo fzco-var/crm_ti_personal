@@ -2,12 +2,17 @@
 
 import { useId, useState } from "react";
 
-/** Eliminar pide confirmación en el mismo sitio: dos pulsaciones. */
+/**
+ * Eliminar pide confirmación en el mismo sitio: dos pulsaciones. Mientras
+ * el servidor borra (`pending`), los botones quedan deshabilitados.
+ */
 export function TicketDangerZone({
   disabled,
+  pending,
   onDelete,
 }: {
   disabled: boolean;
+  pending: boolean;
   onDelete: () => void;
 }) {
   const headingId = useId();
@@ -38,6 +43,7 @@ export function TicketDangerZone({
           <button
             type="button"
             className="crm-btn crm-btn-md crm-btn-secondary"
+            disabled={pending}
             onClick={() => setConfirming(false)}
           >
             Cancelar
@@ -46,7 +52,7 @@ export function TicketDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger-solid"
-          disabled={disabled}
+          disabled={disabled || pending}
           onClick={handleDelete}
         >
           {confirming ? "Sí, eliminar definitivamente" : "Eliminar…"}
