@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import type { SampleProject } from "@/features/projects/types/project";
+import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import {
@@ -48,7 +48,7 @@ interface StatusFieldsProps {
   today: string | null;
   onChange: (changes: Partial<TicketFormValues>) => void;
   /** Solo en el alta: avisa si la fecha supera el término del proyecto. */
-  project?: SampleProject;
+  project?: Project;
   /** Valores guardados. Solo en la edición: marca los cambios. */
   original?: TicketFormValues;
   /** En la edición, la espera cuenta como cambio. */
@@ -226,8 +226,7 @@ function NewDueDateField({
 }: StatusFieldsProps) {
   const id = useId();
   const errorId = `${id}-error`;
-  const projectEnd =
-    today && project ? addDays(today, project.endInDays) : null;
+  const projectEnd = project?.endDate ?? null;
   const isAfterProjectEnd = Boolean(
     projectEnd &&
     project?.status !== "Completado" &&

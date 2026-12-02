@@ -2,28 +2,27 @@
 
 import { useId, type ReactNode } from "react";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import { clients } from "@/data/clients";
-import { findProjectById } from "@/features/projects/sample-utils";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
+import { findProject } from "@/features/tickets/components/project-fields";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import { TICKET_PRIORITIES } from "@/features/tickets/constants";
 import type { TicketFormValues } from "@/features/tickets/types/ticket";
-import { formatDate } from "@/features/tickets/utils";
-
-function getRequesterName(requesterId: string | null) {
-  if (requesterId === null) return "Yo";
-  const client = clients.find(({ id }) => id === requesterId);
-  return client ? `${client.firstName} ${client.lastName}` : "—";
-}
+import { formatDate, getRequesterName } from "@/features/tickets/utils";
 
 export function TicketPreview({
   code,
   values,
+  projects,
+  clients,
 }: {
   code: string;
   values: TicketFormValues;
+  projects: Project[];
+  clients: Client[];
 }) {
   const headingId = useId();
-  const project = findProjectById(values.projectId);
+  const project = findProject(projects, values.projectId);
   const priorityTone =
     TICKET_PRIORITIES.find(({ value }) => value === values.priority)?.tone ??
     "blue";
@@ -72,7 +71,12 @@ export function TicketPreview({
           {values.priority}
         </PreviewItem>
         <PreviewItem label="Solicitado por" className="font-semibold">
-          {project ? getRequesterName(values.requesterId) : "—"}
+          {project
+            ? getRequesterName(clients, {
+                requesterId: values.requesterId,
+                reportedByMe: values.requesterId === null,
+              })
+            : "—"}
         </PreviewItem>
         <PreviewItem label="Fecha límite" className="font-mono">
           {values.dueDate ? formatDate(values.dueDate) : "Sin fecha"}

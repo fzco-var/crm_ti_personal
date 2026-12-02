@@ -15,6 +15,8 @@ import {
 } from "@/features/projects/utils";
 import { TICKET_STATUS_TONES } from "@/features/tickets/constants";
 import { getDaysUntil, getTicketsByProject } from "@/features/tickets/utils";
+// Transitorio hasta el paso 6 del SPEC 18: la lista sale de la base.
+import { tickets as sampleTickets } from "@/data/tickets";
 
 /** Avance, tickets e historial. El avance sigue a los valores del formulario. */
 export function ProjectSidebar({
@@ -157,7 +159,7 @@ function Stat({
 }
 
 function TicketsPanel({ projectId }: { projectId: string }) {
-  const projectTickets = getTicketsByProject(projectId);
+  const projectTickets = getTicketsByProject(sampleTickets, projectId);
 
   return (
     <Panel

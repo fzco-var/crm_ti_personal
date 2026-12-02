@@ -11,6 +11,37 @@ export type TicketActivityKind =
   | "edited"
   | "note";
 
+// Una entrada del panel "Actividad", con su autor calculado al leer.
+export interface TicketActivity {
+  id: string; // UUID
+  kind: TicketActivityKind;
+  author: string; // "Martín Vidal", el contacto o "Contacto eliminado"
+  initials: string; // "MV", "AV" o "?"
+  isOwn: boolean; // id_user no nulo
+  action: string; // "cambió la prioridad de Media a Alta"
+  text: string; // puede ser ""
+  createdAt: string; // ISO 8601
+}
+
+// Ticket de la base, tal como lo recibe el frontend.
+export interface Ticket {
+  id: string; // UUID
+  code: string; // "#T-1048", de number_ticket
+  title: string;
+  type: TicketType;
+  description: string; // puede ser ""
+  projectId: string | null; // null tras eliminar el proyecto
+  requesterId: string | null; // null con reportedByMe o tras eliminar el contacto
+  reportedByMe: boolean;
+  status: TicketStatus;
+  priority: TicketPriority;
+  dueDate: string; // "2026-11-26" o ""
+  waitingFor: string;
+  resolution: string; // la del último cierre; "" si no está cerrado
+  createdAt: string; // ISO 8601
+  updatedAt: string; // ISO 8601; la entrada de actividad más reciente
+}
+
 // Entrada de actividad de data/tickets.ts, con desfase en horas.
 export interface SampleTicketActivity {
   author: string;
@@ -37,12 +68,12 @@ export interface SampleTicket {
   activity: SampleTicketActivity[]; // de la más reciente a la más antigua
 }
 
-// Valores editables; el alta admite `projectId` vacío.
+// Valores editables. `requesterId`: UUID, null es "Yo" y "" es sin solicitante.
 export interface TicketFormValues {
   title: string;
   type: TicketType;
   description: string;
-  projectId: string;
+  projectId: string; // "" sin proyecto
   requesterId: string | null;
   status: TicketStatus;
   priority: TicketPriority;

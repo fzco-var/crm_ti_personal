@@ -12,7 +12,9 @@ import {
   TicketsIcon,
 } from "@/components/icons";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import { projects } from "@/data/projects";
+import { useNow, useToday } from "@/components/use-today";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import {
   TicketsTable,
   type TicketsSort,
@@ -22,10 +24,8 @@ import {
   TICKET_STATUSES,
   TICKET_STATUS_TONES,
 } from "@/features/tickets/constants";
-import type {
-  SampleTicket,
-  TicketStatus,
-} from "@/features/tickets/types/ticket";
+import type { Ticket, TicketStatus } from "@/features/tickets/types/ticket";
+import { getHoursSince, getRequesterName } from "@/features/tickets/utils";
 import { normalizeText } from "@/lib/text";
 
 type StatusFilter = TicketStatus | "Sin cerrar" | "Todos";
@@ -43,17 +43,20 @@ const SUMMARY_TILES: { label: string; status: TicketStatus }[] = [
   { label: "Cerrados", status: "Cerrado" },
 ];
 
-const PROJECT_OPTIONS = [...projects].sort((a, b) =>
-  a.code.localeCompare(b.code),
-);
-
 /** Estados cambiados en el listado; "Deshacer" vuelve a la versión anterior. */
 interface ListState {
-  tickets: SampleTicket[];
+  tickets: Ticket[];
   updatedIds: ReadonlySet<string>;
 }
 
-function filterByStatus(tickets: SampleTicket[], filter: StatusFilter) {
+interface TicketsListProps {
+  tickets: Ticket[];
+  projects: Project[];
+  clients: Client[];
+  projectId?: string;
+}
+
+function filterByStatus(tickets: Ticket[], filter: StatusFilter) {
   if (filter === "Todos") return tickets;
   if (filter === "Sin cerrar") {
     return tickets.filter(({ status }) => status !== "Cerrado");
@@ -61,10 +64,13 @@ function filterByStatus(tickets: SampleTicket[], filter: StatusFilter) {
   return tickets.filter(({ status }) => status === filter);
 }
 
-function matchesSearch(ticket: SampleTicket, search: string) {
+function matchesSearch(
+  ticket: Ticket,
+  project: Project | undefined,
+  search: string,
+) {
   const query = normalizeText(search);
   if (!query) return true;
-  const project = projects.find(({ id }) => id === ticket.projectId);
   return normalizeText(
     [ticket.title, ticket.type, ticket.code, project?.code, project?.name].join(
       " ",
@@ -76,21 +82,62 @@ function plural(count: number, singular: string, pluralText: string) {
   return `${count} ${count === 1 ? singular : pluralText}`;
 }
 
-function getSummary(tickets: SampleTicket[]) {
+function getSummary(tickets: Ticket[]) {
   if (tickets.length === 0) return "Todavía no hay tickets.";
   const open = filterByStatus(tickets, "Sin cerrar");
-  const projectCount = new Set(open.map(({ projectId }) => projectId)).size;
+  const projectCount = new Set(
+    open.flatMap(({ projectId }) => (projectId ? [projectId] : [])),
+  ).size;
   return `${open.length} sin cerrar en ${plural(projectCount, "proyecto", "proyectos")} · ${tickets.length} en total`;
 }
 
-/** Con `projectId` (de `?project=`), abre filtrado por ese proyecto y "Todos". */
-export function TicketsList({
+/**
+ * Los proyectos con tickets, más el de `?project=`: primero los no
+ * archivados y después los archivados, cada grupo por código.
+ */
+function getProjectOptions(
+  projects: Project[],
+  tickets: Ticket[],
+  initialProjectId: string | undefined,
+) {
+  const ids = new Set(tickets.map(({ projectId }) => projectId));
+  return projects
+    .filter(({ id }) => ids.has(id) || id === initialProjectId)
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)) ||
+        a.code.localeCompare(b.code),
+    );
+}
+
+/**
+ * Con `projectId` (de `?project=`), abre filtrado por ese proyecto y "Todos".
+ * Las horas relativas dependen de la hora del navegador: sin ella, no hay
+ * listado.
+ */
+export function TicketsList(props: TicketsListProps) {
+  const today = useToday();
+  const now = useNow();
+
+  if (!today || now === null) {
+    return (
+      <div className="crm-content">
+        <p role="status" className="text-sm text-ink-muted">
+          Cargando tickets…
+        </p>
+      </div>
+    );
+  }
+  return <List {...props} now={now} />;
+}
+
+function List({
   tickets,
+  projects,
+  clients,
   projectId: initialProjectId,
-}: {
-  tickets: SampleTicket[];
-  projectId?: string;
-}) {
+  now,
+}: TicketsListProps & { now: number }) {
   const [list, setList] = useState<ListState>({
     tickets,
     updatedIds: new Set(),
@@ -112,10 +159,22 @@ export function TicketsList({
   useLayoutEffect(() => () => closeNotice(), []);
 
   const allTickets = list.tickets;
+  const projectsById = new Map(
+    projects.map((project) => [project.id, project]),
+  );
+  const projectOptions = getProjectOptions(
+    projects,
+    allTickets,
+    initialProjectId,
+  );
   const visibleTickets = filterByStatus(allTickets, statusFilter).filter(
     (ticket) =>
       (!projectId || ticket.projectId === projectId) &&
-      matchesSearch(ticket, search),
+      matchesSearch(
+        ticket,
+        ticket.projectId ? projectsById.get(ticket.projectId) : undefined,
+        search,
+      ),
   );
   const isEmpty = allTickets.length === 0;
 
@@ -124,7 +183,7 @@ export function TicketsList({
     setUndoState(null);
   }
 
-  function changeStatus(ticket: SampleTicket, status: TicketStatus) {
+  function changeStatus(ticket: Ticket, status: TicketStatus) {
     if (status === ticket.status) return;
     setUndoState(list);
     setList({
@@ -229,9 +288,10 @@ export function TicketsList({
                 onChange={(event) => setProjectId(event.target.value)}
               >
                 <option value="">Todos los proyectos</option>
-                {PROJECT_OPTIONS.map(({ id, code, name }) => (
+                {projectOptions.map(({ id, code, name, archivedAt }) => (
                   <option key={id} value={id}>
                     {code} · {name}
+                    {archivedAt ? " (archivado)" : ""}
                   </option>
                 ))}
               </select>
@@ -287,6 +347,9 @@ export function TicketsList({
           <TicketsTable
             tickets={visibleTickets}
             allTickets={allTickets}
+            projects={projects}
+            getRequesterName={(ticket) => getRequesterName(clients, ticket)}
+            getHoursSince={(iso) => getHoursSince(iso, now)}
             updatedIds={list.updatedIds}
             view={view}
             sort={sort}

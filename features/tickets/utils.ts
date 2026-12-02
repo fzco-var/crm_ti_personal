@@ -1,22 +1,89 @@
-import { tickets } from "@/data/tickets";
+import type { Client } from "@/features/clients/types/client";
 import type {
-  SampleTicket,
+  Ticket,
+  TicketActivity,
+  TicketFormValues,
   TicketStatus,
 } from "@/features/tickets/types/ticket";
 import { normalizeText } from "@/lib/text";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/*
+ * Las listas de tickets las pasa la página: las de la base (`listTickets()`),
+ * o las de data/tickets.ts en el dashboard. Por eso las búsquedas aceptan
+ * cualquier ticket con los campos que comparan.
+ */
 
-export function findTicketById(id: string) {
-  return tickets.find((ticket) => ticket.id === id);
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+// Códigos
+
+/** 1048 → "#T-1048". */
+export function formatTicketCode(number: number) {
+  return `#T-${number}`;
 }
 
-export function getTicketsByRequester(clientId: string) {
+/** El código siguiente al mayor de la lista. Orientativo: lo asigna la base. */
+export function getNextTicketCode(tickets: Pick<Ticket, "code">[]) {
+  const max = tickets.reduce(
+    (current, { code }) => Math.max(current, Number(code.slice(3)) || 0),
+    0,
+  );
+  return formatTicketCode(max + 1);
+}
+
+// Búsquedas
+
+export function getTicketsByRequester<T extends Pick<Ticket, "requesterId">>(
+  tickets: T[],
+  clientId: string,
+) {
   return tickets.filter(({ requesterId }) => requesterId === clientId);
 }
 
-export function getTicketsByProject(projectId: string) {
+export function getTicketsByProject<T extends { projectId: string | null }>(
+  tickets: T[],
+  projectId: string,
+) {
   return tickets.filter((ticket) => ticket.projectId === projectId);
+}
+
+/** La apertura es la entrada `opened` más antigua; la lista va de la más reciente a la más antigua. */
+export function findOpening(activity: TicketActivity[]) {
+  return activity.findLast(({ kind }) => kind === "opened");
+}
+
+/** `projectId` nulo pasa a `""`; el solicitante es `null` con "Yo" y `""` sin él. */
+export function toTicketFormValues(ticket: Ticket): TicketFormValues {
+  return {
+    title: ticket.title,
+    type: ticket.type,
+    description: ticket.description,
+    projectId: ticket.projectId ?? "",
+    requesterId: ticket.reportedByMe ? null : (ticket.requesterId ?? ""),
+    status: ticket.status,
+    priority: ticket.priority,
+    dueDate: ticket.dueDate,
+    waitingFor: ticket.waitingFor,
+    resolution: "",
+  };
+}
+
+/** "Yo", el nombre del contacto o "Sin solicitante" (contacto eliminado). */
+export function getRequesterName(
+  clients: Pick<Client, "id" | "firstName" | "lastName">[],
+  { requesterId, reportedByMe }: Pick<Ticket, "requesterId" | "reportedByMe">,
+) {
+  if (reportedByMe) return "Yo";
+  const client = clients.find(({ id }) => id === requesterId);
+  return client ? `${client.firstName} ${client.lastName}` : "Sin solicitante";
+}
+
+// Tiempos
+
+/** Horas enteras desde `iso` hasta `now` (milisegundos), nunca negativas. */
+export function getHoursSince(iso: string, now: number) {
+  return Math.max(0, Math.floor((now - Date.parse(iso)) / HOUR_MS));
 }
 
 export function formatDays(days: number) {
@@ -95,14 +162,15 @@ function getWords(text: string) {
 
 /** Mismo proyecto y mismo nombre, o dos palabras en común de más de 3 letras. */
 export function findDuplicateTicket(
+  tickets: Ticket[],
   title: string,
   projectId: string,
-): SampleTicket | undefined {
+): Ticket | undefined {
   const words = getWords(title);
   const keywords = words.filter((word) => word.length > 3);
   if (keywords.length === 0) return undefined;
 
-  return getTicketsByProject(projectId).find((ticket) => {
+  return getTicketsByProject(tickets, projectId).find((ticket) => {
     const ticketWords = getWords(ticket.title);
     if (ticketWords.join(" ") === words.join(" ")) return true;
 

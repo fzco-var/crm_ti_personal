@@ -7,6 +7,8 @@ import type { Client, ClientActivity } from "@/features/clients/types/client";
 import { getOtherContacts } from "@/features/clients/utils";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import { formatDate, getTicketsByRequester } from "@/features/tickets/utils";
+// Transitorio hasta el paso 6 del SPEC 18: la lista sale de la base.
+import { tickets as sampleTickets } from "@/data/tickets";
 import { getInitials } from "@/lib/text";
 
 /**
@@ -74,7 +76,7 @@ function TicketsPanel({
   clientId: string;
   deleted: boolean;
 }) {
-  const tickets = getTicketsByRequester(clientId);
+  const tickets = getTicketsByRequester(sampleTickets, clientId);
   const newTicketClassName =
     "crm-btn crm-btn-sm crm-btn-secondary gap-1.5 px-0 whitespace-nowrap";
   const newTicketContent = (

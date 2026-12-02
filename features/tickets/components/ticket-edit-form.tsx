@@ -8,9 +8,13 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { TONE_DOT_CLASSES } from "@/components/tone";
-import { findProjectById } from "@/features/projects/sample-utils";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
-import { ProjectFields } from "@/features/tickets/components/project-fields";
+import {
+  findProject,
+  ProjectFields,
+} from "@/features/tickets/components/project-fields";
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import {
@@ -20,7 +24,7 @@ import {
 } from "@/features/tickets/components/ticket-activity";
 import { TicketDangerZone } from "@/features/tickets/components/ticket-danger-zone";
 import { TicketSidebar } from "@/features/tickets/components/ticket-sidebar";
-import { useToday } from "@/components/use-today";
+import { useNow, useToday } from "@/components/use-today";
 import {
   TICKET_MAX_LENGTH,
   TICKET_PRIORITIES,
@@ -28,7 +32,8 @@ import {
   TICKET_TYPES,
 } from "@/features/tickets/constants";
 import type {
-  SampleTicket,
+  Ticket,
+  TicketActivity as ActivityEntry,
   TicketFormErrors,
   TicketFormValues,
   TicketStatus,
@@ -38,7 +43,12 @@ import {
   hasTicketFieldErrors,
   validateUpdateTicket,
 } from "@/features/tickets/schemas";
-import { addDays, formatDuration } from "@/features/tickets/utils";
+import {
+  findOpening,
+  formatDuration,
+  getHoursSince,
+  toTicketFormValues,
+} from "@/features/tickets/utils";
 
 const TYPE_OPTIONS = TICKET_TYPES.map((value) => ({ value }));
 
@@ -67,21 +77,6 @@ const CHANGE_LABELS: [keyof TicketFormValues, string][] = [
   ["priority", "prioridad"],
   ["dueDate", "fecha límite"],
 ];
-
-function toFormValues(ticket: SampleTicket, today: string): TicketFormValues {
-  return {
-    title: ticket.title,
-    type: ticket.type,
-    description: ticket.description,
-    projectId: ticket.projectId,
-    requesterId: ticket.requesterId,
-    status: ticket.status,
-    priority: ticket.priority,
-    dueDate: ticket.dueInDays === null ? "" : addDays(today, ticket.dueInDays),
-    waitingFor: ticket.waitingFor,
-    resolution: "",
-  };
-}
 
 /** Si cambia el estado, la espera no cuenta como cambio aparte. */
 function isWaitingModified(
@@ -113,15 +108,26 @@ function getChanges(
     : changes;
 }
 
+interface TicketEditFormProps {
+  ticket: Ticket;
+  /** De la entrada más reciente a la más antigua. */
+  activity: ActivityEntry[];
+  tickets: Ticket[];
+  projects: Project[];
+  clients: Client[];
+}
+
 /**
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
- * La fecha límite depende del día del navegador: sin él, no hay formulario.
+ * Los textos de fechas y horas dependen del navegador: sin ellos, no hay
+ * formulario.
  */
-export function TicketEditForm({ ticket }: { ticket: SampleTicket }) {
+export function TicketEditForm(props: TicketEditFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
+  const now = useNow();
 
-  if (!today) {
+  if (!today || now === null) {
     return (
       <div className="crm-content">
         <p role="status" className="text-sm text-ink-muted">
@@ -130,16 +136,34 @@ export function TicketEditForm({ ticket }: { ticket: SampleTicket }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} ticket={ticket} today={today} />;
+  return <EditForm key={bfcacheId} {...props} today={today} now={now} />;
 }
 
-function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
-  const [original, setOriginal] = useState(() => toFormValues(ticket, today));
+/** La apertura: sin entrada `opened`, la creación y "Contacto eliminado". */
+function getOpening(ticket: Ticket, activity: ActivityEntry[]) {
+  const opening = findOpening(activity);
+  return {
+    at: opening?.createdAt ?? ticket.createdAt,
+    by: opening?.author ?? "Contacto eliminado",
+  };
+}
+
+function EditForm({
+  ticket,
+  activity: initialActivity,
+  tickets,
+  projects,
+  clients,
+  today,
+  now,
+}: TicketEditFormProps & { today: string; now: number }) {
+  const [original, setOriginal] = useState(() => toTicketFormValues(ticket));
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
-  const [activity, setActivity] = useState(ticket.activity);
+  const [activity, setActivity] = useState(initialActivity);
   const [deleted, setDeleted] = useState(false);
+  const opening = getOpening(ticket, initialActivity);
 
   const changes = getChanges(values, original);
   const codes = validateUpdateTicket(values, original.status);
@@ -162,7 +186,10 @@ function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
       resolution: "",
       waitingFor: values.status === "En espera" ? values.waitingFor : "",
     };
-    setActivity([...getSaveEntries(values, original, changes), ...activity]);
+    setActivity([
+      ...getSaveEntries(projects, values, original, changes),
+      ...activity,
+    ]);
     setOriginal(saved);
     setValues(saved);
     setTried(false);
@@ -194,6 +221,8 @@ function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
     >
       <EditHeader
         ticket={ticket}
+        project={findProject(projects, original.projectId)}
+        openedText={`Abierto hace ${formatDuration(getHoursSince(opening.at, now))} por ${opening.by}`}
         original={original}
         status={values.status}
         canSave={changes.length > 0 && !deleted}
@@ -270,11 +299,16 @@ function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
               values={values}
               errors={errors}
               original={original}
+              projects={projects}
+              clients={clients}
+              tickets={tickets}
+              today={today}
               onChange={change}
             />
           </fieldset>
           <TicketActivity
             activity={activity}
+            now={now}
             disabled={deleted}
             onChange={setActivity}
           />
@@ -285,6 +319,11 @@ function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
           values={values}
           savedStatus={original.status}
           activity={activity}
+          openedAt={opening.at}
+          projects={projects}
+          clients={clients}
+          tickets={tickets}
+          now={now}
         />
       </div>
     </form>
@@ -293,21 +332,24 @@ function EditForm({ ticket, today }: { ticket: SampleTicket; today: string }) {
 
 function EditHeader({
   ticket,
+  project,
+  openedText,
   original,
   status,
   canSave,
   disabled,
   onStatusChange,
 }: {
-  ticket: SampleTicket;
+  ticket: Ticket;
+  /** El proyecto guardado; sin él, "Sin proyecto". */
+  project: Project | undefined;
+  openedText: string;
   original: TicketFormValues;
   status: TicketStatus;
   canSave: boolean;
   disabled: boolean;
   onStatusChange: (status: TicketStatus) => void;
 }) {
-  const opening = ticket.activity[ticket.activity.length - 1];
-  const project = findProjectById(original.projectId);
   const priorityTone =
     TICKET_PRIORITIES.find(({ value }) => value === original.priority)?.tone ??
     "blue";
@@ -339,16 +381,18 @@ function EditHeader({
             {original.title}
           </h1>
           <span className="text-sm text-ink-muted">
-            Abierto hace {formatDuration(opening.hoursAgo)} por {opening.author}
-            {project && (
-              <>
-                {" · "}
-                <span className="font-semibold text-ink-soft">
+            {openedText}
+            {" · "}
+            <span className="font-semibold text-ink-soft">
+              {project ? (
+                <>
                   <span className="font-mono">{project.code}</span>{" "}
                   {project.name}
-                </span>
-              </>
-            )}
+                </>
+              ) : (
+                "Sin proyecto"
+              )}
+            </span>
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -384,11 +428,19 @@ function DetailSection({
   values,
   errors,
   original,
+  projects,
+  clients,
+  tickets,
+  today,
   onChange,
 }: {
   values: TicketFormValues;
   errors: TicketFormErrors;
   original: TicketFormValues;
+  projects: Project[];
+  clients: Client[];
+  tickets: Ticket[];
+  today: string;
   onChange: (patch: Partial<TicketFormValues>) => void;
 }) {
   const id = useId();
@@ -440,6 +492,10 @@ function DetailSection({
         values={values}
         errors={errors}
         original={original}
+        projects={projects}
+        clients={clients}
+        tickets={tickets}
+        today={today}
         onChange={onChange}
       />
     </section>

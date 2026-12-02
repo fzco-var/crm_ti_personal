@@ -44,6 +44,8 @@ import {
   getPhoneLengthError,
 } from "@/features/clients/utils";
 import { getTicketsByRequester } from "@/features/tickets/utils";
+// Transitorio hasta el paso 6 del SPEC 18: la lista sale de la base.
+import { tickets as sampleTickets } from "@/data/tickets";
 import { getInitials } from "@/lib/text";
 
 function getMessages(values: ClientFormValues): ClientErrorMessages {
@@ -331,7 +333,7 @@ function EditForm({
             <NotesField {...fieldsProps} />
           </fieldset>
           <ClientDangerZone
-            ticketCount={getTicketsByRequester(client.id).length}
+            ticketCount={getTicketsByRequester(sampleTickets, client.id).length}
             archived={archived}
             disabled={deleted}
             archivePending={archivePending}

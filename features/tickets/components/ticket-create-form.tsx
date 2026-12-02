@@ -7,10 +7,13 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
-import { tickets } from "@/data/tickets";
-import { findProjectById } from "@/features/projects/sample-utils";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
-import { ProjectFields } from "@/features/tickets/components/project-fields";
+import {
+  findProject,
+  ProjectFields,
+} from "@/features/tickets/components/project-fields";
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketPreview } from "@/features/tickets/components/ticket-preview";
 import { useToday } from "@/components/use-today";
@@ -21,10 +24,15 @@ import {
   validateCreateTicket,
 } from "@/features/tickets/schemas";
 import type {
+  Ticket,
   TicketFormErrors,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
-import { isPastDate } from "@/features/tickets/utils";
+import {
+  formatTicketCode,
+  getNextTicketCode,
+  isPastDate,
+} from "@/features/tickets/utils";
 
 const EMPTY_VALUES: TicketFormValues = {
   title: "",
@@ -41,10 +49,6 @@ const EMPTY_VALUES: TicketFormValues = {
 
 const TYPE_OPTIONS = TICKET_TYPES.map((value) => ({ value }));
 
-// El siguiente al mayor de los ejemplos: #T-1052.
-const FIRST_CODE_NUMBER =
-  Math.max(1000, ...tickets.map(({ code }) => Number(code.slice(3)))) + 1;
-
 /** Los códigos del esquema, más la fecha pasada, que solo ve el navegador. */
 function getCodes(values: TicketFormValues, today: string | null) {
   const codes = validateCreateTicket(values);
@@ -52,24 +56,37 @@ function getCodes(values: TicketFormValues, today: string | null) {
   return codes;
 }
 
-/**
- * `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás.
- * `clientId` llega de `?client=` y ya está validado.
- */
-export function TicketCreateForm({ clientId }: { clientId?: string }) {
-  const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} clientId={clientId} />;
+interface TicketCreateFormProps {
+  tickets: Ticket[];
+  projects: Project[];
+  clients: Client[];
+  /** De `?client=`, ya validado: existe y no está archivado. */
+  clientId?: string;
 }
 
-function CreateForm({ clientId }: { clientId?: string }) {
+/** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
+export function TicketCreateForm(props: TicketCreateFormProps) {
+  const { bfcacheId } = useRouter();
+  return <CreateForm key={bfcacheId} {...props} />;
+}
+
+function CreateForm({
+  tickets,
+  projects,
+  clients,
+  clientId,
+}: TicketCreateFormProps) {
   const today = useToday();
   const [values, setValues] = useState(EMPTY_VALUES);
   const [tried, setTried] = useState(false);
   const [savedText, setSavedText] = useState("");
-  const [codeNumber, setCodeNumber] = useState(FIRST_CODE_NUMBER);
+  // Orientativo: el número real lo asigna la base.
+  const [codeNumber, setCodeNumber] = useState(() =>
+    Number(getNextTicketCode(tickets).slice(3)),
+  );
 
-  const code = `#T-${codeNumber}`;
-  const project = findProjectById(values.projectId);
+  const code = formatTicketCode(codeNumber);
+  const project = findProject(projects, values.projectId);
   const codes = getCodes(values, today);
   const errors = translateTicketErrors(codes, { mode: "create", tried });
   const isValid = !hasTicketFieldErrors(codes) && Boolean(project);
@@ -169,6 +186,10 @@ function CreateForm({ clientId }: { clientId?: string }) {
           <ProjectFields
             values={values}
             errors={errors}
+            projects={projects}
+            clients={clients}
+            tickets={tickets}
+            today={today}
             clientId={clientId}
             onChange={change}
           />
@@ -180,7 +201,12 @@ function CreateForm({ clientId }: { clientId?: string }) {
             onChange={change}
           />
         </div>
-        <TicketPreview code={code} values={values} />
+        <TicketPreview
+          code={code}
+          values={values}
+          projects={projects}
+          clients={clients}
+        />
       </div>
     </form>
   );

@@ -45,6 +45,8 @@ import {
   toProjectFormValues,
 } from "@/features/projects/utils";
 import { formatDate, getTicketsByProject } from "@/features/tickets/utils";
+// Transitorio hasta el paso 6 del SPEC 18: la lista sale de la base.
+import { tickets as sampleTickets } from "@/data/tickets";
 
 type ChangeKey =
   | "name"
@@ -449,7 +451,7 @@ function EditForm({
           />
           <ProjectDangerZone
             archived={archived}
-            ticketCount={getTicketsByProject(project.id).length}
+            ticketCount={getTicketsByProject(sampleTickets, project.id).length}
             disabled={deleted}
             archivePending={archivePending}
             deletePending={deletePending}

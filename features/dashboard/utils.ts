@@ -149,7 +149,7 @@ function getOverdueProjectItems(): AttentionItem[] {
       "Proyecto atrasado",
       getProjectCompany(project),
       formatOpenTickets(
-        getTicketsByProject(project.id).filter(isOpenTicket).length,
+        getTicketsByProject(tickets, project.id).filter(isOpenTicket).length,
       ),
     ].join(" · "),
     href: `/projects/${project.id}`,

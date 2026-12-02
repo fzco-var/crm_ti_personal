@@ -2,7 +2,8 @@
 
 import { useId, useState } from "react";
 import { FieldError } from "@/components/form-field";
-import { findProjectById } from "@/features/projects/sample-utils";
+import type { Project } from "@/features/projects/types/project";
+import { findProject } from "@/features/tickets/components/project-fields";
 import { translateTicketErrors } from "@/features/tickets/components/ticket-errors";
 import { TICKET_MAX_LENGTH } from "@/features/tickets/constants";
 import {
@@ -10,10 +11,11 @@ import {
   validateTicketNote,
 } from "@/features/tickets/schemas";
 import type {
-  SampleTicketActivity as ActivityEntry,
+  TicketActivity as ActivityEntry,
+  TicketActivityKind,
   TicketFormValues,
 } from "@/features/tickets/types/ticket";
-import { formatHoursAgo } from "@/features/tickets/utils";
+import { formatHoursAgo, getHoursSince } from "@/features/tickets/utils";
 
 /** Un cambio sin guardar: el campo y su nombre en el aviso. */
 export interface TicketChange {
@@ -29,14 +31,20 @@ const OWN_ENTRY_FIELDS: (keyof TicketFormValues)[] = [
 ];
 
 /** Las entradas del usuario del CRM son de Martín Vidal, como en el menú. */
-function createOwnEntry(action: string, text = ""): ActivityEntry {
+function createOwnEntry(
+  kind: TicketActivityKind,
+  action: string,
+  text = "",
+): ActivityEntry {
   return {
+    id: crypto.randomUUID(),
+    kind,
     author: "Martín Vidal",
     initials: "MV",
     isOwn: true,
     action,
-    hoursAgo: 0,
     text,
+    createdAt: new Date().toISOString(),
   };
 }
 
@@ -52,6 +60,7 @@ function getStatusText(values: TicketFormValues) {
 
 /** Entradas al guardar, de la más reciente a la más antigua. */
 export function getSaveEntries(
+  projects: Project[],
   values: TicketFormValues,
   original: TicketFormValues,
   changes: TicketChange[],
@@ -62,6 +71,7 @@ export function getSaveEntries(
   if (changed.has("status")) {
     entries.push(
       createOwnEntry(
+        "status_changed",
         `cambió el estado de ${original.status} a ${values.status}`,
         getStatusText(values),
       ),
@@ -70,21 +80,30 @@ export function getSaveEntries(
   if (changed.has("priority")) {
     entries.push(
       createOwnEntry(
+        "priority_changed",
         `cambió la prioridad de ${original.priority} a ${values.priority}`,
       ),
     );
   }
   if (changed.has("projectId")) {
-    const from = findProjectById(original.projectId)?.code;
-    const to = findProjectById(values.projectId)?.code;
-    entries.push(createOwnEntry(`movió el ticket de ${from} a ${to}`));
+    const from = findProject(projects, original.projectId)?.code;
+    const to = findProject(projects, values.projectId)?.code;
+    entries.push(
+      createOwnEntry(
+        "moved",
+        from ? `movió el ticket de ${from} a ${to}` : `movió el ticket a ${to}`,
+      ),
+    );
   }
   const others = changes.filter(
     ({ field }) => !OWN_ENTRY_FIELDS.includes(field),
   );
   if (others.length > 0) {
     entries.push(
-      createOwnEntry(`editó ${others.map(({ label }) => label).join(", ")}`),
+      createOwnEntry(
+        "edited",
+        `editó ${others.map(({ label }) => label).join(", ")}`,
+      ),
     );
   }
   return entries.reverse();
@@ -93,10 +112,13 @@ export function getSaveEntries(
 /** "Agregar nota" actúa al instante, sin guardar el formulario. */
 export function TicketActivity({
   activity,
+  now,
   disabled,
   onChange,
 }: {
   activity: ActivityEntry[];
+  /** La hora del navegador, en milisegundos: da "· hace N horas". */
+  now: number;
   disabled?: boolean;
   onChange: (activity: ActivityEntry[]) => void;
 }) {
@@ -110,7 +132,10 @@ export function TicketActivity({
 
   function addNote() {
     if (hasTicketFieldErrors(codes)) return;
-    onChange([createOwnEntry("agregó una nota", note.trim()), ...activity]);
+    onChange([
+      createOwnEntry("note", "agregó una nota", note.trim()),
+      ...activity,
+    ]);
     setNote("");
   }
 
@@ -146,15 +171,15 @@ export function TicketActivity({
         </button>
       </div>
       <ol className="flex flex-col">
-        {activity.map((entry, index) => (
-          <ActivityItem key={activity.length - index} entry={entry} />
+        {activity.map((entry) => (
+          <ActivityItem key={entry.id} entry={entry} now={now} />
         ))}
       </ol>
     </section>
   );
 }
 
-function ActivityItem({ entry }: { entry: ActivityEntry }) {
+function ActivityItem({ entry, now }: { entry: ActivityEntry; now: number }) {
   return (
     <li className="flex gap-3.5">
       <span
@@ -173,7 +198,7 @@ function ActivityItem({ entry }: { entry: ActivityEntry }) {
           <strong>{entry.author}</strong>
           <span className="text-ink-soft">{entry.action}</span>
           <span className="text-ink-muted">
-            · {formatHoursAgo(entry.hoursAgo)}
+            · {formatHoursAgo(getHoursSince(entry.createdAt, now))}
           </span>
         </span>
         {entry.text && (
