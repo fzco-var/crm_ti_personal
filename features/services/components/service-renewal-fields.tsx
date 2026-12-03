@@ -10,12 +10,11 @@ import {
   SERVICE_STATUS_TONES,
 } from "@/features/services/constants";
 import type {
+  ServiceFormErrors,
   ServiceFormValues,
   ServiceNoticeDays,
 } from "@/features/services/types/service";
 import { formatDays, getDaysUntil } from "@/features/tickets/utils";
-
-export type ServiceRenewalErrors = Partial<Record<"renewDate", string>>;
 
 const STATUS_OPTIONS = SERVICE_CREATE_STATUSES.map((status) => ({
   value: status,
@@ -47,7 +46,7 @@ export function ServiceRenewalFields({
   disabled,
 }: {
   values: ServiceFormValues;
-  errors: ServiceRenewalErrors;
+  errors: ServiceFormErrors;
   today: string;
   onChange: (changes: Partial<ServiceFormValues>) => void;
   /** Valores guardados. Solo en la edición: marca los cambios. */

@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useLayoutEffect, useState } from "react";
+import { useId, useLayoutEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { PlusIcon, SearchIcon, ServicesIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
+import { renewService, setServiceRenewal } from "@/features/services/actions";
 import { ServicesSummary } from "@/features/services/components/services-summary";
 import { ServicesTable } from "@/features/services/components/services-table";
 import { UpcomingRenewals } from "@/features/services/components/upcoming-renewals";
@@ -16,9 +19,8 @@ import {
   getServiceCompanies,
   getServiceCompany,
   matchesServiceSearch,
-  renewService,
 } from "@/features/services/utils";
-import { addDays, formatDate } from "@/features/tickets/utils";
+import { formatDate } from "@/features/tickets/utils";
 
 type TypeTab = ServiceType | "Todos";
 
@@ -27,16 +29,33 @@ const TYPE_TABS: TypeTab[] = [
   ...SERVICE_TYPES.map(({ value }) => value),
 ];
 
+// Valor del filtro de empresa para los servicios sin contacto.
+const NO_CONTACT = "__none__";
+
 /** Activity conserva filtros, orden y renovaciones al volver al listado. */
-export function ServicesList({ services }: { services: Service[] }) {
+export function ServicesList({
+  services,
+  projects,
+  clients,
+}: {
+  services: Service[];
+  projects: Project[];
+  clients: Client[];
+}) {
   const today = useToday();
   const searchId = useId();
   const companyId = useId();
   const cancelledId = useId();
   const [list, setList] = useState(services);
-  // "Deshacer" solo vuelve atrás el último cambio.
-  const [undoList, setUndoList] = useState<Service[] | null>(null);
+  // "Deshacer" solo vuelve atrás la última renovación registrada.
+  const [undo, setUndo] = useState<{ id: string; renewDate: string } | null>(
+    null,
+  );
   const [notice, setNotice] = useState("");
+  const [formError, setFormError] = useState("");
+  // El servicio cuya renovación se está guardando.
+  const [pendingId, setPendingId] = useState("");
+  const [pending, startTransition] = useTransition();
   const [search, setSearch] = useState("");
   const [typeTab, setTypeTab] = useState<TypeTab>("Todos");
   const [company, setCompany] = useState("");
@@ -65,33 +84,72 @@ export function ServicesList({ services }: { services: Service[] }) {
   const visibleServices = shownServices.filter(
     (service) =>
       (typeTab === "Todos" || service.type === typeTab) &&
-      (!company || getServiceCompany(service) === company) &&
-      matchesServiceSearch(service, search),
+      matchesCompany(service) &&
+      matchesServiceSearch(clients, projects, service, search),
+  );
+
+  function matchesCompany(service: Service) {
+    if (!company) return true;
+    const name = getServiceCompany(clients, service);
+    return company === NO_CONTACT ? !name : name === company;
+  }
+
+  const hasNoContact = list.some(
+    (service) => !getServiceCompany(clients, service),
   );
 
   function closeNotice() {
     setNotice("");
-    setUndoList(null);
+    setUndo(null);
   }
 
-  const currentDay = today;
-
-  function renew(service: Service) {
-    const renewed = renewService(service);
-    setUndoList(list);
-    setList(list.map((other) => (other.id === service.id ? renewed : other)));
-    setNotice(
-      `Renovación registrada: «${service.name}» hasta el ${formatDate(
-        addDays(currentDay, renewed.renewInDays),
-      )}.`,
+  /** Cambia el servicio devuelto en la lista. */
+  function replace(saved: Service) {
+    setList((current) =>
+      current.map((other) => (other.id === saved.id ? saved : other)),
     );
   }
 
-  function undo() {
-    if (!undoList) return;
-    setList(undoList);
-    setUndoList(null);
-    setNotice("Cambio deshecho.");
+  /**
+   * Guarda la renovación y muestra el aviso con la fecha devuelta. Si falla,
+   * la fecha no cambia y se muestra el error.
+   */
+  function renew(service: Service) {
+    if (pending) return;
+    setFormError("");
+    setPendingId(service.id);
+    startTransition(async () => {
+      const result = await renewService(service.id);
+      setPendingId("");
+      if (!result.ok || !result.service || !result.previousRenewDate) {
+        closeNotice();
+        setFormError(result.ok ? "" : (result.formError ?? ""));
+        return;
+      }
+      replace(result.service);
+      setUndo({ id: service.id, renewDate: result.previousRenewDate });
+      setNotice(
+        `Renovación registrada: «${result.service.name}» hasta el ${formatDate(result.service.renewDate)}.`,
+      );
+    });
+  }
+
+  /** Vuelve a la fecha anterior con `setServiceRenewal`. */
+  function undoRenewal() {
+    if (pending || !undo) return;
+    setFormError("");
+    setPendingId(undo.id);
+    startTransition(async () => {
+      const result = await setServiceRenewal(undo);
+      setPendingId("");
+      if (!result.ok || !result.service) {
+        setFormError(result.ok ? "" : (result.formError ?? ""));
+        return;
+      }
+      replace(result.service);
+      setUndo(null);
+      setNotice("Cambio deshecho.");
+    });
   }
 
   return (
@@ -113,18 +171,19 @@ export function ServicesList({ services }: { services: Service[] }) {
         </Link>
       </div>
 
-      <ServicesSummary services={list} />
+      <ServicesSummary services={list} clients={clients} today={today} />
 
       {notice && (
         <Alert
           variant="success"
           onClose={closeNotice}
           action={
-            undoList && (
+            undo && (
               <button
                 type="button"
                 className="crm-btn crm-btn-sm crm-btn-secondary border-tone-green-line text-tone-green-fg"
-                onClick={undo}
+                disabled={pending}
+                onClick={undoRenewal}
               >
                 Deshacer
               </button>
@@ -135,7 +194,20 @@ export function ServicesList({ services }: { services: Service[] }) {
         </Alert>
       )}
 
-      <UpcomingRenewals services={list} onRenew={renew} />
+      {formError && (
+        <Alert variant="danger" onClose={() => setFormError("")}>
+          {formError}
+        </Alert>
+      )}
+
+      <UpcomingRenewals
+        services={list}
+        clients={clients}
+        today={today}
+        pendingId={pending ? pendingId : ""}
+        disabled={pending}
+        onRenew={renew}
+      />
 
       <section
         aria-label="Listado de servicios"
@@ -187,11 +259,12 @@ export function ServicesList({ services }: { services: Service[] }) {
               onChange={(event) => setCompany(event.target.value)}
             >
               <option value="">Todos los clientes</option>
-              {getServiceCompanies(list).map((name) => (
+              {getServiceCompanies(clients, list).map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
               ))}
+              {hasNoContact && <option value={NO_CONTACT}>Sin contacto</option>}
             </select>
           </div>
           <label htmlFor={cancelledId} className="font-semibold text-compact">
@@ -209,6 +282,8 @@ export function ServicesList({ services }: { services: Service[] }) {
         {visibleServices.length > 0 ? (
           <ServicesTable
             services={visibleServices}
+            projects={projects}
+            clients={clients}
             sort={sort}
             today={today}
             onSortChange={setSort}

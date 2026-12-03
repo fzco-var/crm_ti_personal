@@ -1,7 +1,6 @@
 import type { SampleClient } from "@/features/clients/types/client";
 
-// Datos de ejemplo: los siembra prisma/seed.ts y los leen tickets, proyectos
-// y servicios. Fechas fijas a las 12:00 UTC.
+// Datos de ejemplo: solo los usa prisma/seed.ts. Fechas fijas a las 12:00 UTC.
 export const clients: SampleClient[] = [
   {
     id: "e34fc432-82e9-4cb2-b4a0-88d28dc6bd37",

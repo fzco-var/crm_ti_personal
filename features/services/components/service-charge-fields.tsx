@@ -2,9 +2,13 @@
 
 import { useId } from "react";
 import { PillRadioGroup } from "@/components/pill-radio-group";
+import type { Client } from "@/features/clients/types/client";
 import { MoneyField } from "@/features/services/components/money-field";
 import { SERVICE_PERIODS } from "@/features/services/constants";
-import type { ServiceFormValues } from "@/features/services/types/service";
+import type {
+  ServiceFormErrors,
+  ServiceFormValues,
+} from "@/features/services/types/service";
 import {
   formatCLP,
   formatPercentDelta,
@@ -15,18 +19,18 @@ import {
 } from "@/features/services/utils";
 import { formatDate } from "@/features/tickets/utils";
 
-export type ServiceChargeErrors = Partial<Record<"charge", string>>;
-
 /** Periodicidad, cobro, costo y margen. */
 export function ServiceChargeFields({
   values,
+  clients,
   errors,
   onChange,
   original,
   disabled,
 }: {
   values: ServiceFormValues;
-  errors: ServiceChargeErrors;
+  clients: Client[];
+  errors: ServiceFormErrors;
   onChange: (changes: Partial<ServiceFormValues>) => void;
   /** Valores guardados. Solo en la edición: marca los cambios. */
   original?: ServiceFormValues;
@@ -65,11 +69,12 @@ export function ServiceChargeFields({
           label="Te cuesta a ti"
           value={values.cost}
           suffix={suffix}
+          error={errors.cost}
           modified={original && values.cost !== original.cost}
           disabled={disabled}
           onChange={(cost) => onChange({ cost })}
         >
-          {!original && (
+          {(!original || values.type === "Mantención") && (
             <span className="text-compact text-ink-muted">
               {values.type === "Mantención"
                 ? "Tu tiempo no cuenta como costo aquí; déjalo en 0."
@@ -80,7 +85,11 @@ export function ServiceChargeFields({
       </div>
 
       {original && values.charge > 0 && values.charge !== original.charge && (
-        <PriceChangeBox values={values} original={original} />
+        <PriceChangeBox
+          values={values}
+          original={original}
+          company={getServiceCompany(clients, values) || "tu cliente"}
+        />
       )}
 
       <MarginBox values={values} />
@@ -92,9 +101,11 @@ export function ServiceChargeFields({
 function PriceChangeBox({
   values,
   original,
+  company,
 }: {
   values: ServiceFormValues;
   original: ServiceFormValues;
+  company: string;
 }) {
   const rises = values.charge >= original.charge;
 
@@ -113,7 +124,7 @@ function PriceChangeBox({
       <span className="text-compact text-ink-muted">
         Se aplicará desde la próxima renovación (
         {values.renewDate ? formatDate(values.renewDate) : "—"}). Avísale a{" "}
-        {getServiceCompany(values)} antes de esa fecha.
+        {company} antes de esa fecha.
       </span>
     </div>
   );

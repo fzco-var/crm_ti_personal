@@ -2,42 +2,62 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel } from "@/components/form-field";
+import { FieldError, FieldLabel } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
+import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
 import {
-  ServiceChargeFields,
-  type ServiceChargeErrors,
-} from "@/features/services/components/service-charge-fields";
-import { ServiceCharges } from "@/features/services/components/service-charges";
+  deleteService,
+  markChargePaid,
+  unmarkChargePaid,
+  updateCharge,
+  updateService,
+} from "@/features/services/actions";
+import {
+  ServiceCharges,
+  type ChargeUpdateResult,
+} from "@/features/services/components/service-charges";
 import { ServiceDangerZone } from "@/features/services/components/service-danger-zone";
+import { ServiceDataFields } from "@/features/services/components/service-data-fields";
 import {
-  ServiceDataFields,
-  type ServiceDataErrors,
-} from "@/features/services/components/service-data-fields";
+  getServiceServerCodes,
+  translateServiceErrors,
+  type ServiceServerResult,
+} from "@/features/services/components/service-errors";
 import { ServiceNotesField } from "@/features/services/components/service-notes-field";
 import { ServiceRenewalFields } from "@/features/services/components/service-renewal-fields";
 import { ServiceSidebar } from "@/features/services/components/service-sidebar";
 import { ServiceStatusBadge } from "@/features/services/components/service-status-badge";
+import { ServiceTypeFields } from "@/features/services/components/service-type-fields";
 import {
+  SERVICE_MAX_LENGTH,
   SERVICE_STATUSES,
   SERVICE_STATUS_TONES,
 } from "@/features/services/constants";
+import {
+  hasServiceFieldErrors,
+  toUpdateServiceInput,
+  validateUpdateService,
+} from "@/features/services/schemas";
 import type {
   Service,
+  ServiceActivity,
   ServiceCharge,
+  ServiceFormErrors,
   ServiceFormValues,
   ServiceStatus,
 } from "@/features/services/types/service";
 import {
   formatCLP,
-  getChargePeriod,
-  getInvalidEditFields,
+  formatMonth,
+  getChangedFields,
   getServiceCompany,
   getSinceText,
   toMonthly,
@@ -45,26 +65,16 @@ import {
 } from "@/features/services/utils";
 import { formatDate } from "@/features/tickets/utils";
 
-type ChangeKey = Exclude<
-  keyof ServiceFormValues,
-  "type" | "clientId" | "endDate" | "cancelReason"
->;
-
-// En el orden en que se listan los cambios sin guardar. El último día y el
-// motivo de la baja no cuentan por sí solos: van con el paso a "Cancelado".
-const CHANGE_LABELS: [ChangeKey, string][] = [
-  ["name", "nombre"],
-  ["provider", "proveedor"],
-  ["projectId", "proyecto"],
-  ["status", "estado"],
-  ["period", "periodicidad"],
-  ["charge", "cobro"],
-  ["cost", "costo"],
-  ["renewDate", "renovación"],
-  ["noticeDays", "aviso"],
-  ["autoRenew", "renovación automática"],
-  ["notes", "notas"],
-];
+// En el resumen, el estado va tras los datos del servicio y antes del cobro.
+const AFTER_STATUS = new Set([
+  "period",
+  "charge",
+  "cost",
+  "renewDate",
+  "noticeDays",
+  "autoRenew",
+  "notes",
+]);
 
 const STATUS_OPTIONS = SERVICE_STATUSES.map((status) => ({
   value: status,
@@ -87,28 +97,27 @@ const QUICK_ACTIONS: Record<
   Cancelado: [{ label: "Reactivar", status: "Activo" }],
 };
 
-function getChanges(values: ServiceFormValues, original: ServiceFormValues) {
-  return CHANGE_LABELS.filter(([key]) => values[key] !== original[key]).map(
-    ([key, label]) =>
-      key === "status"
-        ? `estado (${original.status} → ${values.status})`
-        : label,
-  );
-}
-
-/** Nombre y cobro se marcan al intentar guardar. */
-function getErrors(
+/**
+ * Los cambios sin guardar, con los campos de `getChangedFields` y el estado.
+ * El último día y el motivo de la baja no cuentan por sí solos: van con el
+ * paso a "Cancelado".
+ */
+function getChanges(
+  clients: Client[],
   values: ServiceFormValues,
-  tried: boolean,
-): ServiceDataErrors & ServiceChargeErrors {
-  const errors: ServiceDataErrors & ServiceChargeErrors = {};
-  if (tried && !values.name.trim()) {
-    errors.name = "El nombre no puede quedar vacío.";
+  original: ServiceFormValues,
+) {
+  const labels = getChangedFields(clients, original, values).map(
+    ({ field, label }) => ({ after: AFTER_STATUS.has(field), label }),
+  );
+  if (values.status !== original.status) {
+    const index = labels.findIndex(({ after }) => after);
+    labels.splice(index === -1 ? labels.length : index, 0, {
+      after: false,
+      label: `estado (${original.status} → ${values.status})`,
+    });
   }
-  if (tried && values.charge <= 0) {
-    errors.charge = "El cobro debe ser mayor a 0.";
-  }
-  return errors;
+  return labels.map(({ label }) => label);
 }
 
 /** Aviso al guardar: cancelación, nuevo cobro o la cantidad de cambios. */
@@ -133,7 +142,17 @@ function getSaveNotice(
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function ServiceEditForm({ service }: { service: Service }) {
+interface EditFormProps {
+  service: Service;
+  activity: ServiceActivity[];
+  services: Service[];
+  projects: Project[];
+  clients: Client[];
+  /** Viene del alta (`?created=1`): muestra "Servicio «…» creado.". */
+  created?: boolean;
+}
+
+export function ServiceEditForm(props: EditFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -146,28 +165,63 @@ export function ServiceEditForm({ service }: { service: Service }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} service={service} today={today} />;
+  return <EditForm key={bfcacheId} today={today} {...props} />;
 }
 
-function EditForm({ service, today }: { service: Service; today: string }) {
+function EditForm({
+  service: initialService,
+  activity,
+  services: initialServices,
+  projects,
+  clients,
+  created = false,
+  today,
+}: EditFormProps & { today: string }) {
+  // Lo guardado: pasa a ser el servicio devuelto por cada guardado.
+  const [service, setService] = useState(initialService);
+  const [services, setServices] = useState(initialServices);
   const [original, setOriginal] = useState(() =>
-    toServiceFormValues(service, today),
+    toServiceFormValues(initialService),
   );
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
-  const [notice, setNotice] = useState("");
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [notice, setNotice] = useState(() =>
+    created ? `Servicio «${service.name}» creado.` : "",
+  );
+  const [createdNotice, setCreatedNotice] = useState(created);
   // Los cobros no forman parte del formulario: "Marcar pagado" actúa al instante.
   const [charges, setCharges] = useState(service.charges);
-  const [paidToday, setPaidToday] = useState<number[]>([]);
+  // Los `id` de los cobros marcados como pagados en esta visita.
+  const [paidToday, setPaidToday] = useState<string[]>([]);
+  const [entries, setEntries] = useState(activity);
   const [deleted, setDeleted] = useState(false);
+  const [serverResult, setServerResult] = useState<ServiceServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
+  // Los cobros guardan aparte del formulario.
+  const [chargeError, setChargeError] = useState("");
+  const [chargePending, startCharge] = useTransition();
+  const [deleteError, setDeleteError] = useState("");
+  const [deletePending, startDelete] = useTransition();
+  const busy = pending || deletePending || deleted;
 
-  const changes = getChanges(values, original);
-  const errors = getErrors(values, tried);
-  const isValid = getInvalidEditFields(values).length === 0;
-  const company = getServiceCompany(service);
+  const changes = getChanges(clients, values, original);
+  const company = getServiceCompany(clients, service);
+  const codes = validateUpdateService(service.id, values);
+  const errors = translateServiceErrors(
+    { ...getServiceServerCodes(serverResult, values), ...codes },
+    { mode: "edit", tried, company },
+  );
+  const isValid = !hasServiceFieldErrors(codes);
 
   function change(patch: Partial<ServiceFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    if (createdNotice) {
+      setCreatedNotice(false);
+      setNotice("");
+    }
   }
 
   /** Al cancelar, el último día propuesto es la renovación. */
@@ -179,44 +233,141 @@ function EditForm({ service, today }: { service: Service; today: string }) {
     );
   }
 
+  /**
+   * Valida en el navegador y, si pasa, guarda. El servicio devuelto pasa a
+   * ser lo guardado y las entradas nuevas aparecen arriba en "Historial". Si
+   * falla, lo escrito se conserva.
+   */
   function save() {
+    if (pending) return;
     if (!isValid) {
       setTried(true);
       return;
     }
-    // El último día y el motivo solo se guardan con el estado "Cancelado".
-    const saved =
-      values.status === "Cancelado"
-        ? values
-        : { ...values, endDate: "", cancelReason: "" };
-    setNotice(getSaveNotice(values, original, changes.length));
-    setOriginal(saved);
-    setValues(saved);
-    setTried(false);
+    const submitted = values;
+    const text = getSaveNotice(submitted, original, changes.length);
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await updateService(
+        toUpdateServiceInput(service.id, submitted),
+      );
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      const saved = result.service;
+      if (!saved) return;
+      const savedValues = toServiceFormValues(saved);
+      setService(saved);
+      setServices((current) =>
+        current.map((other) => (other.id === saved.id ? saved : other)),
+      );
+      setCharges(saved.charges);
+      setOriginal(savedValues);
+      setValues(savedValues);
+      setEntries((current) => [...(result.entries ?? []), ...current]);
+      setTried(false);
+      setCreatedNotice(false);
+      setNotice(text);
+    });
   }
 
   function discard() {
     setValues(original);
     setTried(false);
+    setServerResult(null);
+  }
+
+  /**
+   * Cambia el cobro devuelto y suma sus entradas arriba en "Historial". No
+   * toca el formulario.
+   */
+  function applyCharge(saved: ServiceCharge, newEntries: ServiceActivity[]) {
+    setCharges((current) =>
+      current.map((other) => (other.id === saved.id ? saved : other)),
+    );
+    setService((current) => ({
+      ...current,
+      charges: current.charges.map((other) =>
+        other.id === saved.id ? saved : other,
+      ),
+    }));
+    setEntries((current) => [...newEntries, ...current]);
+    setCreatedNotice(false);
   }
 
   function markPaid(charge: ServiceCharge) {
-    const paidDay = Number(today.slice(8));
-    setCharges(
-      charges.map((other) =>
-        other.monthsAgo === charge.monthsAgo ? { ...other, paidDay } : other,
-      ),
-    );
-    setPaidToday([...paidToday, charge.monthsAgo]);
-    setNotice(
-      `Cobro de ${getChargePeriod(today, charge.monthsAgo)} marcado como pagado.`,
-    );
+    if (chargePending) return;
+    setChargeError("");
+    startCharge(async () => {
+      const result = await markChargePaid({ id: charge.id, today });
+      if (!result.ok || !result.charge) {
+        setChargeError(result.ok ? "" : (result.formError ?? ""));
+        return;
+      }
+      const wrote = Boolean(result.entries?.length);
+      applyCharge(result.charge, result.entries ?? []);
+      if (wrote) setPaidToday((current) => [...current, charge.id]);
+      setNotice(`Cobro de ${formatMonth(charge.period)} marcado como pagado.`);
+    });
   }
 
-  /** Sin persistencia: bloquea la pantalla y enlaza al listado. */
-  function deleteService() {
-    setDeleted(true);
-    setNotice(`Servicio «${original.name}» eliminado.`);
+  function unmarkPaid(charge: ServiceCharge) {
+    if (chargePending) return;
+    setChargeError("");
+    startCharge(async () => {
+      const result = await unmarkChargePaid(charge.id);
+      if (!result.ok || !result.charge) {
+        setChargeError(result.ok ? "" : (result.formError ?? ""));
+        return;
+      }
+      applyCharge(result.charge, result.entries ?? []);
+      setPaidToday((current) => current.filter((id) => id !== charge.id));
+      setNotice(`Cobro de ${formatMonth(charge.period)} vuelto a pendiente.`);
+    });
+  }
+
+  /**
+   * Guarda monto y costo de un cobro. Devuelve los errores de campo a la fila;
+   * `formError` se muestra arriba y la fila sigue abierta.
+   */
+  async function editCharge(
+    charge: ServiceCharge,
+    amount: number,
+    chargeCost: number,
+  ): Promise<ChargeUpdateResult> {
+    setChargeError("");
+    const result = await updateCharge({ id: charge.id, amount, chargeCost });
+    if (!result.ok) {
+      setChargeError(result.formError ?? "");
+      return { ok: false, fieldErrors: result.fieldErrors };
+    }
+    if (result.charge) applyCharge(result.charge, result.entries ?? []);
+    setNotice(`Cobro de ${formatMonth(charge.period)} actualizado.`);
+    return { ok: true };
+  }
+
+  /**
+   * Elimina el servicio. Al responder `ok`, bloquea la pantalla y enlaza al
+   * listado; si falla, muestra el error y la pantalla sigue igual.
+   */
+  function removeService() {
+    if (deletePending) return;
+    setDeleteError("");
+    startDelete(async () => {
+      const result = await deleteService(service.id);
+      if (!result.ok) {
+        setDeleteError(result.formError ?? "");
+        return;
+      }
+      setDeleted(true);
+      setCreatedNotice(false);
+      setNotice(`Servicio «${original.name}» eliminado.`);
+    });
   }
 
   return (
@@ -246,13 +397,17 @@ function EditForm({ service, today }: { service: Service; today: string }) {
             </div>
             <span className="text-sm text-ink-muted">
               {original.name} · {original.provider} ·{" "}
-              <Link
-                href={`/clients/${service.clientId}`}
-                className="font-semibold"
-              >
-                {company}
-              </Link>{" "}
-              · {getSinceText(today, service.createdDaysAgo)}
+              {company ? (
+                <Link
+                  href={`/clients/${service.clientId}`}
+                  className="font-semibold"
+                >
+                  {company}
+                </Link>
+              ) : (
+                <span className="font-semibold">Sin contacto</span>
+              )}{" "}
+              · {getSinceText(service.createdAt)}
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -261,7 +416,7 @@ function EditForm({ service, today }: { service: Service; today: string }) {
                 key={label}
                 type="button"
                 className="crm-btn crm-btn-secondary px-3.5"
-                disabled={deleted}
+                disabled={busy}
                 onClick={() => changeStatus(status)}
               >
                 <span
@@ -273,10 +428,10 @@ function EditForm({ service, today }: { service: Service; today: string }) {
             <button
               type="submit"
               className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || deleted}
+              disabled={changes.length === 0 || busy}
             >
               <CheckIcon />
-              Guardar cambios
+              {pending ? "Guardando…" : "Guardar cambios"}
             </button>
           </div>
         </div>
@@ -297,7 +452,7 @@ function EditForm({ service, today }: { service: Service; today: string }) {
           <button
             type="button"
             className="crm-btn crm-btn-sm crm-btn-secondary"
-            disabled={deleted}
+            disabled={busy}
             onClick={discard}
           >
             Descartar
@@ -324,6 +479,22 @@ function EditForm({ service, today }: { service: Service; today: string }) {
         </Alert>
       )}
 
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
+      )}
+
+      {deleteError && !deletePending && (
+        <Alert variant="danger" onClose={() => setDeleteError("")}>
+          {deleteError}
+        </Alert>
+      )}
+
+      {chargeError && !chargePending && (
+        <Alert variant="danger" onClose={() => setChargeError("")}>
+          {chargeError}
+        </Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
@@ -334,13 +505,22 @@ function EditForm({ service, today }: { service: Service; today: string }) {
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <StatusSection
             values={values}
+            errors={errors}
             original={original}
             disabled={deleted}
             onStatusChange={changeStatus}
             onChange={change}
           />
+          <ServiceTypeFields
+            values={values}
+            original={original}
+            disabled={deleted}
+            onChange={change}
+          />
           <ServiceDataFields
             values={values}
+            clients={clients}
+            projects={projects}
             errors={errors}
             original={original}
             disabled={deleted}
@@ -348,6 +528,7 @@ function EditForm({ service, today }: { service: Service; today: string }) {
           />
           <ServiceChargeFields
             values={values}
+            clients={clients}
             errors={errors}
             original={original}
             disabled={deleted}
@@ -355,7 +536,7 @@ function EditForm({ service, today }: { service: Service; today: string }) {
           />
           <ServiceRenewalFields
             values={values}
-            errors={{}}
+            errors={errors}
             today={today}
             original={original}
             disabled={deleted}
@@ -363,6 +544,7 @@ function EditForm({ service, today }: { service: Service; today: string }) {
           />
           <ServiceNotesField
             notes={values.notes}
+            error={errors.notes}
             original={original.notes}
             disabled={deleted}
             onChange={(notes) => change({ notes })}
@@ -370,17 +552,25 @@ function EditForm({ service, today }: { service: Service; today: string }) {
           <ServiceCharges
             charges={charges}
             paidToday={paidToday}
-            today={today}
-            disabled={deleted}
+            disabled={deleted || deletePending || chargePending}
             onMarkPaid={markPaid}
+            onUnmarkPaid={unmarkPaid}
+            onUpdateCharge={editCharge}
           />
-          <ServiceDangerZone disabled={deleted} onDelete={deleteService} />
+          <ServiceDangerZone
+            disabled={deleted || pending}
+            pending={deletePending}
+            onDelete={removeService}
+          />
         </div>
         <ServiceSidebar
           service={service}
+          services={services}
+          clients={clients}
           values={values}
           original={original}
           charges={charges}
+          entries={entries}
         />
       </div>
     </form>
@@ -390,12 +580,14 @@ function EditForm({ service, today }: { service: Service; today: string }) {
 /** Estado, caja de baja al cancelar y aviso al pausar. */
 function StatusSection({
   values,
+  errors,
   original,
   disabled,
   onStatusChange,
   onChange,
 }: {
   values: ServiceFormValues;
+  errors: ServiceFormErrors;
   original: ServiceFormValues;
   disabled: boolean;
   onStatusChange: (status: ServiceStatus) => void;
@@ -460,8 +652,13 @@ function StatusSection({
                 className="crm-field h-[42px] px-3 font-mono text-compact"
                 value={values.endDate}
                 disabled={disabled}
+                aria-invalid={errors.endDate ? true : undefined}
+                aria-describedby={
+                  errors.endDate ? `${id}-end-error` : undefined
+                }
                 onChange={(event) => onChange({ endDate: event.target.value })}
               />
+              <FieldError id={`${id}-end-error`}>{errors.endDate}</FieldError>
             </div>
             <div className="flex flex-col gap-1.5">
               <FieldLabel
@@ -477,12 +674,20 @@ function StatusSection({
                 autoComplete="off"
                 className="crm-field h-[42px] px-3 text-compact"
                 placeholder="Ej. El cliente migró a su propio servidor"
+                maxLength={SERVICE_MAX_LENGTH.cancelReason}
                 value={values.cancelReason}
                 disabled={disabled}
+                aria-invalid={errors.cancelReason ? true : undefined}
+                aria-describedby={
+                  errors.cancelReason ? `${id}-reason-error` : undefined
+                }
                 onChange={(event) =>
                   onChange({ cancelReason: event.target.value })
                 }
               />
+              <FieldError id={`${id}-reason-error`}>
+                {errors.cancelReason}
+              </FieldError>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import type { Client } from "@/features/clients/types/client";
 import type { ServiceFormValues } from "@/features/services/types/service";
 import {
   formatCLP,
@@ -21,14 +22,16 @@ function getDeltaText(values: ServiceFormValues, delta: number) {
 /** Vista previa del alta; `baseRevenue` es el ingreso mensual actual. */
 export function ServicePreview({
   values,
+  clients,
   baseRevenue,
 }: {
   values: ServiceFormValues;
+  clients: Client[];
   baseRevenue: number;
 }) {
   const headingId = useId();
   const delta = getMonthlyContribution(values);
-  const company = values.clientId ? getServiceCompany(values) : "";
+  const company = getServiceCompany(clients, values);
 
   return (
     <aside

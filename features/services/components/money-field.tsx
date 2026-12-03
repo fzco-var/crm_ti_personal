@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { FieldError, FieldLabel } from "@/components/form-field";
+import { SERVICE_AMOUNT_MAX_LENGTH } from "@/features/services/constants";
 import { formatThousands, parseMoney } from "@/features/services/utils";
 
 function countDigits(text: string) {
@@ -19,8 +20,9 @@ function getCaretAfterDigits(text: string, digits: number) {
 }
 
 /**
- * Monto en CLP: acepta solo dígitos y muestra el separador de miles. El cursor
- * conserva su lugar entre los dígitos aunque el separador cambie de sitio.
+ * Monto en CLP: acepta solo dígitos, hasta 8, y muestra el separador de miles.
+ * El cursor conserva su lugar entre los dígitos aunque el separador cambie de
+ * sitio.
  */
 export function MoneyField({
   label,
@@ -78,6 +80,7 @@ export function MoneyField({
           inputMode="numeric"
           autoComplete="off"
           placeholder="0"
+          maxLength={SERVICE_AMOUNT_MAX_LENGTH}
           className="font-mono"
           value={text}
           disabled={disabled}

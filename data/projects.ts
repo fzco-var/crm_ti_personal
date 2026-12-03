@@ -7,8 +7,7 @@ function createdHistory(createdDaysAgo: number): SampleProject["history"] {
   ];
 }
 
-// Datos de ejemplo, ficticios: los usan el seed, tickets, servicios y
-// dashboard (mediante `features/projects/sample-utils.ts`).
+// Datos de ejemplo, ficticios: solo los usa prisma/seed.ts.
 export const projects: SampleProject[] = [
   {
     id: "3252394c-f5ea-488d-8382-89bbed999b0e",

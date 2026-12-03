@@ -41,7 +41,7 @@ export interface ProjectActivity {
   createdAt: string; // ISO 8601
 }
 
-// Proyecto de data/projects.ts: el seed y servicios.
+// Proyecto de data/projects.ts: solo el seed.
 export interface SampleProject {
   id: string; // UUID
   code: string; // "PRJ-021"

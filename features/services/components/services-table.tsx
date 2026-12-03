@@ -11,6 +11,8 @@ import {
   ServerIcon,
   WarningIcon,
 } from "@/components/icons";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { ServiceStatusBadge } from "@/features/services/components/service-status-badge";
 import type { Service, ServiceType } from "@/features/services/types/service";
 import {
@@ -27,7 +29,7 @@ import {
   isRenewalSoon,
   sortServices,
 } from "@/features/services/utils";
-import { addDays, formatDate } from "@/features/tickets/utils";
+import { formatDate } from "@/features/tickets/utils";
 
 const SERVICE_COLUMNS: {
   label: string;
@@ -51,11 +53,15 @@ const TYPE_ICONS: Record<ServiceType, ComponentType> = {
 /** `today` es nula durante el prerender: la fecha se muestra al conocerla. */
 export function ServicesTable({
   services,
+  projects,
+  clients,
   sort,
   today,
   onSortChange,
 }: {
   services: Service[];
+  projects: Project[];
+  clients: Client[];
   sort: ServicesSort;
   today: string | null;
   onSortChange: (sort: ServicesSort) => void;
@@ -80,8 +86,14 @@ export function ServicesTable({
           </tr>
         </thead>
         <tbody>
-          {sortServices(services, sort).map((service) => (
-            <ServiceRow key={service.id} service={service} today={today} />
+          {sortServices(clients, services, sort).map((service) => (
+            <ServiceRow
+              key={service.id}
+              service={service}
+              company={getServiceCompany(clients, service)}
+              project={getServiceProject(projects, service)}
+              today={today}
+            />
           ))}
         </tbody>
       </table>
@@ -130,18 +142,22 @@ function SortableHeader({
   );
 }
 
+/** Sin contacto, la empresa es "Sin contacto", sin enlace. */
 function ServiceRow({
   service,
+  company,
+  project,
   today,
 }: {
   service: Service;
+  company: string;
+  project: Project | undefined;
   today: string | null;
 }) {
   const TypeIcon = TYPE_ICONS[service.type];
   const cancelled = service.status === "Cancelado";
-  const project = getServiceProject(service);
-  const overdue = isRenewalOverdue(service);
-  const soon = isRenewalSoon(service);
+  const overdue = today !== null && isRenewalOverdue(service, today);
+  const soon = today !== null && isRenewalSoon(service, today);
   const renewalTone = overdue
     ? "font-bold text-danger"
     : soon
@@ -173,12 +189,16 @@ function ServiceRow({
       </th>
       <td>
         <span className="flex flex-col gap-1">
-          <Link
-            href={`/clients/${service.clientId}`}
-            className="self-start font-semibold text-ink underline-offset-[3px] hover:underline"
-          >
-            {getServiceCompany(service)}
-          </Link>
+          {company ? (
+            <Link
+              href={`/clients/${service.clientId}`}
+              className="self-start font-semibold text-ink underline-offset-[3px] hover:underline"
+            >
+              {company}
+            </Link>
+          ) : (
+            <span className="font-semibold text-ink-muted">Sin contacto</span>
+          )}
           {project && (
             <Link
               href={`/projects/${project.id}`}
@@ -218,11 +238,11 @@ function ServiceRow({
       <td className="whitespace-nowrap">
         <span className="flex flex-col gap-0.5">
           <span className="min-h-5 font-mono text-[13px] text-ink">
-            {today && formatDate(addDays(today, service.renewInDays))}
+            {formatDate(service.renewDate)}
           </span>
           <span className={`flex items-center gap-1.5 text-xs ${renewalTone}`}>
             {(overdue || soon) && <WarningIcon size={12} strokeWidth={2.4} />}
-            {getRenewalText(service)}
+            {today && getRenewalText(service, today)}
           </span>
           {!cancelled && (
             <span className="text-2xs text-ink-muted">

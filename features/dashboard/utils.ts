@@ -1,4 +1,3 @@
-import { services } from "@/data/services";
 import type { Client } from "@/features/clients/types/client";
 import {
   ATTENTION_KIND_ORDER,
@@ -12,11 +11,12 @@ import type {
 } from "@/features/dashboard/types/dashboard";
 import type { Project } from "@/features/projects/types/project";
 import { getProjectCompany, isOverdue } from "@/features/projects/utils";
-import type { Service } from "@/features/services/types/service";
+import type { Service, ServiceCharge } from "@/features/services/types/service";
 import {
   formatCLP,
   getMonthlyContribution,
-  getServicesSummary,
+  getRenewalDays,
+  getRevenueSummary,
 } from "@/features/services/utils";
 import { TICKET_STATUSES } from "@/features/tickets/constants";
 import type { Ticket } from "@/features/tickets/types/ticket";
@@ -76,15 +76,22 @@ export function getCompany(
   return getProjectCompany(clients, { clientId }) || "Sin contacto";
 }
 
-/** Cargos sin pagar de servicios no cancelados, en el orden de `data/services`. */
-export function getPendingCharges(list: Service[] = services) {
-  return list
+/** Cargos sin pagar de servicios no cancelados, en el orden de la lista. */
+export function getPendingCharges(services: Service[]) {
+  return services
     .filter(({ status }) => status !== "Cancelado")
     .flatMap((service) =>
       service.charges
-        .filter(({ paidDay }) => paidDay === null)
+        .filter(({ paidAt }) => paidAt === null)
         .map((charge) => ({ service, charge })),
     );
+}
+
+/** Meses entre el periodo del cargo y el mes de hoy: 0 es el mes en curso. */
+function getChargeMonthsAgo({ period }: ServiceCharge, today: string) {
+  const toMonths = (date: string) =>
+    Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  return toMonths(today) - toMonths(period);
 }
 
 // Cabecera
@@ -119,11 +126,12 @@ export function formatRelativeDays(days: number) {
 
 export function getDashboardKpis(
   projects: Project[],
+  services: Service[],
   tickets: Ticket[],
   today: string,
 ) {
-  const { revenue, margin, marginPercent } = getServicesSummary(services);
-  const pending = getPendingCharges();
+  const { revenue, margin, marginPercent } = getRevenueSummary(services);
+  const pending = getPendingCharges(services);
   const openTickets = tickets.filter(isOpenTicket);
   const activeProjects = projects.filter(isActiveProject);
 
@@ -153,15 +161,15 @@ function formatOpenTickets(count: number) {
   return count === 1 ? "1 ticket abierto" : `${count} tickets abiertos`;
 }
 
-/** "1 hito pendiente" o "3 hitos pendientes". */
-function formatPendingMilestones(count: number) {
-  return count === 1 ? "1 hito pendiente" : `${count} hitos pendientes`;
-}
-
 /** "este mes", "hace 1 mes" o "hace 3 meses". */
 function formatChargeMonth(monthsAgo: number) {
   if (monthsAgo === 0) return "este mes";
   return monthsAgo === 1 ? "hace 1 mes" : `hace ${monthsAgo} meses`;
+}
+
+/** "1 hito pendiente" o "3 hitos pendientes". */
+function formatPendingMilestones(count: number) {
+  return count === 1 ? "1 hito pendiente" : `${count} hitos pendientes`;
 }
 
 function getOverdueProjectItems(
@@ -226,34 +234,50 @@ function getHighPriorityTicketItems(
     });
 }
 
-function getPendingChargeItems(clients: Client[]): AttentionItem[] {
-  return getPendingCharges().map(({ service, charge }) => ({
-    id: `charge-${service.id}-${charge.monthsAgo}`,
-    kind: "money",
-    title: `Cobro pendiente de ${formatCLP(charge.amount)}`,
-    detail: `${service.name} · ${getCompany(clients, service)}`,
-    href: `/services/${service.id}`,
-    whenText: formatChargeMonth(charge.monthsAgo),
-    // Un cargo solo conoce su mes.
-    sortDays: 0 - 30 * charge.monthsAgo, // `0 -` evita el −0 del mes en curso.
-  }));
+function getPendingChargeItems(
+  clients: Client[],
+  services: Service[],
+  today: string,
+): AttentionItem[] {
+  return getPendingCharges(services).map(({ service, charge }) => {
+    const monthsAgo = getChargeMonthsAgo(charge, today);
+    return {
+      id: `charge-${charge.id}`,
+      kind: "money",
+      title: `Cobro pendiente de ${formatCLP(charge.amount)}`,
+      detail: `${service.name} · ${getCompany(clients, service)}`,
+      href: `/services/${service.id}`,
+      whenText: formatChargeMonth(monthsAgo),
+      // Un cargo solo conoce su mes. `0 -` evita el −0 del mes en curso.
+      sortDays: 0 - 30 * monthsAgo,
+    };
+  });
 }
 
-function getManualRenewalItems(clients: Client[]): AttentionItem[] {
+function getManualRenewalItems(
+  clients: Client[],
+  services: Service[],
+  today: string,
+): AttentionItem[] {
   return services
     .filter(
-      ({ status, autoRenew, renewInDays }) =>
-        status === "Activo" && !autoRenew && renewInDays <= ATTENTION_SOON_DAYS,
+      (service) =>
+        service.status === "Activo" &&
+        !service.autoRenew &&
+        getRenewalDays(service, today) <= ATTENTION_SOON_DAYS,
     )
-    .map((service) => ({
-      id: `renewal-${service.id}`,
-      kind: "clock",
-      title: "Renovar servicio (manual)",
-      detail: `${formatCLP(service.charge)} / ${service.period} · ${getCompany(clients, service)}`,
-      href: `/services/${service.id}`,
-      whenText: formatRelativeDays(service.renewInDays),
-      sortDays: service.renewInDays,
-    }));
+    .map((service) => {
+      const days = getRenewalDays(service, today);
+      return {
+        id: `renewal-${service.id}`,
+        kind: "clock",
+        title: "Renovar servicio (manual)",
+        detail: `${formatCLP(service.charge)} / ${service.period} · ${getCompany(clients, service)}`,
+        href: `/services/${service.id}`,
+        whenText: formatRelativeDays(days),
+        sortDays: days,
+      };
+    });
 }
 
 function getEndingProjectItems(
@@ -307,6 +331,7 @@ function compareAttentionItems(a: AttentionItem, b: AttentionItem) {
 export function getAttentionItems(
   clients: Client[],
   projects: Project[],
+  services: Service[],
   tickets: Ticket[],
   today: string,
   now: number,
@@ -314,8 +339,8 @@ export function getAttentionItems(
   const all = [
     ...getOverdueProjectItems(clients, projects, tickets, today),
     ...getHighPriorityTicketItems(projects, tickets, today, now),
-    ...getPendingChargeItems(clients),
-    ...getManualRenewalItems(clients),
+    ...getPendingChargeItems(clients, services, today),
+    ...getManualRenewalItems(clients, services, today),
     ...getEndingProjectItems(clients, projects, today),
   ].sort(compareAttentionItems);
 
@@ -389,7 +414,7 @@ export function getActiveProjects(
  * Empresas con ingreso mensual mayor que 0, de mayor a menor. Los servicios
  * cuyo contacto no está en la base se agrupan en "Sin contacto".
  */
-export function getRevenueByCompany(clients: Client[]) {
+export function getRevenueByCompany(clients: Client[], services: Service[]) {
   const byCompany = new Map<string, { amount: number; serviceCount: number }>();
   for (const service of services) {
     const amount = getMonthlyContribution(service);
@@ -450,13 +475,20 @@ export function getRecentTickets(
 // Próximas renovaciones
 
 /** Servicios activos que renuevan dentro del rango, vencidos incluidos, por fecha ascendente. */
-export function getRenewals(clients: Client[], range: RenewalRange) {
+export function getRenewals(
+  clients: Client[],
+  services: Service[],
+  range: RenewalRange,
+  today: string,
+) {
   const list = services
-    .filter(
-      ({ status, renewInDays }) => status === "Activo" && renewInDays <= range,
-    )
-    .sort((a, b) => a.renewInDays - b.renewInDays)
-    .map((service) => ({ service, company: getCompany(clients, service) }));
+    .map((service) => ({
+      service,
+      company: getCompany(clients, service),
+      days: getRenewalDays(service, today),
+    }))
+    .filter(({ service, days }) => service.status === "Activo" && days <= range)
+    .sort((a, b) => a.days - b.days);
 
   return {
     list,

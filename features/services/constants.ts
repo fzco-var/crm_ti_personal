@@ -74,3 +74,17 @@ export const RENEWAL_URGENT_DAYS = 7;
 
 // Margen bajo: menos de esta fracción del cobro.
 export const LOW_MARGIN_RATIO = 0.2;
+
+// Largos máximos: los comprueban los esquemas y son el `maxLength` de los campos.
+export const SERVICE_MAX_LENGTH = {
+  name: 100,
+  provider: 60,
+  notes: 1000,
+  cancelReason: 150,
+};
+
+// Monto máximo de cobros y costos, en CLP: hasta 8 dígitos.
+export const SERVICE_MAX_AMOUNT = 99_999_999;
+
+// `maxLength` de los campos de monto: 8 dígitos y 2 separadores de miles.
+export const SERVICE_AMOUNT_MAX_LENGTH = "99.999.999".length;
