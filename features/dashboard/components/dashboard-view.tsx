@@ -74,12 +74,12 @@ function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
         <ActiveProjects
           projects={getActiveProjects(clients, projects, today)}
         />
-        <RevenueByCompany rows={getRevenueByCompany().rows} />
+        <RevenueByCompany rows={getRevenueByCompany(clients).rows} />
         <OpenTickets
           statusCounts={getTicketStatusCounts(tickets)}
           recentTickets={getRecentTickets(projects, tickets, now)}
         />
-        <RenewalsTimeline />
+        <RenewalsTimeline clients={clients} />
       </div>
     </div>
   );
