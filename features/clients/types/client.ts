@@ -56,7 +56,7 @@ export type ClientActionResult =
       formError?: string;
     };
 
-// Cliente de data/clients.ts: el seed y los demás módulos.
+// Cliente de data/clients.ts: solo el seed.
 export interface SampleClient extends Omit<Client, "archivedAt"> {
   activity: Omit<ClientActivity, "id">[]; // de la más reciente a la más antigua
 }

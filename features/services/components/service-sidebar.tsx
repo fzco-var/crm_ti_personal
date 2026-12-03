@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useId } from "react";
-import { services } from "@/data/services";
+import type { Client } from "@/features/clients/types/client";
+import { ServiceHistory } from "@/features/services/components/service-history";
 import type {
-  SampleService,
-  SampleServiceCharge,
+  Service,
+  ServiceActivity,
+  ServiceCharge,
   ServiceFormValues,
 } from "@/features/services/types/service";
 import {
@@ -18,28 +20,43 @@ import {
   getServiceCompany,
 } from "@/features/services/utils";
 
-/** Resumen de cobros, impacto en el ingreso y otros servicios de la empresa. */
+/**
+ * Resumen de cobros, impacto en el ingreso, otros servicios de la empresa e
+ * historial.
+ */
 export function ServiceSidebar({
   service,
+  services,
+  clients,
   values,
   original,
   charges,
+  entries,
 }: {
-  service: SampleService;
+  service: Service;
+  services: Service[];
+  clients: Client[];
   values: ServiceFormValues;
   original: ServiceFormValues;
-  charges: SampleServiceCharge[];
+  charges: ServiceCharge[];
+  entries: ServiceActivity[];
 }) {
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
       <ChargesSummary charges={charges} />
-      <RevenueImpact service={service} values={values} original={original} />
-      <OtherServices service={service} />
+      <RevenueImpact
+        service={service}
+        services={services}
+        values={values}
+        original={original}
+      />
+      <OtherServices service={service} services={services} clients={clients} />
+      <ServiceHistory entries={entries} />
     </aside>
   );
 }
 
-function ChargesSummary({ charges }: { charges: SampleServiceCharge[] }) {
+function ChargesSummary({ charges }: { charges: ServiceCharge[] }) {
   const id = useId();
   const { collected, providerCost, profit } = getChargesSummary(charges);
 
@@ -71,10 +88,12 @@ function ChargesSummary({ charges }: { charges: SampleServiceCharge[] }) {
 /** Ingreso con el estado y el cobro guardados, contra los elegidos. */
 function RevenueImpact({
   service,
+  services,
   values,
   original,
 }: {
-  service: SampleService;
+  service: Service;
+  services: Service[];
   values: ServiceFormValues;
   original: ServiceFormValues;
 }) {
@@ -116,14 +135,24 @@ function RevenueImpact({
   );
 }
 
-function OtherServices({ service }: { service: SampleService }) {
+/** Sin contacto, no hay empresa: "Sin otros servicios.". */
+function OtherServices({
+  service,
+  services,
+  clients,
+}: {
+  service: Service;
+  services: Service[];
+  clients: Client[];
+}) {
   const id = useId();
-  const others = getOtherServices(service);
+  const company = getServiceCompany(clients, service);
+  const others = getOtherServices(clients, services, service);
 
   return (
     <section aria-labelledby={id} className="crm-card gap-2 p-6">
       <h2 id={id} className="text-base font-bold">
-        Otros servicios de {getServiceCompany(service)}
+        {company ? `Otros servicios de ${company}` : "Otros servicios"}
       </h2>
       {others.length === 0 ? (
         <p className="text-compact text-ink-muted">Sin otros servicios.</p>

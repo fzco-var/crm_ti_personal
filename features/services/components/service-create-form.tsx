@@ -7,7 +7,8 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
-import { services } from "@/data/services";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
 import { ServiceDataFields } from "@/features/services/components/service-data-fields";
 import { translateServiceErrors } from "@/features/services/components/service-errors";
@@ -20,7 +21,10 @@ import {
   validateCreateService,
   type ServiceFieldErrors,
 } from "@/features/services/schemas";
-import type { ServiceFormValues } from "@/features/services/types/service";
+import type {
+  Service,
+  ServiceFormValues,
+} from "@/features/services/types/service";
 import {
   formatCLP,
   getMonthlyContribution,
@@ -34,7 +38,13 @@ import {
  * `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. La
  * renovación por defecto depende de hoy, que solo se conoce en el navegador.
  */
-export function ServiceCreateForm() {
+interface CreateFormProps {
+  services: Service[];
+  projects: Project[];
+  clients: Client[];
+}
+
+export function ServiceCreateForm(props: CreateFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -47,11 +57,8 @@ export function ServiceCreateForm() {
       </div>
     );
   }
-  return <CreateForm key={bfcacheId} today={today} />;
+  return <CreateForm key={bfcacheId} today={today} {...props} />;
 }
-
-// El ingreso mensual de los servicios de ejemplo, sin los guardados en el alta.
-const BASE_REVENUE = getMonthlyRevenue(services);
 
 /** Los códigos de `createServiceSchema` y la renovación pasada. */
 function getCodes(
@@ -65,7 +72,12 @@ function getCodes(
   return codes;
 }
 
-function CreateForm({ today }: { today: string }) {
+function CreateForm({
+  today,
+  services,
+  projects,
+  clients,
+}: CreateFormProps & { today: string }) {
   const [values, setValues] = useState<ServiceFormValues>(() =>
     getNewServiceValues(today),
   );
@@ -90,7 +102,7 @@ function CreateForm({ today }: { today: string }) {
       setSavedText("");
       return;
     }
-    const text = `«${values.name.trim()}» guardado para ${getServiceCompany(values)} · ${formatCLP(values.charge)} / ${values.period}.`;
+    const text = `«${values.name.trim()}» guardado para ${getServiceCompany(clients, values)} · ${formatCLP(values.charge)} / ${values.period}.`;
     setTried(false);
     if (addAnother) {
       setAddedRevenue((current) => current + getMonthlyContribution(values));
@@ -166,11 +178,14 @@ function CreateForm({ today }: { today: string }) {
           <ServiceTypeFields values={values} onChange={change} />
           <ServiceDataFields
             values={values}
+            clients={clients}
+            projects={projects}
             errors={errors}
             onChange={change}
           />
           <ServiceChargeFields
             values={values}
+            clients={clients}
             errors={errors}
             onChange={change}
           />
@@ -188,7 +203,8 @@ function CreateForm({ today }: { today: string }) {
         </div>
         <ServicePreview
           values={values}
-          baseRevenue={BASE_REVENUE + addedRevenue}
+          clients={clients}
+          baseRevenue={getMonthlyRevenue(services) + addedRevenue}
         />
       </div>
     </form>

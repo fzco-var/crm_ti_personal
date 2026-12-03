@@ -1,4 +1,5 @@
-import type { SampleService } from "@/features/services/types/service";
+import type { Client } from "@/features/clients/types/client";
+import type { Service } from "@/features/services/types/service";
 import { formatCLP, getServicesSummary } from "@/features/services/utils";
 
 function plural(count: number, singular: string, pluralForm: string) {
@@ -13,8 +14,16 @@ function getManualText(count: number) {
 }
 
 /** Indicadores del listado; solo cuentan los servicios activos. */
-export function ServicesSummary({ services }: { services: SampleService[] }) {
-  const summary = getServicesSummary(services);
+export function ServicesSummary({
+  services,
+  clients,
+  today,
+}: {
+  services: Service[];
+  clients: Client[];
+  today: string;
+}) {
+  const summary = getServicesSummary(clients, services, today);
 
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3">

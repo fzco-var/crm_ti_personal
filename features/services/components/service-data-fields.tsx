@@ -2,7 +2,8 @@
 
 import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
-import { clients } from "@/data/clients";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import {
   SERVICE_MAX_LENGTH,
   SERVICE_TYPES,
@@ -11,15 +12,16 @@ import type {
   ServiceFormErrors,
   ServiceFormValues,
 } from "@/features/services/types/service";
-import { getCompanyProjects, getFormProvider } from "@/features/services/utils";
-
-// Contactos agrupados por empresa, como en el alta de proyectos.
-const CLIENT_GROUPS = Object.entries(
-  Object.groupBy(clients, ({ company }) => company),
-);
+import {
+  getCompanyProjects,
+  getContactGroups,
+  getFormProvider,
+} from "@/features/services/utils";
 
 interface ServiceDataFieldsProps {
   values: ServiceFormValues;
+  clients: Client[];
+  projects: Project[];
   errors: ServiceFormErrors;
   onChange: (changes: Partial<ServiceFormValues>) => void;
   /** Valores guardados. Solo en la edición: oculta el cliente y marca los cambios. */
@@ -30,6 +32,8 @@ interface ServiceDataFieldsProps {
 /** Nombre, proveedor, cliente (solo en el alta) y proyecto. */
 export function ServiceDataFields({
   values,
+  clients,
+  projects,
   errors,
   onChange,
   original,
@@ -85,6 +89,8 @@ export function ServiceDataFields({
         {original ? (
           <ProjectField
             values={values}
+            clients={clients}
+            projects={projects}
             error={errors.projectId}
             original={original}
             disabled={disabled}
@@ -93,6 +99,7 @@ export function ServiceDataFields({
         ) : (
           <ClientField
             values={values}
+            clients={clients}
             error={errors.clientId}
             disabled={disabled}
             onChange={onChange}
@@ -103,6 +110,8 @@ export function ServiceDataFields({
       {!original && (
         <ProjectField
           values={values}
+          clients={clients}
+          projects={projects}
           error={errors.projectId}
           disabled={disabled}
           onChange={onChange}
@@ -112,14 +121,21 @@ export function ServiceDataFields({
   );
 }
 
-/** Cambiar de cliente vacía el proyecto. */
+/**
+ * Contactos no archivados agrupados por empresa, más el guardado aunque esté
+ * archivado. Cambiar de cliente vacía el proyecto.
+ */
 function ClientField({
   values,
+  clients,
+  savedClientId,
   error,
   disabled,
   onChange,
 }: {
   values: ServiceFormValues;
+  clients: Client[];
+  savedClientId?: string;
   error?: string;
   disabled?: boolean;
   onChange: (changes: Partial<ServiceFormValues>) => void;
@@ -141,30 +157,40 @@ function ClientField({
         }
       >
         <option value="">Elige un cliente</option>
-        {CLIENT_GROUPS.map(([company, contacts = []]) => (
-          <optgroup key={company} label={company}>
-            {contacts.map((contact) => (
-              <option key={contact.id} value={contact.id}>
-                {contact.firstName} {contact.lastName} · {contact.role}
-              </option>
-            ))}
-          </optgroup>
-        ))}
+        {getContactGroups(clients, savedClientId).map(
+          ({ company, contacts }) => (
+            <optgroup key={company} label={company}>
+              {contacts.map((contact) => (
+                <option key={contact.id} value={contact.id}>
+                  {contact.firstName} {contact.lastName} · {contact.role}
+                  {contact.archivedAt ? " (archivado)" : ""}
+                </option>
+              ))}
+            </optgroup>
+          ),
+        )}
       </select>
       <FieldError id={`${id}-error`}>{error}</FieldError>
     </div>
   );
 }
 
-/** Proyectos de la empresa; en el alta, deshabilitado hasta elegir cliente. */
+/**
+ * Proyectos no archivados de la empresa, más el guardado aunque esté
+ * archivado. En el alta, deshabilitado hasta elegir cliente.
+ */
 function ProjectField({
   values,
+  clients,
+  projects,
   error,
   original,
   disabled,
   onChange,
 }: {
   values: ServiceFormValues;
+  clients: Client[];
+  projects: Project[];
   error?: string;
   original?: ServiceFormValues;
   disabled?: boolean;
@@ -192,7 +218,7 @@ function ProjectField({
         id={`${id}-project`}
         className="crm-field px-3"
         value={values.projectId}
-        disabled={disabled || !hasClient}
+        disabled={disabled || (!hasClient && !original)}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         onChange={(event) => onChange({ projectId: event.target.value })}
@@ -202,9 +228,15 @@ function ProjectField({
             ? "Sin proyecto"
             : "Sin proyecto (servicio general del cliente)"}
         </option>
-        {getCompanyProjects(values.clientId).map((project) => (
+        {getCompanyProjects(
+          clients,
+          projects,
+          values.clientId,
+          original?.projectId,
+        ).map((project) => (
           <option key={project.id} value={project.id}>
             {project.code} · {project.name}
+            {project.archivedAt ? " (archivado)" : ""}
           </option>
         ))}
       </select>

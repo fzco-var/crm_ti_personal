@@ -10,6 +10,8 @@ import { CheckIcon } from "@/components/icons";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
 import { ServiceCharges } from "@/features/services/components/service-charges";
 import { ServiceDangerZone } from "@/features/services/components/service-danger-zone";
@@ -29,15 +31,16 @@ import {
   validateUpdateService,
 } from "@/features/services/schemas";
 import type {
-  SampleService,
-  SampleServiceCharge,
+  Service,
+  ServiceActivity,
+  ServiceCharge,
   ServiceFormErrors,
   ServiceFormValues,
   ServiceStatus,
 } from "@/features/services/types/service";
 import {
   formatCLP,
-  getChargePeriod,
+  formatMonth,
   getServiceCompany,
   getSinceText,
   toMonthly,
@@ -118,7 +121,15 @@ function getSaveNotice(
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function ServiceEditForm({ service }: { service: SampleService }) {
+interface EditFormProps {
+  service: Service;
+  activity: ServiceActivity[];
+  services: Service[];
+  projects: Project[];
+  clients: Client[];
+}
+
+export function ServiceEditForm(props: EditFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -131,32 +142,33 @@ export function ServiceEditForm({ service }: { service: SampleService }) {
       </div>
     );
   }
-  return <EditForm key={bfcacheId} service={service} today={today} />;
+  return <EditForm key={bfcacheId} today={today} {...props} />;
 }
 
 function EditForm({
   service,
+  activity,
+  services,
+  projects,
+  clients,
   today,
-}: {
-  service: SampleService;
-  today: string;
-}) {
-  const [original, setOriginal] = useState(() =>
-    toServiceFormValues(service, today),
-  );
+}: EditFormProps & { today: string }) {
+  const [original, setOriginal] = useState(() => toServiceFormValues(service));
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
   const [notice, setNotice] = useState("");
   // Los cobros no forman parte del formulario: "Marcar pagado" actúa al instante.
   const [charges, setCharges] = useState(service.charges);
-  const [paidToday, setPaidToday] = useState<number[]>([]);
+  // Los `id` de los cobros marcados como pagados en esta visita.
+  const [paidToday, setPaidToday] = useState<string[]>([]);
+  const [entries] = useState(activity);
   const [deleted, setDeleted] = useState(false);
 
   const changes = getChanges(values, original);
   const codes = validateUpdateService(service.id, values);
   const errors = translateServiceErrors(codes, { mode: "edit", tried });
   const isValid = !hasServiceFieldErrors(codes);
-  const company = getServiceCompany(service);
+  const company = getServiceCompany(clients, service);
 
   function change(patch: Partial<ServiceFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
@@ -192,17 +204,14 @@ function EditForm({
     setTried(false);
   }
 
-  function markPaid(charge: SampleServiceCharge) {
-    const paidDay = Number(today.slice(8));
+  function markPaid(charge: ServiceCharge) {
     setCharges(
       charges.map((other) =>
-        other.monthsAgo === charge.monthsAgo ? { ...other, paidDay } : other,
+        other.id === charge.id ? { ...other, paidAt: today } : other,
       ),
     );
-    setPaidToday([...paidToday, charge.monthsAgo]);
-    setNotice(
-      `Cobro de ${getChargePeriod(today, charge.monthsAgo)} marcado como pagado.`,
-    );
+    setPaidToday([...paidToday, charge.id]);
+    setNotice(`Cobro de ${formatMonth(charge.period)} marcado como pagado.`);
   }
 
   /** Sin persistencia: bloquea la pantalla y enlaza al listado. */
@@ -238,13 +247,17 @@ function EditForm({
             </div>
             <span className="text-sm text-ink-muted">
               {original.name} · {original.provider} ·{" "}
-              <Link
-                href={`/clients/${service.clientId}`}
-                className="font-semibold"
-              >
-                {company}
-              </Link>{" "}
-              · {getSinceText(today, service.createdDaysAgo)}
+              {company ? (
+                <Link
+                  href={`/clients/${service.clientId}`}
+                  className="font-semibold"
+                >
+                  {company}
+                </Link>
+              ) : (
+                <span className="font-semibold">Sin contacto</span>
+              )}{" "}
+              · {getSinceText(service.createdAt)}
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -334,6 +347,8 @@ function EditForm({
           />
           <ServiceDataFields
             values={values}
+            clients={clients}
+            projects={projects}
             errors={errors}
             original={original}
             disabled={deleted}
@@ -341,6 +356,7 @@ function EditForm({
           />
           <ServiceChargeFields
             values={values}
+            clients={clients}
             errors={errors}
             original={original}
             disabled={deleted}
@@ -364,7 +380,6 @@ function EditForm({
           <ServiceCharges
             charges={charges}
             paidToday={paidToday}
-            today={today}
             disabled={deleted}
             onMarkPaid={markPaid}
           />
@@ -372,9 +387,12 @@ function EditForm({
         </div>
         <ServiceSidebar
           service={service}
+          services={services}
+          clients={clients}
           values={values}
           original={original}
           charges={charges}
+          entries={entries}
         />
       </div>
     </form>

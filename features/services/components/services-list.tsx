@@ -6,22 +6,21 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { PlusIcon, SearchIcon, ServicesIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import { ServicesSummary } from "@/features/services/components/services-summary";
 import { ServicesTable } from "@/features/services/components/services-table";
 import { UpcomingRenewals } from "@/features/services/components/upcoming-renewals";
 import { SERVICE_TYPES } from "@/features/services/constants";
-import type {
-  SampleService,
-  ServiceType,
-} from "@/features/services/types/service";
+import type { Service, ServiceType } from "@/features/services/types/service";
 import {
   type ServicesSort,
+  getNextRenewal,
   getServiceCompanies,
   getServiceCompany,
   matchesServiceSearch,
-  renewService,
 } from "@/features/services/utils";
-import { addDays, formatDate } from "@/features/tickets/utils";
+import { formatDate } from "@/features/tickets/utils";
 
 type TypeTab = ServiceType | "Todos";
 
@@ -30,15 +29,26 @@ const TYPE_TABS: TypeTab[] = [
   ...SERVICE_TYPES.map(({ value }) => value),
 ];
 
+// Valor del filtro de empresa para los servicios sin contacto.
+const NO_CONTACT = "__none__";
+
 /** Activity conserva filtros, orden y renovaciones al volver al listado. */
-export function ServicesList({ services }: { services: SampleService[] }) {
+export function ServicesList({
+  services,
+  projects,
+  clients,
+}: {
+  services: Service[];
+  projects: Project[];
+  clients: Client[];
+}) {
   const today = useToday();
   const searchId = useId();
   const companyId = useId();
   const cancelledId = useId();
   const [list, setList] = useState(services);
   // "Deshacer" solo vuelve atrás el último cambio.
-  const [undoList, setUndoList] = useState<SampleService[] | null>(null);
+  const [undoList, setUndoList] = useState<Service[] | null>(null);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [typeTab, setTypeTab] = useState<TypeTab>("Todos");
@@ -68,8 +78,18 @@ export function ServicesList({ services }: { services: SampleService[] }) {
   const visibleServices = shownServices.filter(
     (service) =>
       (typeTab === "Todos" || service.type === typeTab) &&
-      (!company || getServiceCompany(service) === company) &&
-      matchesServiceSearch(service, search),
+      matchesCompany(service) &&
+      matchesServiceSearch(clients, projects, service, search),
+  );
+
+  function matchesCompany(service: Service) {
+    if (!company) return true;
+    const name = getServiceCompany(clients, service);
+    return company === NO_CONTACT ? !name : name === company;
+  }
+
+  const hasNoContact = list.some(
+    (service) => !getServiceCompany(clients, service),
   );
 
   function closeNotice() {
@@ -77,16 +97,16 @@ export function ServicesList({ services }: { services: SampleService[] }) {
     setUndoList(null);
   }
 
-  const currentDay = today;
-
-  function renew(service: SampleService) {
-    const renewed = renewService(service);
+  function renew(service: Service) {
+    const renewDate = getNextRenewal(service);
     setUndoList(list);
-    setList(list.map((other) => (other.id === service.id ? renewed : other)));
+    setList(
+      list.map((other) =>
+        other.id === service.id ? { ...other, renewDate } : other,
+      ),
+    );
     setNotice(
-      `Renovación registrada: «${service.name}» hasta el ${formatDate(
-        addDays(currentDay, renewed.renewInDays),
-      )}.`,
+      `Renovación registrada: «${service.name}» hasta el ${formatDate(renewDate)}.`,
     );
   }
 
@@ -116,7 +136,7 @@ export function ServicesList({ services }: { services: SampleService[] }) {
         </Link>
       </div>
 
-      <ServicesSummary services={list} />
+      <ServicesSummary services={list} clients={clients} today={today} />
 
       {notice && (
         <Alert
@@ -138,7 +158,12 @@ export function ServicesList({ services }: { services: SampleService[] }) {
         </Alert>
       )}
 
-      <UpcomingRenewals services={list} onRenew={renew} />
+      <UpcomingRenewals
+        services={list}
+        clients={clients}
+        today={today}
+        onRenew={renew}
+      />
 
       <section
         aria-label="Listado de servicios"
@@ -190,11 +215,12 @@ export function ServicesList({ services }: { services: SampleService[] }) {
               onChange={(event) => setCompany(event.target.value)}
             >
               <option value="">Todos los clientes</option>
-              {getServiceCompanies(list).map((name) => (
+              {getServiceCompanies(clients, list).map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
               ))}
+              {hasNoContact && <option value={NO_CONTACT}>Sin contacto</option>}
             </select>
           </div>
           <label htmlFor={cancelledId} className="font-semibold text-compact">
@@ -212,6 +238,8 @@ export function ServicesList({ services }: { services: SampleService[] }) {
         {visibleServices.length > 0 ? (
           <ServicesTable
             services={visibleServices}
+            projects={projects}
+            clients={clients}
             sort={sort}
             today={today}
             onSortChange={setSort}

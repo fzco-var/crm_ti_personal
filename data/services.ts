@@ -10,7 +10,7 @@ const DEFAULTS = {
   charges: [],
 } satisfies Partial<SampleService>;
 
-// Datos de ejemplo, ficticios: se retiran al conectar la base.
+// Datos de ejemplo, ficticios: solo los usa prisma/seed.ts.
 export const services: SampleService[] = [
   {
     ...DEFAULTS,

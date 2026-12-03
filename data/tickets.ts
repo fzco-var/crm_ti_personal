@@ -1,6 +1,6 @@
 import type { SampleTicket } from "@/features/tickets/types/ticket";
 
-// Datos de ejemplo, ficticios: los usan el seed y el dashboard.
+// Datos de ejemplo, ficticios: solo los usa prisma/seed.ts.
 export const tickets: SampleTicket[] = [
   {
     id: "eecfa0d6-b08f-43f6-87c1-83828049ce2b",

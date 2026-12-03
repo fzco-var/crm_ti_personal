@@ -21,6 +21,7 @@ import {
   getTicketStatusCounts,
 } from "@/features/dashboard/utils";
 import type { Project } from "@/features/projects/types/project";
+import type { Service } from "@/features/services/types/service";
 import type { Ticket } from "@/features/tickets/types/ticket";
 
 interface DashboardViewProps {
@@ -28,11 +29,18 @@ interface DashboardViewProps {
   clients: Client[];
   /** `listProjects()`: también los archivados, con hitos. */
   projects: Project[];
+  /** `listServices()`: también los cancelados, con cobros. */
+  services: Service[];
   /** `listTickets()`. */
   tickets: Ticket[];
 }
 
-function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
+function Dashboard({
+  clients,
+  projects,
+  services,
+  tickets,
+}: DashboardViewProps) {
   const today = useToday();
   const now = useNow();
   const hour = useCurrentHour();
@@ -55,7 +63,14 @@ function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
     );
   }
 
-  const attention = getAttentionItems(clients, projects, tickets, today, now);
+  const attention = getAttentionItems(
+    clients,
+    projects,
+    services,
+    tickets,
+    today,
+    now,
+  );
   const pendingCount = attention.items.filter(
     ({ id }) => !resolvedIds.includes(id),
   ).length;
@@ -63,7 +78,9 @@ function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
   return (
     <div className="crm-content">
       <DashboardHeader today={today} hour={hour} pendingCount={pendingCount} />
-      <DashboardKpis kpis={getDashboardKpis(projects, tickets, today)} />
+      <DashboardKpis
+        kpis={getDashboardKpis(projects, services, tickets, today)}
+      />
       <AttentionList
         items={attention.items}
         moreCount={attention.moreCount}
@@ -74,12 +91,12 @@ function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
         <ActiveProjects
           projects={getActiveProjects(clients, projects, today)}
         />
-        <RevenueByCompany rows={getRevenueByCompany(clients).rows} />
+        <RevenueByCompany rows={getRevenueByCompany(clients, services).rows} />
         <OpenTickets
           statusCounts={getTicketStatusCounts(tickets)}
           recentTickets={getRecentTickets(projects, tickets, now)}
         />
-        <RenewalsTimeline clients={clients} />
+        <RenewalsTimeline clients={clients} services={services} today={today} />
       </div>
     </div>
   );

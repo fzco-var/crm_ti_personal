@@ -9,6 +9,7 @@ import {
 } from "@/features/dashboard/constants";
 import type { RenewalRange } from "@/features/dashboard/types/dashboard";
 import { getRenewals } from "@/features/dashboard/utils";
+import type { Service } from "@/features/services/types/service";
 import { formatCLP } from "@/features/services/utils";
 
 /** "hoy", "4 d" o "hace 2 d". */
@@ -29,10 +30,18 @@ function getFooter(count: number, manualCount: number, range: RenewalRange) {
   return `${renewals} en ${range} días · ${manual}`;
 }
 
-export function RenewalsTimeline({ clients }: { clients: Client[] }) {
+export function RenewalsTimeline({
+  clients,
+  services,
+  today,
+}: {
+  clients: Client[];
+  services: Service[];
+  today: string;
+}) {
   const headingId = useId();
   const [range, setRange] = useState<RenewalRange>(DEFAULT_RENEWAL_RANGE);
-  const { list, manualCount } = getRenewals(clients, range);
+  const { list, manualCount } = getRenewals(clients, services, range, today);
 
   return (
     <section aria-labelledby={headingId} className="crm-card gap-3.5 px-6 py-5">
@@ -62,13 +71,13 @@ export function RenewalsTimeline({ clients }: { clients: Client[] }) {
       ) : (
         <>
           <ol className="flex flex-col">
-            {list.map(({ service, company }) => (
+            {list.map(({ service, company, days }) => (
               <li key={service.id} className="flex gap-3.5">
                 <span className="flex w-11 flex-none flex-col items-center">
                   <span
-                    className={`font-mono text-xs font-bold ${getDaysClassName(service.renewInDays)}`}
+                    className={`font-mono text-xs font-bold ${getDaysClassName(days)}`}
                   >
-                    {formatRenewalDays(service.renewInDays)}
+                    {formatRenewalDays(days)}
                   </span>
                   <span
                     aria-hidden="true"

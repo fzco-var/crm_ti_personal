@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { PillRadioGroup } from "@/components/pill-radio-group";
+import type { Client } from "@/features/clients/types/client";
 import { MoneyField } from "@/features/services/components/money-field";
 import { SERVICE_PERIODS } from "@/features/services/constants";
 import type {
@@ -21,12 +22,14 @@ import { formatDate } from "@/features/tickets/utils";
 /** Periodicidad, cobro, costo y margen. */
 export function ServiceChargeFields({
   values,
+  clients,
   errors,
   onChange,
   original,
   disabled,
 }: {
   values: ServiceFormValues;
+  clients: Client[];
   errors: ServiceFormErrors;
   onChange: (changes: Partial<ServiceFormValues>) => void;
   /** Valores guardados. Solo en la edición: marca los cambios. */
@@ -82,7 +85,11 @@ export function ServiceChargeFields({
       </div>
 
       {original && values.charge > 0 && values.charge !== original.charge && (
-        <PriceChangeBox values={values} original={original} />
+        <PriceChangeBox
+          values={values}
+          original={original}
+          company={getServiceCompany(clients, values) || "tu cliente"}
+        />
       )}
 
       <MarginBox values={values} />
@@ -94,9 +101,11 @@ export function ServiceChargeFields({
 function PriceChangeBox({
   values,
   original,
+  company,
 }: {
   values: ServiceFormValues;
   original: ServiceFormValues;
+  company: string;
 }) {
   const rises = values.charge >= original.charge;
 
@@ -115,7 +124,7 @@ function PriceChangeBox({
       <span className="text-compact text-ink-muted">
         Se aplicará desde la próxima renovación (
         {values.renewDate ? formatDate(values.renewDate) : "—"}). Avísale a{" "}
-        {getServiceCompany(values)} antes de esa fecha.
+        {company} antes de esa fecha.
       </span>
     </div>
   );

@@ -1,6 +1,5 @@
-import { clients } from "@/data/clients";
-import { projects } from "@/data/projects";
-import { services } from "@/data/services";
+import type { Client } from "@/features/clients/types/client";
+import type { Project } from "@/features/projects/types/project";
 import {
   LOW_MARGIN_RATIO,
   OWN_PROVIDER,
@@ -10,30 +9,31 @@ import {
   SERVICE_STATUSES,
 } from "@/features/services/constants";
 import type {
-  SampleService,
-  SampleServiceCharge,
+  Service,
+  ServiceCharge,
   ServiceFormValues,
   ServicePeriod,
   ServiceStatus,
 } from "@/features/services/types/service";
 import {
-  findProjectById,
+  addMonths,
   findProjectClient,
   getClientName,
   getProjectCompany,
-} from "@/features/projects/sample-utils";
-import { addMonths } from "@/features/projects/utils";
-import { addDays, formatDays, isPastDate } from "@/features/tickets/utils";
+} from "@/features/projects/utils";
+import {
+  addDays,
+  formatDays,
+  getDaysUntil,
+  isPastDate,
+} from "@/features/tickets/utils";
 import { normalizeText } from "@/lib/text";
 
 /*
  * Las fechas son textos "2026-11-26", como en tickets y proyectos. Los montos
- * mensuales se suman sin redondear y solo se redondean al formatear.
+ * mensuales se suman sin redondear y solo se redondean al formatear. Las
+ * funciones reciben las listas de la base y, si cuentan días, `today`.
  */
-
-export function findServiceById(id: string) {
-  return services.find((service) => service.id === id);
-}
 
 // Montos
 
@@ -93,7 +93,9 @@ export function formatPercentDelta(before: number, after: number) {
 
 // Ingreso recurrente
 
-function isActive({ status }: Pick<SampleService, "status">) {
+type Contribution = Pick<Service, "status" | "charge" | "cost" | "period">;
+
+function isActive({ status }: Pick<Service, "status">) {
   return status === "Activo";
 }
 
@@ -102,78 +104,98 @@ export function getMonthlyContribution({
   status,
   charge,
   period,
-}: Pick<SampleService, "status" | "charge" | "period">) {
+}: Pick<Service, "status" | "charge" | "period">) {
   return status === "Activo" ? toMonthly(charge, period) : 0;
 }
 
-export function getMonthlyRevenue(list: SampleService[]) {
+export function getMonthlyRevenue(list: Contribution[]) {
   return list.reduce(
     (sum, service) => sum + getMonthlyContribution(service),
     0,
   );
 }
 
-export function getMonthlyCost(list: SampleService[]) {
+export function getMonthlyCost(list: Contribution[]) {
   return list
     .filter(isActive)
     .reduce((sum, { cost, period }) => sum + toMonthly(cost, period), 0);
 }
 
-// Renovaciones
-
-export function isRenewalOverdue({ status, renewInDays }: SampleService) {
-  return status === "Activo" && renewInDays < 0;
-}
-
-export function isRenewalSoon({ status, renewInDays }: SampleService) {
-  return (
-    status === "Activo" && renewInDays >= 0 && renewInDays <= RENEWAL_SOON_DAYS
-  );
-}
-
-/** Activos que renuevan entre hoy y 30 días, por fecha ascendente. */
-export function getUpcomingRenewals(list: SampleService[]) {
-  return list
-    .filter(
-      (service) =>
-        isActive(service) &&
-        service.renewInDays >= 0 &&
-        service.renewInDays <= RENEWAL_UPCOMING_DAYS,
-    )
-    .sort((a, b) => a.renewInDays - b.renewInDays);
-}
-
-/** "Cancelado", "Pausado, no se cobra", "Venció hace 3 días", "Renueva hoy" o "En 4 días". */
-export function getRenewalText({ status, renewInDays }: SampleService) {
-  if (status === "Cancelado") return "Cancelado";
-  if (status === "En pausa") return "Pausado, no se cobra";
-  if (renewInDays < 0) return `Venció hace ${formatDays(-renewInDays)}`;
-  if (renewInDays === 0) return "Renueva hoy";
-  return `En ${formatDays(renewInDays)}`;
-}
-
-/** El servicio con la renovación corrida 30 o 365 días. */
-export function renewService(service: SampleService): SampleService {
-  return {
-    ...service,
-    renewInDays: service.renewInDays + SERVICE_RENEWAL_DAYS[service.period],
-  };
-}
-
-// Indicadores
-
-export function getServicesSummary(list: SampleService[]) {
+/** Ingreso, costo y margen mensuales de los servicios activos. */
+export function getRevenueSummary(list: Contribution[]) {
   const revenue = getMonthlyRevenue(list);
   const cost = getMonthlyCost(list);
-  const active = list.filter(isActive);
-  const upcoming = getUpcomingRenewals(list);
   return {
     revenue,
     cost,
     margin: revenue - cost,
     marginPercent: revenue ? Math.round(((revenue - cost) / revenue) * 100) : 0,
+  };
+}
+
+// Renovaciones
+
+type Renewal = Pick<Service, "status" | "renewDate">;
+
+/** Días desde hoy hasta la renovación; negativos si ya pasó. */
+export function getRenewalDays({ renewDate }: Renewal, today: string) {
+  return getDaysUntil(renewDate, today);
+}
+
+export function isRenewalOverdue(service: Renewal, today: string) {
+  return service.status === "Activo" && getRenewalDays(service, today) < 0;
+}
+
+export function isRenewalSoon(service: Renewal, today: string) {
+  const days = getRenewalDays(service, today);
+  return service.status === "Activo" && days >= 0 && days <= RENEWAL_SOON_DAYS;
+}
+
+/** Activos que renuevan entre hoy y 30 días, por fecha ascendente. */
+export function getUpcomingRenewals(list: Service[], today: string) {
+  return list
+    .filter((service) => {
+      const days = getRenewalDays(service, today);
+      return isActive(service) && days >= 0 && days <= RENEWAL_UPCOMING_DAYS;
+    })
+    .sort((a, b) => a.renewDate.localeCompare(b.renewDate));
+}
+
+/** "Cancelado", "Pausado, no se cobra", "Venció hace 3 días", "Renueva hoy" o "En 4 días". */
+export function getRenewalText(service: Renewal, today: string) {
+  if (service.status === "Cancelado") return "Cancelado";
+  if (service.status === "En pausa") return "Pausado, no se cobra";
+  const days = getRenewalDays(service, today);
+  if (days < 0) return `Venció hace ${formatDays(-days)}`;
+  if (days === 0) return "Renueva hoy";
+  return `En ${formatDays(days)}`;
+}
+
+/** La renovación siguiente: 30 o 365 días después de la guardada. */
+export function getNextRenewal({
+  renewDate,
+  period,
+}: Pick<Service, "renewDate" | "period">) {
+  return addDays(renewDate, SERVICE_RENEWAL_DAYS[period]);
+}
+
+// Indicadores
+
+/** "Sin contacto" no cuenta entre las empresas. */
+export function getServicesSummary(
+  clients: Client[],
+  list: Service[],
+  today: string,
+) {
+  const active = list.filter(isActive);
+  const upcoming = getUpcomingRenewals(list, today);
+  const companies = active
+    .map((service) => getServiceCompany(clients, service))
+    .filter(Boolean);
+  return {
+    ...getRevenueSummary(list),
     activeCount: active.length,
-    companyCount: new Set(active.map(getServiceCompany)).size,
+    companyCount: new Set(companies).size,
     upcomingCount: upcoming.length,
     manualUpcomingCount: upcoming.filter(({ autoRenew }) => !autoRenew).length,
   };
@@ -181,52 +203,79 @@ export function getServicesSummary(list: SampleService[]) {
 
 // Clientes y proyectos
 
-/** La empresa del servicio es la de su contacto. */
-export function getServiceCompany({
-  clientId,
-}: Pick<SampleService, "clientId">) {
-  return getProjectCompany({ clientId });
+type ClientRef = { clientId: string | null };
+
+/** La empresa del servicio es la de su contacto; `""` sin contacto. */
+export function getServiceCompany(clients: Client[], { clientId }: ClientRef) {
+  return getProjectCompany(clients, { clientId: clientId || null });
 }
 
-export function findServiceClient({
-  clientId,
-}: Pick<SampleService, "clientId">) {
-  return findProjectClient(clientId);
+export function findServiceClient(clients: Client[], { clientId }: ClientRef) {
+  return findProjectClient(clients, clientId || null);
 }
 
-/** Proyectos de los contactos de la empresa, en el orden de `data/projects`. */
-export function getCompanyProjects(clientId: string) {
-  const company = getServiceCompany({ clientId });
-  if (!company) return [];
-  const contactIds = clients
-    .filter((client) => client.company === company)
-    .map(({ id }) => id);
-  return projects.filter((project) => contactIds.includes(project.clientId));
+/**
+ * Los contactos que ofrece el selector: los no archivados, más el guardado
+ * aunque esté archivado, agrupados por empresa en orden alfabético.
+ */
+export function getContactGroups(clients: Client[], savedClientId = "") {
+  const contacts = clients.filter(
+    ({ id, archivedAt }) => !archivedAt || id === savedClientId,
+  );
+  return Object.entries(Object.groupBy(contacts, ({ company }) => company))
+    .map(([company, list = []]) => ({ company, contacts: list }))
+    .sort((a, b) => a.company.localeCompare(b.company, "es"));
 }
 
-export function getServiceProject({
-  projectId,
-}: Pick<SampleService, "projectId">) {
-  return projectId ? findProjectById(projectId) : undefined;
+/**
+ * Los proyectos no archivados cuyo contacto es de la empresa del contacto,
+ * más el guardado aunque esté archivado o sea de otra empresa.
+ */
+export function getCompanyProjects(
+  clients: Client[],
+  projects: Project[],
+  clientId: string,
+  savedProjectId = "",
+) {
+  const company = getServiceCompany(clients, { clientId });
+  return projects.filter(
+    (project) =>
+      project.id === savedProjectId ||
+      (Boolean(company) &&
+        !project.archivedAt &&
+        getProjectCompany(clients, project) === company),
+  );
 }
 
-/** Empresas con servicios, en orden alfabético. */
-export function getServiceCompanies(list: SampleService[]) {
-  return [...new Set(list.map(getServiceCompany))]
+export function getServiceProject(
+  projects: Project[],
+  { projectId }: Pick<Service, "projectId">,
+) {
+  return projectId ? projects.find(({ id }) => id === projectId) : undefined;
+}
+
+/** Empresas con servicios, en orden alfabético, sin "Sin contacto". */
+export function getServiceCompanies(clients: Client[], list: Service[]) {
+  return [
+    ...new Set(list.map((service) => getServiceCompany(clients, service))),
+  ]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, "es"));
 }
 
-/** Servicios no cancelados de la misma empresa, sin el propio. */
+/** Servicios no cancelados de la misma empresa, sin el propio; sin contacto, ninguno. */
 export function getOtherServices(
-  service: Pick<SampleService, "id" | "clientId">,
+  clients: Client[],
+  services: Service[],
+  service: Pick<Service, "id" | "clientId">,
 ) {
-  const company = getServiceCompany(service);
+  const company = getServiceCompany(clients, service);
+  if (!company) return [];
   return services.filter(
     (other) =>
       other.id !== service.id &&
       other.status !== "Cancelado" &&
-      getServiceCompany(other) === company,
+      getServiceCompany(clients, other) === company,
   );
 }
 
@@ -245,36 +294,42 @@ function getStatusOrder(status: ServiceStatus) {
 }
 
 /** Nombre, proveedor, contacto, empresa y código de proyecto, sin mayúsculas ni tildes. */
-export function matchesServiceSearch(service: SampleService, query: string) {
+export function matchesServiceSearch(
+  clients: Client[],
+  projects: Project[],
+  service: Service,
+  query: string,
+) {
   const text = normalizeText(query);
   if (!text) return true;
   return normalizeText(
     [
       service.name,
       service.provider,
-      getClientName(service.clientId),
-      getServiceCompany(service),
-      getServiceProject(service)?.code ?? "",
+      getClientName(clients, service.clientId),
+      getServiceCompany(clients, service),
+      getServiceProject(projects, service)?.code ?? "",
     ].join(" "),
   ).includes(text);
 }
 
 export function sortServices(
-  list: SampleService[],
+  clients: Client[],
+  list: Service[],
   { key, direction }: ServicesSort,
 ) {
-  const compare: Record<
-    ServiceSortKey,
-    (a: SampleService, b: SampleService) => number
-  > = {
+  const compare: Record<ServiceSortKey, (a: Service, b: Service) => number> = {
     name: (a, b) => a.name.localeCompare(b.name, "es"),
     company: (a, b) =>
-      getServiceCompany(a).localeCompare(getServiceCompany(b), "es"),
+      getServiceCompany(clients, a).localeCompare(
+        getServiceCompany(clients, b),
+        "es",
+      ),
     charge: (a, b) =>
       toMonthly(a.charge, a.period) - toMonthly(b.charge, b.period),
     renewal: (a, b) =>
       getStatusOrder(a.status) - getStatusOrder(b.status) ||
-      a.renewInDays - b.renewInDays,
+      a.renewDate.localeCompare(b.renewDate),
     status: (a, b) => getStatusOrder(a.status) - getStatusOrder(b.status),
   };
   const sign = direction === "ascending" ? 1 : -1;
@@ -291,26 +346,24 @@ export function formatMonth(date: string) {
   return `${month} ${date.slice(0, 4)}`;
 }
 
-/** Primer día del mes `monthsAgo` meses antes de hoy. */
-function getMonthStart(today: string, monthsAgo: number) {
-  return addMonths(`${today.slice(0, 7)}-01`, -monthsAgo);
+/** Fecha local del navegador de un instante ISO, como "2026-11-26". */
+export function toLocalDate(iso: string) {
+  const date = new Date(iso);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
-/** Periodo de un cobro: "nov 2026". */
-export function getChargePeriod(today: string, monthsAgo: number) {
-  return formatMonth(getMonthStart(today, monthsAgo));
-}
-
-/** "desde abr 2026" */
-export function getSinceText(today: string, createdDaysAgo: number) {
-  return `desde ${formatMonth(addDays(today, -createdDaysAgo))}`;
+/** "desde abr 2026", con la fecha local del navegador. */
+export function getSinceText(createdAt: string) {
+  return `desde ${formatMonth(toLocalDate(createdAt))}`;
 }
 
 // Cobros
 
-export function getChargesSummary(charges: SampleServiceCharge[]) {
-  const paid = charges.filter(({ paidDay }) => paidDay !== null);
-  const pending = charges.filter(({ paidDay }) => paidDay === null);
+export function getChargesSummary(charges: ServiceCharge[]) {
+  const paid = charges.filter(({ paidAt }) => paidAt !== null);
+  const pending = charges.filter(({ paidAt }) => paidAt === null);
   const collected = paid.reduce((sum, { amount }) => sum + amount, 0);
   // Al proveedor se le paga cada periodo, aunque el cliente no haya pagado.
   const providerCost = charges.reduce((sum, { cost }) => sum + cost, 0);
@@ -375,30 +428,26 @@ export function getNewServiceValues(
   };
 }
 
-/** Valores de edición de un servicio guardado; `today` fija los desfases. */
-export function toServiceFormValues(
-  service: SampleService,
-  today: string,
-): ServiceFormValues {
-  const renewDate = addDays(today, service.renewInDays);
+/**
+ * Valores de edición de un servicio guardado. Sin último día, el propuesto
+ * es la renovación; sin contacto, `clientId` es `""`.
+ */
+export function toServiceFormValues(service: Service): ServiceFormValues {
   return {
     name: service.name,
     type: service.type,
     provider: service.provider,
-    clientId: service.clientId,
+    clientId: service.clientId ?? "",
     projectId: service.projectId ?? "",
     period: service.period,
     charge: service.charge,
     cost: service.cost,
-    renewDate,
+    renewDate: service.renewDate,
     noticeDays: service.noticeDays,
     autoRenew: service.autoRenew,
     status: service.status,
     notes: service.notes,
-    endDate:
-      service.endInDays === null
-        ? renewDate
-        : addDays(today, service.endInDays),
+    endDate: service.endDate || service.renewDate,
     cancelReason: service.cancelReason,
   };
 }

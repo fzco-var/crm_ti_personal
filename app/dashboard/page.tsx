@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { listClients } from "@/features/clients/queries";
 import { DashboardView } from "@/features/dashboard/components/dashboard-view";
 import { listProjects } from "@/features/projects/queries";
+import { listServices } from "@/features/services/queries";
 import { listTickets } from "@/features/tickets/queries";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -27,13 +28,19 @@ export default function DashboardPage() {
 /** Lee la base en cada petición, nunca al prerenderizar. */
 async function DashboardData() {
   await connection();
-  const [clients, projects, tickets] = await Promise.all([
+  const [clients, projects, services, tickets] = await Promise.all([
     listClients(),
     listProjects(),
+    listServices(),
     listTickets(),
   ]);
 
   return (
-    <DashboardView clients={clients} projects={projects} tickets={tickets} />
+    <DashboardView
+      clients={clients}
+      projects={projects}
+      services={services}
+      tickets={tickets}
+    />
   );
 }

@@ -2,10 +2,10 @@
 
 import { useId } from "react";
 import { TONE_CLASSES } from "@/components/tone";
-import type { SampleServiceCharge } from "@/features/services/types/service";
+import type { ServiceCharge } from "@/features/services/types/service";
 import {
   formatCLP,
-  getChargePeriod,
+  formatMonth,
   getChargesSummary,
 } from "@/features/services/utils";
 
@@ -22,16 +22,14 @@ function getPendingText(count: number, amount: number) {
 export function ServiceCharges({
   charges,
   paidToday,
-  today,
   disabled,
   onMarkPaid,
 }: {
-  charges: SampleServiceCharge[];
-  /** `monthsAgo` de los cobros marcados como pagados en esta visita. */
-  paidToday: number[];
-  today: string;
+  charges: ServiceCharge[];
+  /** `id` de los cobros marcados como pagados en esta visita. */
+  paidToday: string[];
   disabled?: boolean;
-  onMarkPaid: (charge: SampleServiceCharge) => void;
+  onMarkPaid: (charge: ServiceCharge) => void;
 }) {
   const id = useId();
   const { pendingCount, pendingAmount } = getChargesSummary(charges);
@@ -77,10 +75,10 @@ export function ServiceCharges({
             </thead>
             <tbody>
               {charges.map((charge) => {
-                const period = getChargePeriod(today, charge.monthsAgo);
-                const paid = charge.paidDay !== null;
+                const period = formatMonth(charge.period);
+                const paid = charge.paidAt !== null;
                 return (
-                  <tr key={charge.monthsAgo}>
+                  <tr key={charge.id}>
                     <th scope="row" className="py-3 font-semibold">
                       {period}
                     </th>
@@ -97,9 +95,9 @@ export function ServiceCharges({
                     <td className="py-2 text-right">
                       {paid ? (
                         <span className="text-xs text-ink-muted">
-                          {paidToday.includes(charge.monthsAgo)
+                          {paidToday.includes(charge.id)
                             ? "Pagado hoy"
-                            : `Pagado el día ${charge.paidDay}`}
+                            : `Pagado el día ${Number(charge.paidAt?.slice(8))}`}
                         </span>
                       ) : (
                         <button
