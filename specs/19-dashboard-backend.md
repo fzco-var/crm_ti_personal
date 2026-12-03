@@ -1,6 +1,6 @@
 # SPEC 19 — Dashboard sobre la base
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 10, SPEC 16, SPEC 17, SPEC 18
 > **Fecha:** 2026-12-02
 > **Objetivo:** Que `/dashboard` calcule sus bloques con los clientes, proyectos y tickets de Neon, y que los servicios de ejemplo tomen su empresa de los clientes de la base.
@@ -145,27 +145,27 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `prisma/` y `data/` no cambian.
-- [ ] Ningún archivo de `features/dashboard` ni de `app/dashboard` importa `lib/db`, `@prisma/client`, `data/clients`, `data/projects`, `data/tickets` ni `features/projects/sample-utils`, ni contiene `"use server"`. Solo `features/dashboard/utils.ts` importa `data/services`.
-- [ ] `features/dashboard` solo importa tipos de `features/clients`.
-- [ ] `features/projects/sample-utils.ts` ya no exporta `isOverdue` ni `getProjectContacts`, y solo lo importa `features/services/utils.ts`.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Antes de cargar se ve "Cargando dashboard…", sin errores de hidratación en consola.
-- [ ] Justo después de `npx prisma db seed` en la rama de ensayo, sembrando de día, los indicadores muestran $718.250 con "Margen $616.671 · 86%", $35.000 con "1 cobro pendiente", 9 con "4 abiertos · 4 de prioridad alta" y 6 con "1 atrasado".
-- [ ] Justo después del seed, "Necesita tu atención" muestra PRJ-018, #T-1042, #T-1046, el cobro de $35.000, #T-1048 y #T-1050 en ese orden, y "y 3 avisos más".
-- [ ] Justo después del seed, "Proyectos activos" lista PRJ-018, PRJ-022, PRJ-021, PRJ-019, PRJ-024 y PRJ-025 en ese orden, y PRJ-018 dice "Atrasado 3 días" en rojo.
-- [ ] Justo después del seed, "Tickets sin cerrar" muestra Abierto 4, En curso 3 y En espera 2, y 5 tickets; "Próximas renovaciones" muestra 8 servicios con 30 días y 3 con 7.
-- [ ] Un ticket nuevo de prioridad Urgente creado en `/tickets/new` aparece, al entrar en `/dashboard` por el menú, en "Necesita tu atención" (si cabe en los 6) o en la cuenta de "y N avisos más", en el indicador de tickets y primero en la lista de "Tickets sin cerrar".
-- [ ] Cerrar ese ticket lo quita del indicador, de los avisos y de "Tickets sin cerrar".
-- [ ] Archivar PRJ-018 en `/projects` lo quita de "Proyectos activos" y de los avisos, y el indicador pasa a 5 con "Ninguno atrasado". Restaurarlo lo devuelve.
-- [ ] Cambiar en `/clients` la empresa del contacto de un servicio cambia el nombre de la empresa en "Ingreso recurrente por cliente" y en "Próximas renovaciones".
-- [ ] Eliminar en `/clients` un contacto con servicios hace que esos servicios aparezcan con "Sin contacto" en los bloques de servicios, y sus proyectos en "Proyectos activos" con "Sin contacto".
-- [ ] Con la base inaccesible (por ejemplo, `DATABASE_URL` con un host inválido), `/dashboard` muestra "No pudimos cargar el dashboard." con "Reintentar", sin detalles de la base.
-- [ ] Con Playwright, `/dashboard` no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en claro y en oscuro.
-- [ ] Tras las pruebas, repetir `npx prisma db seed` en la rama de ensayo deja los datos de ejemplo como al principio.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `prisma/` y `data/` no cambian.
+- [x] Ningún archivo de `features/dashboard` ni de `app/dashboard` importa `lib/db`, `@prisma/client`, `data/clients`, `data/projects`, `data/tickets` ni `features/projects/sample-utils`, ni contiene `"use server"`. Solo `features/dashboard/utils.ts` importa `data/services`.
+- [x] `features/dashboard` solo importa tipos de `features/clients`.
+- [x] `features/projects/sample-utils.ts` ya no exporta `isOverdue` ni `getProjectContacts`, y solo lo importa `features/services/utils.ts`.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Antes de cargar se ve "Cargando dashboard…", sin errores de hidratación en consola.
+- [x] Justo después de `npx prisma db seed` en la rama de ensayo, sembrando de día, los indicadores muestran $718.250 con "Margen $616.671 · 86%", $35.000 con "1 cobro pendiente", 9 con "4 abiertos · 4 de prioridad alta" y 6 con "1 atrasado".
+- [x] Justo después del seed, "Necesita tu atención" muestra PRJ-018, #T-1042, #T-1046, el cobro de $35.000, #T-1048 y #T-1050 en ese orden, y "y 3 avisos más".
+- [x] Justo después del seed, "Proyectos activos" lista PRJ-018, PRJ-022, PRJ-021, PRJ-019, PRJ-024 y PRJ-025 en ese orden, y PRJ-018 dice "Atrasado 3 días" en rojo.
+- [x] Justo después del seed, "Tickets sin cerrar" muestra Abierto 4, En curso 3 y En espera 2, y 5 tickets; "Próximas renovaciones" muestra 8 servicios con 30 días y 3 con 7.
+- [x] Un ticket nuevo de prioridad Urgente creado en `/tickets/new` aparece, al entrar en `/dashboard` por el menú, en "Necesita tu atención" (si cabe en los 6) o en la cuenta de "y N avisos más", en el indicador de tickets y primero en la lista de "Tickets sin cerrar".
+- [x] Cerrar ese ticket lo quita del indicador, de los avisos y de "Tickets sin cerrar".
+- [x] Archivar PRJ-018 en `/projects` lo quita de "Proyectos activos" y de los avisos, y el indicador pasa a 5 con "Ninguno atrasado". Restaurarlo lo devuelve.
+- [x] Cambiar en `/clients` la empresa del contacto de un servicio cambia el nombre de la empresa en "Ingreso recurrente por cliente" y en "Próximas renovaciones".
+- [x] Eliminar en `/clients` un contacto con servicios hace que esos servicios aparezcan con "Sin contacto" en los bloques de servicios, y sus proyectos en "Proyectos activos" con "Sin contacto".
+- [x] Con la base inaccesible (por ejemplo, `DATABASE_URL` con un host inválido), `/dashboard` muestra "No pudimos cargar el dashboard." con "Reintentar", sin detalles de la base.
+- [x] Con Playwright, `/dashboard` no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en claro y en oscuro.
+- [x] Tras las pruebas, repetir `npx prisma db seed` en la rama de ensayo deja los datos de ejemplo como al principio.
 
 ## Decisiones
 
