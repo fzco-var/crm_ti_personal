@@ -10,9 +10,9 @@ import type {
 import { normalizeText } from "@/lib/text";
 
 /*
- * Las listas de tickets las pasa la página: las de la base (`listTickets()`),
- * o las de data/tickets.ts en el dashboard. Por eso las búsquedas aceptan
- * cualquier ticket con los campos que comparan.
+ * Las listas de tickets las pasa la página, siempre las de la base
+ * (`listTickets()`, `listTicketsByClient()` o `listTicketsByProject()`). Las
+ * búsquedas aceptan cualquier ticket con los campos que comparan.
  */
 
 const HOUR_MS = 60 * 60 * 1000;
