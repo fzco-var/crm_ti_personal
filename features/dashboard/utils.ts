@@ -1,5 +1,4 @@
 import { services } from "@/data/services";
-import { tickets } from "@/data/tickets";
 import type { Client } from "@/features/clients/types/client";
 import {
   ATTENTION_KIND_ORDER,
@@ -11,7 +10,6 @@ import type {
   AttentionItem,
   RenewalRange,
 } from "@/features/dashboard/types/dashboard";
-import { findProjectById } from "@/features/projects/sample-utils";
 import type { Project } from "@/features/projects/types/project";
 import { getProjectCompany, isOverdue } from "@/features/projects/utils";
 import type { Service } from "@/features/services/types/service";
@@ -22,11 +20,12 @@ import {
   getServicesSummary,
 } from "@/features/services/utils";
 import { TICKET_STATUSES } from "@/features/tickets/constants";
-import type { SampleTicket } from "@/features/tickets/types/ticket";
+import type { Ticket } from "@/features/tickets/types/ticket";
 import {
   formatDays,
   formatHoursAgo,
   getDaysUntil,
+  getHoursSince,
   getTicketsByProject,
 } from "@/features/tickets/utils";
 
@@ -37,19 +36,25 @@ import {
 
 // Definiciones
 
-export function isOpenTicket({ status }: Pick<SampleTicket, "status">) {
+export function isOpenTicket({ status }: Pick<Ticket, "status">) {
   return status !== "Cerrado";
 }
 
-export function isHighPriority({ priority }: Pick<SampleTicket, "priority">) {
+export function isHighPriority({ priority }: Pick<Ticket, "priority">) {
   return priority === "Alta" || priority === "Urgente";
 }
 
-/** "hace 1 día": la actividad más antigua es la apertura. */
-export function getTicketOpenedText({
-  activity,
-}: Pick<SampleTicket, "activity">) {
-  return formatHoursAgo(activity.at(-1)?.hoursAgo ?? 0);
+/** "hace 1 día", desde la apertura. */
+export function getTicketOpenedText(
+  { createdAt }: Pick<Ticket, "createdAt">,
+  now: number,
+) {
+  return formatHoursAgo(getHoursSince(createdAt, now));
+}
+
+/** El código del proyecto, también si está archivado; "" sin proyecto. */
+function getProjectCode(projects: Project[], { projectId }: Ticket) {
+  return projects.find(({ id }) => id === projectId)?.code ?? "";
 }
 
 /** Ni archivado ni completado. */
@@ -113,7 +118,11 @@ export function formatRelativeDays(days: number) {
 
 // Indicadores
 
-export function getDashboardKpis(projects: Project[], today: string) {
+export function getDashboardKpis(
+  projects: Project[],
+  tickets: Ticket[],
+  today: string,
+) {
   const { revenue, margin, marginPercent } = getServicesSummary(services);
   const pending = getPendingCharges();
   const openTickets = tickets.filter(isOpenTicket);
@@ -159,6 +168,7 @@ function formatChargeMonth(monthsAgo: number) {
 function getOverdueProjectItems(
   clients: Client[],
   projects: Project[],
+  tickets: Ticket[],
   today: string,
 ): AttentionItem[] {
   return projects
@@ -184,27 +194,37 @@ function getOverdueProjectItems(
     });
 }
 
-function getHighPriorityTicketItems(): AttentionItem[] {
+function getHighPriorityTicketItems(
+  projects: Project[],
+  tickets: Ticket[],
+  today: string,
+  now: number,
+): AttentionItem[] {
   return tickets
     .filter((ticket) => isOpenTicket(ticket) && isHighPriority(ticket))
-    .map((ticket) => ({
-      id: `ticket-${ticket.id}`,
-      kind: "critical",
-      title: `${ticket.code} · ${ticket.title}`,
-      detail: [
-        ticket.priority === "Urgente" ? "Prioridad urgente" : "Prioridad alta",
-        findProjectById(ticket.projectId)?.code,
-        `abierto ${getTicketOpenedText(ticket)}`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      href: `/tickets/${ticket.id}`,
-      whenText:
-        ticket.dueInDays === null
-          ? "sin fecha"
-          : formatRelativeDays(ticket.dueInDays),
-      sortDays: ticket.dueInDays,
-    }));
+    .map((ticket) => {
+      const dueInDays = ticket.dueDate
+        ? getDaysUntil(ticket.dueDate, today)
+        : null;
+      return {
+        id: `ticket-${ticket.id}`,
+        kind: "critical",
+        title: `${ticket.code} · ${ticket.title}`,
+        detail: [
+          ticket.priority === "Urgente"
+            ? "Prioridad urgente"
+            : "Prioridad alta",
+          getProjectCode(projects, ticket),
+          `abierto ${getTicketOpenedText(ticket, now)}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        href: `/tickets/${ticket.id}`,
+        whenText:
+          dueInDays === null ? "sin fecha" : formatRelativeDays(dueInDays),
+        sortDays: dueInDays,
+      };
+    });
 }
 
 function getPendingChargeItems(): AttentionItem[] {
@@ -288,11 +308,13 @@ function compareAttentionItems(a: AttentionItem, b: AttentionItem) {
 export function getAttentionItems(
   clients: Client[],
   projects: Project[],
+  tickets: Ticket[],
   today: string,
+  now: number,
 ) {
   const all = [
-    ...getOverdueProjectItems(clients, projects, today),
-    ...getHighPriorityTicketItems(),
+    ...getOverdueProjectItems(clients, projects, tickets, today),
+    ...getHighPriorityTicketItems(projects, tickets, today, now),
     ...getPendingChargeItems(),
     ...getManualRenewalItems(),
     ...getEndingProjectItems(clients, projects, today),
@@ -397,7 +419,7 @@ export function getRevenueByCompany() {
 // Tickets sin cerrar
 
 /** Cantidad por estado: Abierto, En curso y En espera. */
-export function getTicketStatusCounts() {
+export function getTicketStatusCounts(tickets: Ticket[]) {
   return TICKET_STATUSES.filter((status) => status !== "Cerrado").map(
     (status) => ({
       status,
@@ -406,20 +428,20 @@ export function getTicketStatusCounts() {
   );
 }
 
-/** Los 5 tickets sin cerrar con la actividad más reciente. */
-export function getRecentTickets() {
+/** Los 5 tickets sin cerrar con el `updatedAt` más reciente. */
+export function getRecentTickets(
+  projects: Project[],
+  tickets: Ticket[],
+  now: number,
+) {
   return tickets
     .filter(isOpenTicket)
-    .sort(
-      (a, b) =>
-        (a.activity[0]?.hoursAgo ?? Infinity) -
-        (b.activity[0]?.hoursAgo ?? Infinity),
-    )
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     .slice(0, RECENT_TICKETS_LIMIT)
     .map((ticket) => ({
       ticket,
-      projectCode: findProjectById(ticket.projectId)?.code ?? "",
-      openedText: getTicketOpenedText(ticket),
+      projectCode: getProjectCode(projects, ticket),
+      openedText: getTicketOpenedText(ticket, now),
     }));
 }
 
