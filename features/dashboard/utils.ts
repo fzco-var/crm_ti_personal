@@ -12,7 +12,7 @@ import type {
 } from "@/features/dashboard/types/dashboard";
 import type { Project } from "@/features/projects/types/project";
 import { getProjectCompany, isOverdue } from "@/features/projects/utils";
-import type { Service } from "@/features/services/types/service";
+import type { SampleService } from "@/features/services/types/service";
 import {
   formatCLP,
   getMonthlyContribution,
@@ -77,7 +77,7 @@ export function getCompany(
 }
 
 /** Cargos sin pagar de servicios no cancelados, en el orden de `data/services`. */
-export function getPendingCharges(list: Service[] = services) {
+export function getPendingCharges(list: SampleService[] = services) {
   return list
     .filter(({ status }) => status !== "Cancelado")
     .flatMap((service) =>

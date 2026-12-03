@@ -10,8 +10,8 @@ import {
   SERVICE_STATUSES,
 } from "@/features/services/constants";
 import type {
-  Service,
-  ServiceCharge,
+  SampleService,
+  SampleServiceCharge,
   ServiceFormValues,
   ServicePeriod,
   ServiceStatus,
@@ -93,7 +93,7 @@ export function formatPercentDelta(before: number, after: number) {
 
 // Ingreso recurrente
 
-function isActive({ status }: Pick<Service, "status">) {
+function isActive({ status }: Pick<SampleService, "status">) {
   return status === "Activo";
 }
 
@@ -102,18 +102,18 @@ export function getMonthlyContribution({
   status,
   charge,
   period,
-}: Pick<Service, "status" | "charge" | "period">) {
+}: Pick<SampleService, "status" | "charge" | "period">) {
   return status === "Activo" ? toMonthly(charge, period) : 0;
 }
 
-export function getMonthlyRevenue(list: Service[]) {
+export function getMonthlyRevenue(list: SampleService[]) {
   return list.reduce(
     (sum, service) => sum + getMonthlyContribution(service),
     0,
   );
 }
 
-export function getMonthlyCost(list: Service[]) {
+export function getMonthlyCost(list: SampleService[]) {
   return list
     .filter(isActive)
     .reduce((sum, { cost, period }) => sum + toMonthly(cost, period), 0);
@@ -121,18 +121,18 @@ export function getMonthlyCost(list: Service[]) {
 
 // Renovaciones
 
-export function isRenewalOverdue({ status, renewInDays }: Service) {
+export function isRenewalOverdue({ status, renewInDays }: SampleService) {
   return status === "Activo" && renewInDays < 0;
 }
 
-export function isRenewalSoon({ status, renewInDays }: Service) {
+export function isRenewalSoon({ status, renewInDays }: SampleService) {
   return (
     status === "Activo" && renewInDays >= 0 && renewInDays <= RENEWAL_SOON_DAYS
   );
 }
 
 /** Activos que renuevan entre hoy y 30 días, por fecha ascendente. */
-export function getUpcomingRenewals(list: Service[]) {
+export function getUpcomingRenewals(list: SampleService[]) {
   return list
     .filter(
       (service) =>
@@ -144,7 +144,7 @@ export function getUpcomingRenewals(list: Service[]) {
 }
 
 /** "Cancelado", "Pausado, no se cobra", "Venció hace 3 días", "Renueva hoy" o "En 4 días". */
-export function getRenewalText({ status, renewInDays }: Service) {
+export function getRenewalText({ status, renewInDays }: SampleService) {
   if (status === "Cancelado") return "Cancelado";
   if (status === "En pausa") return "Pausado, no se cobra";
   if (renewInDays < 0) return `Venció hace ${formatDays(-renewInDays)}`;
@@ -153,7 +153,7 @@ export function getRenewalText({ status, renewInDays }: Service) {
 }
 
 /** El servicio con la renovación corrida 30 o 365 días. */
-export function renewService(service: Service): Service {
+export function renewService(service: SampleService): SampleService {
   return {
     ...service,
     renewInDays: service.renewInDays + SERVICE_RENEWAL_DAYS[service.period],
@@ -162,7 +162,7 @@ export function renewService(service: Service): Service {
 
 // Indicadores
 
-export function getServicesSummary(list: Service[]) {
+export function getServicesSummary(list: SampleService[]) {
   const revenue = getMonthlyRevenue(list);
   const cost = getMonthlyCost(list);
   const active = list.filter(isActive);
@@ -182,11 +182,15 @@ export function getServicesSummary(list: Service[]) {
 // Clientes y proyectos
 
 /** La empresa del servicio es la de su contacto. */
-export function getServiceCompany({ clientId }: Pick<Service, "clientId">) {
+export function getServiceCompany({
+  clientId,
+}: Pick<SampleService, "clientId">) {
   return getProjectCompany({ clientId });
 }
 
-export function findServiceClient({ clientId }: Pick<Service, "clientId">) {
+export function findServiceClient({
+  clientId,
+}: Pick<SampleService, "clientId">) {
   return findProjectClient(clientId);
 }
 
@@ -200,19 +204,23 @@ export function getCompanyProjects(clientId: string) {
   return projects.filter((project) => contactIds.includes(project.clientId));
 }
 
-export function getServiceProject({ projectId }: Pick<Service, "projectId">) {
+export function getServiceProject({
+  projectId,
+}: Pick<SampleService, "projectId">) {
   return projectId ? findProjectById(projectId) : undefined;
 }
 
 /** Empresas con servicios, en orden alfabético. */
-export function getServiceCompanies(list: Service[]) {
+export function getServiceCompanies(list: SampleService[]) {
   return [...new Set(list.map(getServiceCompany))]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, "es"));
 }
 
 /** Servicios no cancelados de la misma empresa, sin el propio. */
-export function getOtherServices(service: Pick<Service, "id" | "clientId">) {
+export function getOtherServices(
+  service: Pick<SampleService, "id" | "clientId">,
+) {
   const company = getServiceCompany(service);
   return services.filter(
     (other) =>
@@ -237,7 +245,7 @@ function getStatusOrder(status: ServiceStatus) {
 }
 
 /** Nombre, proveedor, contacto, empresa y código de proyecto, sin mayúsculas ni tildes. */
-export function matchesServiceSearch(service: Service, query: string) {
+export function matchesServiceSearch(service: SampleService, query: string) {
   const text = normalizeText(query);
   if (!text) return true;
   return normalizeText(
@@ -252,10 +260,13 @@ export function matchesServiceSearch(service: Service, query: string) {
 }
 
 export function sortServices(
-  list: Service[],
+  list: SampleService[],
   { key, direction }: ServicesSort,
 ) {
-  const compare: Record<ServiceSortKey, (a: Service, b: Service) => number> = {
+  const compare: Record<
+    ServiceSortKey,
+    (a: SampleService, b: SampleService) => number
+  > = {
     name: (a, b) => a.name.localeCompare(b.name, "es"),
     company: (a, b) =>
       getServiceCompany(a).localeCompare(getServiceCompany(b), "es"),
@@ -297,7 +308,7 @@ export function getSinceText(today: string, createdDaysAgo: number) {
 
 // Cobros
 
-export function getChargesSummary(charges: ServiceCharge[]) {
+export function getChargesSummary(charges: SampleServiceCharge[]) {
   const paid = charges.filter(({ paidDay }) => paidDay !== null);
   const pending = charges.filter(({ paidDay }) => paidDay === null);
   const collected = paid.reduce((sum, { amount }) => sum + amount, 0);
@@ -395,7 +406,7 @@ export function getNewServiceValues(
 
 /** Valores de edición de un servicio guardado; `today` fija los desfases. */
 export function toServiceFormValues(
-  service: Service,
+  service: SampleService,
   today: string,
 ): ServiceFormValues {
   const renewDate = addDays(today, service.renewInDays);

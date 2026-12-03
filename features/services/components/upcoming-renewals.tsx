@@ -1,6 +1,6 @@
 import { ClockIcon } from "@/components/icons";
 import { RENEWAL_URGENT_DAYS } from "@/features/services/constants";
-import type { Service } from "@/features/services/types/service";
+import type { SampleService } from "@/features/services/types/service";
 import {
   formatCLP,
   getServiceCompany,
@@ -12,8 +12,8 @@ export function UpcomingRenewals({
   services,
   onRenew,
 }: {
-  services: Service[];
-  onRenew: (service: Service) => void;
+  services: SampleService[];
+  onRenew: (service: SampleService) => void;
 }) {
   const upcoming = getUpcomingRenewals(services);
   if (upcoming.length === 0) return null;

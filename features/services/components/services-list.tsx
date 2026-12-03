@@ -10,7 +10,10 @@ import { ServicesSummary } from "@/features/services/components/services-summary
 import { ServicesTable } from "@/features/services/components/services-table";
 import { UpcomingRenewals } from "@/features/services/components/upcoming-renewals";
 import { SERVICE_TYPES } from "@/features/services/constants";
-import type { Service, ServiceType } from "@/features/services/types/service";
+import type {
+  SampleService,
+  ServiceType,
+} from "@/features/services/types/service";
 import {
   type ServicesSort,
   getServiceCompanies,
@@ -28,14 +31,14 @@ const TYPE_TABS: TypeTab[] = [
 ];
 
 /** Activity conserva filtros, orden y renovaciones al volver al listado. */
-export function ServicesList({ services }: { services: Service[] }) {
+export function ServicesList({ services }: { services: SampleService[] }) {
   const today = useToday();
   const searchId = useId();
   const companyId = useId();
   const cancelledId = useId();
   const [list, setList] = useState(services);
   // "Deshacer" solo vuelve atrás el último cambio.
-  const [undoList, setUndoList] = useState<Service[] | null>(null);
+  const [undoList, setUndoList] = useState<SampleService[] | null>(null);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [typeTab, setTypeTab] = useState<TypeTab>("Todos");
@@ -76,7 +79,7 @@ export function ServicesList({ services }: { services: Service[] }) {
 
   const currentDay = today;
 
-  function renew(service: Service) {
+  function renew(service: SampleService) {
     const renewed = renewService(service);
     setUndoList(list);
     setList(list.map((other) => (other.id === service.id ? renewed : other)));

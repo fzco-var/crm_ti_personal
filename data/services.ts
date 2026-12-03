@@ -1,4 +1,4 @@
-import type { Service } from "@/features/services/types/service";
+import type { SampleService } from "@/features/services/types/service";
 
 // Valores comunes de los servicios de ejemplo sin más datos.
 const DEFAULTS = {
@@ -8,10 +8,10 @@ const DEFAULTS = {
   endInDays: null,
   cancelReason: "",
   charges: [],
-} satisfies Partial<Service>;
+} satisfies Partial<SampleService>;
 
 // Datos de ejemplo, ficticios: se retiran al conectar la base.
-export const services: Service[] = [
+export const services: SampleService[] = [
   {
     ...DEFAULTS,
     id: "9553dd05-8ca2-46ab-9ada-e26a71fce511",

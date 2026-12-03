@@ -12,7 +12,10 @@ import {
   WarningIcon,
 } from "@/components/icons";
 import { ServiceStatusBadge } from "@/features/services/components/service-status-badge";
-import type { Service, ServiceType } from "@/features/services/types/service";
+import type {
+  SampleService,
+  ServiceType,
+} from "@/features/services/types/service";
 import {
   type ServiceSortKey,
   type ServicesSort,
@@ -55,7 +58,7 @@ export function ServicesTable({
   today,
   onSortChange,
 }: {
-  services: Service[];
+  services: SampleService[];
   sort: ServicesSort;
   today: string | null;
   onSortChange: (sort: ServicesSort) => void;
@@ -134,7 +137,7 @@ function ServiceRow({
   service,
   today,
 }: {
-  service: Service;
+  service: SampleService;
   today: string | null;
 }) {
   const TypeIcon = TYPE_ICONS[service.type];

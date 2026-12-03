@@ -1,4 +1,4 @@
-import type { Service } from "@/features/services/types/service";
+import type { SampleService } from "@/features/services/types/service";
 import { formatCLP, getServicesSummary } from "@/features/services/utils";
 
 function plural(count: number, singular: string, pluralForm: string) {
@@ -13,7 +13,7 @@ function getManualText(count: number) {
 }
 
 /** Indicadores del listado; solo cuentan los servicios activos. */
-export function ServicesSummary({ services }: { services: Service[] }) {
+export function ServicesSummary({ services }: { services: SampleService[] }) {
   const summary = getServicesSummary(services);
 
   return (

@@ -7,14 +7,16 @@ export type ServiceStatus = "Activo" | "En pausa" | "Cancelado";
 export type ServicePeriod = "mes" | "año";
 export type ServiceNoticeDays = 3 | 7 | 15 | 30;
 
-export interface ServiceCharge {
+// Cobro de data/services.ts: solo el seed.
+export interface SampleServiceCharge {
   monthsAgo: number; // 0 es el mes en curso
   amount: number; // CLP cobrado al cliente ese periodo
   cost: number; // CLP pagado al proveedor ese periodo
   paidDay: number | null; // día del mes en que pagó; null es pendiente
 }
 
-export interface Service {
+// Servicio de data/services.ts, con desfases: solo el seed.
+export interface SampleService {
   id: string; // UUID
   name: string;
   type: ServiceType;
@@ -32,7 +34,7 @@ export interface Service {
   createdDaysAgo: number;
   endInDays: number | null; // último día; solo si está "Cancelado"
   cancelReason: string; // puede ser ""
-  charges: ServiceCharge[]; // del más reciente al más antiguo
+  charges: SampleServiceCharge[]; // del más reciente al más antiguo
 }
 
 // Valores editables; el alta admite `clientId` vacío.

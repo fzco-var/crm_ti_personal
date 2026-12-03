@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { TONE_CLASSES } from "@/components/tone";
-import type { ServiceCharge } from "@/features/services/types/service";
+import type { SampleServiceCharge } from "@/features/services/types/service";
 import {
   formatCLP,
   getChargePeriod,
@@ -26,12 +26,12 @@ export function ServiceCharges({
   disabled,
   onMarkPaid,
 }: {
-  charges: ServiceCharge[];
+  charges: SampleServiceCharge[];
   /** `monthsAgo` de los cobros marcados como pagados en esta visita. */
   paidToday: number[];
   today: string;
   disabled?: boolean;
-  onMarkPaid: (charge: ServiceCharge) => void;
+  onMarkPaid: (charge: SampleServiceCharge) => void;
 }) {
   const id = useId();
   const { pendingCount, pendingAmount } = getChargesSummary(charges);

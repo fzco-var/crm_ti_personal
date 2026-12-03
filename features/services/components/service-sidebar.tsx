@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useId } from "react";
 import { services } from "@/data/services";
 import type {
-  Service,
-  ServiceCharge,
+  SampleService,
+  SampleServiceCharge,
   ServiceFormValues,
 } from "@/features/services/types/service";
 import {
@@ -25,10 +25,10 @@ export function ServiceSidebar({
   original,
   charges,
 }: {
-  service: Service;
+  service: SampleService;
   values: ServiceFormValues;
   original: ServiceFormValues;
-  charges: ServiceCharge[];
+  charges: SampleServiceCharge[];
 }) {
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
@@ -39,7 +39,7 @@ export function ServiceSidebar({
   );
 }
 
-function ChargesSummary({ charges }: { charges: ServiceCharge[] }) {
+function ChargesSummary({ charges }: { charges: SampleServiceCharge[] }) {
   const id = useId();
   const { collected, providerCost, profit } = getChargesSummary(charges);
 
@@ -74,7 +74,7 @@ function RevenueImpact({
   values,
   original,
 }: {
-  service: Service;
+  service: SampleService;
   values: ServiceFormValues;
   original: ServiceFormValues;
 }) {
@@ -116,7 +116,7 @@ function RevenueImpact({
   );
 }
 
-function OtherServices({ service }: { service: Service }) {
+function OtherServices({ service }: { service: SampleService }) {
   const id = useId();
   const others = getOtherServices(service);
 

@@ -29,8 +29,8 @@ import {
   SERVICE_STATUS_TONES,
 } from "@/features/services/constants";
 import type {
-  Service,
-  ServiceCharge,
+  SampleService,
+  SampleServiceCharge,
   ServiceFormValues,
   ServiceStatus,
 } from "@/features/services/types/service";
@@ -133,7 +133,7 @@ function getSaveNotice(
  * `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás.
  * Las fechas dependen del día del navegador: sin él, no hay formulario.
  */
-export function ServiceEditForm({ service }: { service: Service }) {
+export function ServiceEditForm({ service }: { service: SampleService }) {
   const { bfcacheId } = useRouter();
   const today = useToday();
 
@@ -149,7 +149,13 @@ export function ServiceEditForm({ service }: { service: Service }) {
   return <EditForm key={bfcacheId} service={service} today={today} />;
 }
 
-function EditForm({ service, today }: { service: Service; today: string }) {
+function EditForm({
+  service,
+  today,
+}: {
+  service: SampleService;
+  today: string;
+}) {
   const [original, setOriginal] = useState(() =>
     toServiceFormValues(service, today),
   );
@@ -200,7 +206,7 @@ function EditForm({ service, today }: { service: Service; today: string }) {
     setTried(false);
   }
 
-  function markPaid(charge: ServiceCharge) {
+  function markPaid(charge: SampleServiceCharge) {
     const paidDay = Number(today.slice(8));
     setCharges(
       charges.map((other) =>
