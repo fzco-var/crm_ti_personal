@@ -16,9 +16,13 @@ import { ServiceChargeFields } from "@/features/services/components/service-char
 import {
   markChargePaid,
   unmarkChargePaid,
+  updateCharge,
   updateService,
 } from "@/features/services/actions";
-import { ServiceCharges } from "@/features/services/components/service-charges";
+import {
+  ServiceCharges,
+  type ChargeUpdateResult,
+} from "@/features/services/components/service-charges";
 import { ServiceDangerZone } from "@/features/services/components/service-danger-zone";
 import { ServiceDataFields } from "@/features/services/components/service-data-fields";
 import {
@@ -324,6 +328,26 @@ function EditForm({
     });
   }
 
+  /**
+   * Guarda monto y costo de un cobro. Devuelve los errores de campo a la fila;
+   * `formError` se muestra arriba y la fila sigue abierta.
+   */
+  async function editCharge(
+    charge: ServiceCharge,
+    amount: number,
+    chargeCost: number,
+  ): Promise<ChargeUpdateResult> {
+    setChargeError("");
+    const result = await updateCharge({ id: charge.id, amount, chargeCost });
+    if (!result.ok) {
+      setChargeError(result.formError ?? "");
+      return { ok: false, fieldErrors: result.fieldErrors };
+    }
+    if (result.charge) applyCharge(result.charge, result.entries ?? []);
+    setNotice(`Cobro de ${formatMonth(charge.period)} actualizado.`);
+    return { ok: true };
+  }
+
   /** Sin persistencia: bloquea la pantalla y enlaza al listado. */
   function deleteService() {
     setDeleted(true);
@@ -509,6 +533,7 @@ function EditForm({
             disabled={deleted || chargePending}
             onMarkPaid={markPaid}
             onUnmarkPaid={unmarkPaid}
+            onUpdateCharge={editCharge}
           />
           <ServiceDangerZone disabled={deleted} onDelete={deleteService} />
         </div>

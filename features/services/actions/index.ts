@@ -17,11 +17,13 @@ import {
   createServiceSchema,
   getServiceFieldErrors,
   hasServiceFieldErrors,
+  chargeAmountsSchema,
   chargeIdSchema,
   chargePaidSchema,
   serviceIdSchema,
   serviceRenewalSchema,
   updateServiceSchema,
+  type ChargeAmountsInput,
   type ChargePaidInput,
   type CreateServiceInput,
   type ServiceRenewalInput,
@@ -34,6 +36,7 @@ import type {
   ServiceActivityAction,
 } from "@/features/services/types/service";
 import {
+  formatCLP,
   formatMonth,
   getChangedFields,
   getNextRenewal,
@@ -578,6 +581,68 @@ export async function unmarkChargePaid(
     });
   } catch (error) {
     return handleWriteError("unmarkChargePaid", error, CHARGE_GONE);
+  }
+
+  if (result.ok && result.entries?.length) {
+    revalidatePath("/services", "layout");
+  }
+  return result;
+}
+
+/**
+ * Guarda monto y costo del cobro y escribe `charge_edited`, que solo nombra
+ * lo que cambió. Si nada cambió, devuelve el cobro sin escribir.
+ */
+export async function updateCharge(
+  input: ChargeAmountsInput,
+): Promise<ServiceActionResult> {
+  const parsed = chargeAmountsSchema.safeParse(input);
+  if (!parsed.success) {
+    const { amount, chargeCost, ...rest } = getServiceFieldErrors(parsed.error);
+    // Un `id` inválido o una clave de más solo llegan manipulando la llamada.
+    return hasServiceFieldErrors(rest) || (!amount && !chargeCost)
+      ? { ok: false, formError: SAVE_ERROR }
+      : {
+          ok: false,
+          fieldErrors: {
+            ...(amount ? { amount } : {}),
+            ...(chargeCost ? { chargeCost } : {}),
+          },
+        };
+  }
+  const { id, amount, chargeCost } = parsed.data;
+
+  let result: ServiceActionResult;
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await findCharge(tx, id);
+      if (row.amount === amount && row.cost === chargeCost) {
+        return { ok: true, charge: toServiceCharge(row), entries: [] };
+      }
+      const updated = await tx.service_charge.update({
+        where: { id_charge: id },
+        data: { amount, cost: chargeCost },
+        select: SERVICE_CHARGE_SELECT,
+      });
+      const charge = toServiceCharge(updated);
+      const parts = [
+        row.amount !== amount
+          ? `${formatCLP(row.amount)} → ${formatCLP(amount)}`
+          : "",
+        row.cost !== chargeCost
+          ? `costo ${formatCLP(row.cost)} → ${formatCLP(chargeCost)}`
+          : "",
+      ].filter(Boolean);
+      const entries = await createEntries(tx, row.id_services, [
+        {
+          action: "charge_edited",
+          text: `Cobro de ${formatMonth(charge.period)} corregido: ${parts.join(" · ")}`,
+        },
+      ]);
+      return { ok: true, charge, entries };
+    });
+  } catch (error) {
+    return handleWriteError("updateCharge", error, CHARGE_GONE);
   }
 
   if (result.ok && result.entries?.length) {
