@@ -279,6 +279,29 @@ export function getOtherServices(
   );
 }
 
+/**
+ * Un servicio no cancelado de la misma empresa con el mismo nombre, sin
+ * mayúsculas ni tildes. Sin contacto, no busca.
+ */
+export function findDuplicateService(
+  clients: Client[],
+  services: Service[],
+  name: string,
+  clientId: string,
+  excludeId = "",
+) {
+  const company = getServiceCompany(clients, { clientId });
+  const text = normalizeText(name.trim());
+  if (!company || !text) return undefined;
+  return services.find(
+    (service) =>
+      service.id !== excludeId &&
+      service.status !== "Cancelado" &&
+      getServiceCompany(clients, service) === company &&
+      normalizeText(service.name) === text,
+  );
+}
+
 // Listado
 
 export type ServiceSortKey =

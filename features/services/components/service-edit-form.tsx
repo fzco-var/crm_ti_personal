@@ -127,6 +127,8 @@ interface EditFormProps {
   services: Service[];
   projects: Project[];
   clients: Client[];
+  /** Viene del alta (`?created=1`): muestra "Servicio «…» creado.". */
+  created?: boolean;
 }
 
 export function ServiceEditForm(props: EditFormProps) {
@@ -151,12 +153,17 @@ function EditForm({
   services,
   projects,
   clients,
+  created = false,
   today,
 }: EditFormProps & { today: string }) {
   const [original, setOriginal] = useState(() => toServiceFormValues(service));
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
-  const [notice, setNotice] = useState("");
+  // El aviso del alta se cierra al cambiar cualquier campo.
+  const [notice, setNotice] = useState(() =>
+    created ? `Servicio «${service.name}» creado.` : "",
+  );
+  const [createdNotice, setCreatedNotice] = useState(created);
   // Los cobros no forman parte del formulario: "Marcar pagado" actúa al instante.
   const [charges, setCharges] = useState(service.charges);
   // Los `id` de los cobros marcados como pagados en esta visita.
@@ -172,6 +179,10 @@ function EditForm({
 
   function change(patch: Partial<ServiceFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
+    if (createdNotice) {
+      setCreatedNotice(false);
+      setNotice("");
+    }
   }
 
   /** Al cancelar, el último día propuesto es la renovación. */

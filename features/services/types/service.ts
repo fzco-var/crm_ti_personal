@@ -1,3 +1,5 @@
+import type { ServiceFieldErrors } from "@/features/services/schemas";
+
 export type ServiceType =
   | "Mantención"
   | "Hosting e infraestructura"
@@ -57,6 +59,19 @@ export interface ServiceActivity {
   text: string; // "Servicio cancelado · motivo: …"
   createdAt: string; // ISO 8601
 }
+
+// Resultado de las acciones de features/services/actions/index.ts. `fieldErrors`
+// lleva códigos que traduce cada formulario; `formError`, un texto listo para
+// mostrar.
+export type ServiceActionResult =
+  | {
+      ok: true;
+      service?: Service;
+      charge?: ServiceCharge;
+      entries?: ServiceActivity[];
+      previousRenewDate?: string;
+    }
+  | { ok: false; fieldErrors?: ServiceFieldErrors; formError?: string };
 
 // Cobro de data/services.ts: solo el seed.
 export interface SampleServiceCharge {
