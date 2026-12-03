@@ -8,26 +8,21 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
 import { services } from "@/data/services";
-import {
-  ServiceChargeFields,
-  type ServiceChargeErrors,
-} from "@/features/services/components/service-charge-fields";
-import {
-  ServiceDataFields,
-  type ServiceDataErrors,
-} from "@/features/services/components/service-data-fields";
+import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
+import { ServiceDataFields } from "@/features/services/components/service-data-fields";
+import { translateServiceErrors } from "@/features/services/components/service-errors";
 import { ServiceNotesField } from "@/features/services/components/service-notes-field";
 import { ServicePreview } from "@/features/services/components/service-preview";
-import {
-  ServiceRenewalFields,
-  type ServiceRenewalErrors,
-} from "@/features/services/components/service-renewal-fields";
+import { ServiceRenewalFields } from "@/features/services/components/service-renewal-fields";
 import { ServiceTypeFields } from "@/features/services/components/service-type-fields";
+import {
+  hasServiceFieldErrors,
+  validateCreateService,
+  type ServiceFieldErrors,
+} from "@/features/services/schemas";
 import type { ServiceFormValues } from "@/features/services/types/service";
 import {
   formatCLP,
-  getFormProvider,
-  getInvalidCreateFields,
   getMonthlyContribution,
   getMonthlyRevenue,
   getNewServiceValues,
@@ -55,41 +50,19 @@ export function ServiceCreateForm() {
   return <CreateForm key={bfcacheId} today={today} />;
 }
 
-type CreateErrors = ServiceDataErrors &
-  ServiceChargeErrors &
-  ServiceRenewalErrors;
-
 // El ingreso mensual de los servicios de ejemplo, sin los guardados en el alta.
 const BASE_REVENUE = getMonthlyRevenue(services);
 
-/**
- * Los campos vacíos se marcan al primer intento; la renovación pasada, al
- * momento.
- */
-function getErrors(
+/** Los códigos de `createServiceSchema` y la renovación pasada. */
+function getCodes(
   values: ServiceFormValues,
-  tried: boolean,
   today: string,
-): CreateErrors {
-  const errors: CreateErrors = {};
-  if (tried && !values.name.trim()) {
-    errors.name = "Ponle un nombre al servicio.";
+): ServiceFieldErrors {
+  const codes = validateCreateService(values);
+  if (!codes.renewDate && isPastRenewal(values.renewDate, today)) {
+    codes.renewDate = "past";
   }
-  if (tried && !getFormProvider(values).trim()) {
-    errors.provider = "Indica el proveedor.";
-  }
-  if (tried && !values.clientId) {
-    errors.clientId = "Elige a qué cliente se le cobra.";
-  }
-  if (tried && values.charge <= 0) {
-    errors.charge = "Indica cuánto cobras.";
-  }
-  if (isPastRenewal(values.renewDate, today)) {
-    errors.renewDate = "La fecha ya pasó: usa la próxima renovación.";
-  } else if (tried && !values.renewDate) {
-    errors.renewDate = "Indica la fecha.";
-  }
-  return errors;
+  return codes;
 }
 
 function CreateForm({ today }: { today: string }) {
@@ -101,8 +74,9 @@ function CreateForm({ today }: { today: string }) {
   // Lo que suman al mes los servicios guardados con "Guardar y agregar otro".
   const [addedRevenue, setAddedRevenue] = useState(0);
 
-  const errors = getErrors(values, tried, today);
-  const isValid = getInvalidCreateFields(values, today).length === 0;
+  const codes = getCodes(values, today);
+  const errors = translateServiceErrors(codes, { mode: "create", tried });
+  const isValid = !hasServiceFieldErrors(codes);
 
   function change(changes: Partial<ServiceFormValues>) {
     setValues((current) => ({ ...current, ...changes }));
@@ -208,6 +182,7 @@ function CreateForm({ today }: { today: string }) {
           />
           <ServiceNotesField
             notes={values.notes}
+            error={errors.notes}
             onChange={(notes) => change({ notes })}
           />
         </div>

@@ -4,7 +4,10 @@ import { useId } from "react";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { MoneyField } from "@/features/services/components/money-field";
 import { SERVICE_PERIODS } from "@/features/services/constants";
-import type { ServiceFormValues } from "@/features/services/types/service";
+import type {
+  ServiceFormErrors,
+  ServiceFormValues,
+} from "@/features/services/types/service";
 import {
   formatCLP,
   formatPercentDelta,
@@ -15,8 +18,6 @@ import {
 } from "@/features/services/utils";
 import { formatDate } from "@/features/tickets/utils";
 
-export type ServiceChargeErrors = Partial<Record<"charge", string>>;
-
 /** Periodicidad, cobro, costo y margen. */
 export function ServiceChargeFields({
   values,
@@ -26,7 +27,7 @@ export function ServiceChargeFields({
   disabled,
 }: {
   values: ServiceFormValues;
-  errors: ServiceChargeErrors;
+  errors: ServiceFormErrors;
   onChange: (changes: Partial<ServiceFormValues>) => void;
   /** Valores guardados. Solo en la edición: marca los cambios. */
   original?: ServiceFormValues;
@@ -65,6 +66,7 @@ export function ServiceChargeFields({
           label="Te cuesta a ti"
           value={values.cost}
           suffix={suffix}
+          error={errors.cost}
           modified={original && values.cost !== original.cost}
           disabled={disabled}
           onChange={(cost) => onChange({ cost })}

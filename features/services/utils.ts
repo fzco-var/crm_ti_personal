@@ -323,40 +323,11 @@ export function getChargesSummary(charges: SampleServiceCharge[]) {
   };
 }
 
-// Validación
-
-export type ServiceField =
-  "name" | "provider" | "clientId" | "charge" | "renewDate";
+// Validación: los campos los comprueban los esquemas de `schemas.ts`.
 
 /** `today` es nula durante el prerender. */
 export function isPastRenewal(renewDate: string, today: string | null) {
   return isPastDate(renewDate, today);
-}
-
-/** Alta: nombre, proveedor, cliente, cobro y renovación desde hoy. */
-export function getInvalidCreateFields(
-  values: ServiceFormValues,
-  today: string | null,
-) {
-  const isValid: Record<ServiceField, boolean> = {
-    name: Boolean(values.name.trim()),
-    provider: Boolean(getFormProvider(values).trim()),
-    clientId: Boolean(values.clientId),
-    charge: values.charge > 0,
-    renewDate:
-      Boolean(values.renewDate) && !isPastRenewal(values.renewDate, today),
-  };
-  return (Object.keys(isValid) as ServiceField[]).filter(
-    (field) => !isValid[field],
-  );
-}
-
-/** Edición: solo nombre y cobro. */
-export function getInvalidEditFields(values: ServiceFormValues) {
-  const invalid: ServiceField[] = [];
-  if (!values.name.trim()) invalid.push("name");
-  if (values.charge <= 0) invalid.push("charge");
-  return invalid;
 }
 
 /** `password:`, `contraseña=`, `token:`, `secret:`, `api_key:`… */

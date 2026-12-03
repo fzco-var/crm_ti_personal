@@ -37,6 +37,13 @@ export interface SampleService {
   charges: SampleServiceCharge[]; // del más reciente al más antiguo
 }
 
+// Campos con error: los del formulario y los de la fila editable de un cobro.
+export type ServiceErrorField =
+  keyof ServiceFormValues | "amount" | "chargeCost";
+
+// Textos de error ya traducidos, por campo.
+export type ServiceFormErrors = Partial<Record<ServiceErrorField, string>>;
+
 // Valores editables; el alta admite `clientId` vacío.
 export interface ServiceFormValues {
   name: string;

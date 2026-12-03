@@ -1,18 +1,21 @@
 "use client";
 
 import { useId } from "react";
-import { FieldLabel } from "@/components/form-field";
+import { FieldError, FieldLabel } from "@/components/form-field";
 import { LockIcon } from "@/components/icons";
+import { SERVICE_MAX_LENGTH } from "@/features/services/constants";
 import { looksLikeSecret } from "@/features/services/utils";
 
 /** El aviso de contraseña no impide guardar. */
 export function ServiceNotesField({
   notes,
+  error,
   onChange,
   original,
   disabled,
 }: {
   notes: string;
+  error?: string;
   onChange: (notes: string) => void;
   /** Notas guardadas. Solo en la edición: marca el cambio. */
   original?: string;
@@ -43,11 +46,14 @@ export function ServiceNotesField({
         rows={3}
         className="crm-textarea"
         placeholder="Qué incluye, cuenta del proveedor, dónde está la factura…"
+        maxLength={SERVICE_MAX_LENGTH.notes}
         value={notes}
         disabled={disabled}
-        aria-describedby={`${id}-hint`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error ${id}-hint` : `${id}-hint`}
         onChange={(event) => onChange(event.target.value)}
       />
+      <FieldError id={`${id}-error`}>{error}</FieldError>
       <span
         id={`${id}-hint`}
         className="flex items-start gap-2 text-compact leading-[1.45] text-ink-muted"

@@ -5,39 +5,39 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { FieldLabel } from "@/components/form-field";
+import { FieldError, FieldLabel } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
-import {
-  ServiceChargeFields,
-  type ServiceChargeErrors,
-} from "@/features/services/components/service-charge-fields";
+import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
 import { ServiceCharges } from "@/features/services/components/service-charges";
 import { ServiceDangerZone } from "@/features/services/components/service-danger-zone";
-import {
-  ServiceDataFields,
-  type ServiceDataErrors,
-} from "@/features/services/components/service-data-fields";
+import { ServiceDataFields } from "@/features/services/components/service-data-fields";
+import { translateServiceErrors } from "@/features/services/components/service-errors";
 import { ServiceNotesField } from "@/features/services/components/service-notes-field";
 import { ServiceRenewalFields } from "@/features/services/components/service-renewal-fields";
 import { ServiceSidebar } from "@/features/services/components/service-sidebar";
 import { ServiceStatusBadge } from "@/features/services/components/service-status-badge";
 import {
+  SERVICE_MAX_LENGTH,
   SERVICE_STATUSES,
   SERVICE_STATUS_TONES,
 } from "@/features/services/constants";
+import {
+  hasServiceFieldErrors,
+  validateUpdateService,
+} from "@/features/services/schemas";
 import type {
   SampleService,
   SampleServiceCharge,
+  ServiceFormErrors,
   ServiceFormValues,
   ServiceStatus,
 } from "@/features/services/types/service";
 import {
   formatCLP,
   getChargePeriod,
-  getInvalidEditFields,
   getServiceCompany,
   getSinceText,
   toMonthly,
@@ -94,21 +94,6 @@ function getChanges(values: ServiceFormValues, original: ServiceFormValues) {
         ? `estado (${original.status} → ${values.status})`
         : label,
   );
-}
-
-/** Nombre y cobro se marcan al intentar guardar. */
-function getErrors(
-  values: ServiceFormValues,
-  tried: boolean,
-): ServiceDataErrors & ServiceChargeErrors {
-  const errors: ServiceDataErrors & ServiceChargeErrors = {};
-  if (tried && !values.name.trim()) {
-    errors.name = "El nombre no puede quedar vacío.";
-  }
-  if (tried && values.charge <= 0) {
-    errors.charge = "El cobro debe ser mayor a 0.";
-  }
-  return errors;
 }
 
 /** Aviso al guardar: cancelación, nuevo cobro o la cantidad de cambios. */
@@ -168,8 +153,9 @@ function EditForm({
   const [deleted, setDeleted] = useState(false);
 
   const changes = getChanges(values, original);
-  const errors = getErrors(values, tried);
-  const isValid = getInvalidEditFields(values).length === 0;
+  const codes = validateUpdateService(service.id, values);
+  const errors = translateServiceErrors(codes, { mode: "edit", tried });
+  const isValid = !hasServiceFieldErrors(codes);
   const company = getServiceCompany(service);
 
   function change(patch: Partial<ServiceFormValues>) {
@@ -340,6 +326,7 @@ function EditForm({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <StatusSection
             values={values}
+            errors={errors}
             original={original}
             disabled={deleted}
             onStatusChange={changeStatus}
@@ -361,7 +348,7 @@ function EditForm({
           />
           <ServiceRenewalFields
             values={values}
-            errors={{}}
+            errors={errors}
             today={today}
             original={original}
             disabled={deleted}
@@ -369,6 +356,7 @@ function EditForm({
           />
           <ServiceNotesField
             notes={values.notes}
+            error={errors.notes}
             original={original.notes}
             disabled={deleted}
             onChange={(notes) => change({ notes })}
@@ -396,12 +384,14 @@ function EditForm({
 /** Estado, caja de baja al cancelar y aviso al pausar. */
 function StatusSection({
   values,
+  errors,
   original,
   disabled,
   onStatusChange,
   onChange,
 }: {
   values: ServiceFormValues;
+  errors: ServiceFormErrors;
   original: ServiceFormValues;
   disabled: boolean;
   onStatusChange: (status: ServiceStatus) => void;
@@ -466,8 +456,13 @@ function StatusSection({
                 className="crm-field h-[42px] px-3 font-mono text-compact"
                 value={values.endDate}
                 disabled={disabled}
+                aria-invalid={errors.endDate ? true : undefined}
+                aria-describedby={
+                  errors.endDate ? `${id}-end-error` : undefined
+                }
                 onChange={(event) => onChange({ endDate: event.target.value })}
               />
+              <FieldError id={`${id}-end-error`}>{errors.endDate}</FieldError>
             </div>
             <div className="flex flex-col gap-1.5">
               <FieldLabel
@@ -483,12 +478,20 @@ function StatusSection({
                 autoComplete="off"
                 className="crm-field h-[42px] px-3 text-compact"
                 placeholder="Ej. El cliente migró a su propio servidor"
+                maxLength={SERVICE_MAX_LENGTH.cancelReason}
                 value={values.cancelReason}
                 disabled={disabled}
+                aria-invalid={errors.cancelReason ? true : undefined}
+                aria-describedby={
+                  errors.cancelReason ? `${id}-reason-error` : undefined
+                }
                 onChange={(event) =>
                   onChange({ cancelReason: event.target.value })
                 }
               />
+              <FieldError id={`${id}-reason-error`}>
+                {errors.cancelReason}
+              </FieldError>
             </div>
           </div>
         </div>

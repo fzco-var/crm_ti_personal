@@ -3,13 +3,15 @@
 import { useId } from "react";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { clients } from "@/data/clients";
-import { SERVICE_TYPES } from "@/features/services/constants";
-import type { ServiceFormValues } from "@/features/services/types/service";
+import {
+  SERVICE_MAX_LENGTH,
+  SERVICE_TYPES,
+} from "@/features/services/constants";
+import type {
+  ServiceFormErrors,
+  ServiceFormValues,
+} from "@/features/services/types/service";
 import { getCompanyProjects, getFormProvider } from "@/features/services/utils";
-
-export type ServiceDataErrors = Partial<
-  Record<"name" | "provider" | "clientId", string>
->;
 
 // Contactos agrupados por empresa, como en el alta de proyectos.
 const CLIENT_GROUPS = Object.entries(
@@ -18,7 +20,7 @@ const CLIENT_GROUPS = Object.entries(
 
 interface ServiceDataFieldsProps {
   values: ServiceFormValues;
-  errors: ServiceDataErrors;
+  errors: ServiceFormErrors;
   onChange: (changes: Partial<ServiceFormValues>) => void;
   /** Valores guardados. Solo en la edición: oculta el cliente y marca los cambios. */
   original?: ServiceFormValues;
@@ -48,6 +50,7 @@ export function ServiceDataFields({
       <TextField
         label="Nombre del servicio"
         placeholder={original ? undefined : namePlaceholder}
+        maxLength={SERVICE_MAX_LENGTH.name}
         value={values.name}
         error={errors.name}
         modified={original && values.name !== original.name}
@@ -64,6 +67,7 @@ export function ServiceDataFields({
               : "Ej. Vercel, DigitalOcean, NIC Chile"
           }
           className={`crm-field ${isMaintenance ? "border-line bg-surface-muted" : ""}`}
+          maxLength={SERVICE_MAX_LENGTH.provider}
           value={getFormProvider(values)}
           readOnly={isMaintenance}
           error={errors.provider}
@@ -81,6 +85,7 @@ export function ServiceDataFields({
         {original ? (
           <ProjectField
             values={values}
+            error={errors.projectId}
             original={original}
             disabled={disabled}
             onChange={onChange}
@@ -96,7 +101,12 @@ export function ServiceDataFields({
       </div>
 
       {!original && (
-        <ProjectField values={values} disabled={disabled} onChange={onChange} />
+        <ProjectField
+          values={values}
+          error={errors.projectId}
+          disabled={disabled}
+          onChange={onChange}
+        />
       )}
     </section>
   );
@@ -149,17 +159,23 @@ function ClientField({
 /** Proyectos de la empresa; en el alta, deshabilitado hasta elegir cliente. */
 function ProjectField({
   values,
+  error,
   original,
   disabled,
   onChange,
 }: {
   values: ServiceFormValues;
+  error?: string;
   original?: ServiceFormValues;
   disabled?: boolean;
   onChange: (changes: Partial<ServiceFormValues>) => void;
 }) {
   const id = useId();
   const hasClient = Boolean(values.clientId);
+  const hintId = original ? undefined : `${id}-hint`;
+  const describedBy =
+    [error ? `${id}-error` : "", hintId ?? ""].filter(Boolean).join(" ") ||
+    undefined;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -177,7 +193,8 @@ function ProjectField({
         className="crm-field px-3"
         value={values.projectId}
         disabled={disabled || !hasClient}
-        aria-describedby={original ? undefined : `${id}-hint`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
         onChange={(event) => onChange({ projectId: event.target.value })}
       >
         <option value="">
@@ -191,6 +208,7 @@ function ProjectField({
           </option>
         ))}
       </select>
+      <FieldError id={`${id}-error`}>{error}</FieldError>
       {!original && (
         <span id={`${id}-hint`} className="text-compact text-ink-muted">
           {hasClient
