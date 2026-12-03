@@ -74,7 +74,7 @@ export function ServiceChargeFields({
           disabled={disabled}
           onChange={(cost) => onChange({ cost })}
         >
-          {!original && (
+          {(!original || values.type === "Mantención") && (
             <span className="text-compact text-ink-muted">
               {values.type === "Mantención"
                 ? "Tu tiempo no cuenta como costo aquí; déjalo en 0."

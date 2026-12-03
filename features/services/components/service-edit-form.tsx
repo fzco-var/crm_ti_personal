@@ -26,6 +26,7 @@ import { ServiceNotesField } from "@/features/services/components/service-notes-
 import { ServiceRenewalFields } from "@/features/services/components/service-renewal-fields";
 import { ServiceSidebar } from "@/features/services/components/service-sidebar";
 import { ServiceStatusBadge } from "@/features/services/components/service-status-badge";
+import { ServiceTypeFields } from "@/features/services/components/service-type-fields";
 import {
   SERVICE_MAX_LENGTH,
   SERVICE_STATUSES,
@@ -410,6 +411,12 @@ function EditForm({
             original={original}
             disabled={deleted}
             onStatusChange={changeStatus}
+            onChange={change}
+          />
+          <ServiceTypeFields
+            values={values}
+            original={original}
+            disabled={deleted}
             onChange={change}
           />
           <ServiceDataFields
