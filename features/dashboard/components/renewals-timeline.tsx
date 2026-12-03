@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
+import type { Client } from "@/features/clients/types/client";
 import {
   DEFAULT_RENEWAL_RANGE,
   RENEWAL_RANGES,
@@ -28,10 +29,10 @@ function getFooter(count: number, manualCount: number, range: RenewalRange) {
   return `${renewals} en ${range} días · ${manual}`;
 }
 
-export function RenewalsTimeline() {
+export function RenewalsTimeline({ clients }: { clients: Client[] }) {
   const headingId = useId();
   const [range, setRange] = useState<RenewalRange>(DEFAULT_RENEWAL_RANGE);
-  const { list, manualCount } = getRenewals(range);
+  const { list, manualCount } = getRenewals(clients, range);
 
   return (
     <section aria-labelledby={headingId} className="crm-card gap-3.5 px-6 py-5">

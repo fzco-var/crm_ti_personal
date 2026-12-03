@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useToday } from "@/components/use-today";
+import { useNow, useToday } from "@/components/use-today";
+import type { Client } from "@/features/clients/types/client";
 import { ActiveProjects } from "@/features/dashboard/components/active-projects";
 import { AttentionList } from "@/features/dashboard/components/attention-list";
 import { DashboardHeader } from "@/features/dashboard/components/dashboard-header";
@@ -19,9 +20,21 @@ import {
   getRevenueByCompany,
   getTicketStatusCounts,
 } from "@/features/dashboard/utils";
+import type { Project } from "@/features/projects/types/project";
+import type { Ticket } from "@/features/tickets/types/ticket";
 
-function Dashboard() {
+interface DashboardViewProps {
+  /** `listClients()`: también los archivados. */
+  clients: Client[];
+  /** `listProjects()`: también los archivados, con hitos. */
+  projects: Project[];
+  /** `listTickets()`. */
+  tickets: Ticket[];
+}
+
+function Dashboard({ clients, projects, tickets }: DashboardViewProps) {
   const today = useToday();
+  const now = useNow();
   const hour = useCurrentHour();
   // Avisos marcados como resueltos; solo en esta visita.
   const [resolvedIds, setResolvedIds] = useState<string[]>([]);
@@ -32,7 +45,7 @@ function Dashboard() {
     );
   }
 
-  if (today === null || hour === null) {
+  if (today === null || now === null || hour === null) {
     return (
       <div className="crm-content">
         <p role="status" className="text-sm text-ink-muted">
@@ -42,7 +55,7 @@ function Dashboard() {
     );
   }
 
-  const attention = getAttentionItems();
+  const attention = getAttentionItems(clients, projects, tickets, today, now);
   const pendingCount = attention.items.filter(
     ({ id }) => !resolvedIds.includes(id),
   ).length;
@@ -50,7 +63,7 @@ function Dashboard() {
   return (
     <div className="crm-content">
       <DashboardHeader today={today} hour={hour} pendingCount={pendingCount} />
-      <DashboardKpis kpis={getDashboardKpis()} />
+      <DashboardKpis kpis={getDashboardKpis(projects, tickets, today)} />
       <AttentionList
         items={attention.items}
         moreCount={attention.moreCount}
@@ -58,20 +71,22 @@ function Dashboard() {
         onToggle={toggleResolved}
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-6">
-        <ActiveProjects projects={getActiveProjects()} />
-        <RevenueByCompany rows={getRevenueByCompany().rows} />
-        <OpenTickets
-          statusCounts={getTicketStatusCounts()}
-          recentTickets={getRecentTickets()}
+        <ActiveProjects
+          projects={getActiveProjects(clients, projects, today)}
         />
-        <RenewalsTimeline />
+        <RevenueByCompany rows={getRevenueByCompany(clients).rows} />
+        <OpenTickets
+          statusCounts={getTicketStatusCounts(tickets)}
+          recentTickets={getRecentTickets(projects, tickets, now)}
+        />
+        <RenewalsTimeline clients={clients} />
       </div>
     </div>
   );
 }
 
 /** `bfcacheId` reinicia las casillas y el selector al entrar por un enlace, no con atrás. */
-export function DashboardView() {
+export function DashboardView(props: DashboardViewProps) {
   const { bfcacheId } = useRouter();
-  return <Dashboard key={bfcacheId} />;
+  return <Dashboard key={bfcacheId} {...props} />;
 }

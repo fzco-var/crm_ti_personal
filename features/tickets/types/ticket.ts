@@ -54,7 +54,7 @@ export interface SampleTicketActivity {
   text: string; // puede ser ""
 }
 
-// Ticket de data/tickets.ts: el seed y el dashboard.
+// Ticket de data/tickets.ts: solo el seed.
 export interface SampleTicket {
   id: string; // UUID
   code: string; // "#T-1048"
