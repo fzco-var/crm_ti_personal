@@ -3,17 +3,33 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { formatProjectCode } from "@/features/projects/utils";
 import { OWN_PROVIDER } from "@/features/services/constants";
-import { SERVICE_SELECT, toService } from "@/features/services/queries";
+import {
+  SERVICE_ACTIVITY_SELECT,
+  SERVICE_SELECT,
+  toService,
+  toServiceActivity,
+} from "@/features/services/queries";
 import {
   createServiceSchema,
   getServiceFieldErrors,
   hasServiceFieldErrors,
+  updateServiceSchema,
   type CreateServiceInput,
   type ServiceFieldErrors,
   type ServiceFields,
+  type UpdateServiceInput,
 } from "@/features/services/schemas";
-import type { ServiceActionResult } from "@/features/services/types/service";
+import type {
+  ServiceActionResult,
+  ServiceActivityAction,
+} from "@/features/services/types/service";
+import {
+  getChangedFields,
+  getUpdateEntries,
+  toServiceFormValues,
+} from "@/features/services/utils";
 import { db } from "@/lib/db";
 import { normalizeText } from "@/lib/text";
 
@@ -21,6 +37,7 @@ import { normalizeText } from "@/lib/text";
 // sesión, así que solo se usan en local y en preview.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
+const SERVICE_GONE = "Este servicio ya no existe.";
 
 /**
  * Los errores de campo van como códigos. Uno sin campo (una clave de más o
@@ -50,10 +67,33 @@ class FieldErrorsThrown extends Error {
   }
 }
 
-/** Los errores de campo o el genérico, que se registra. */
-function handleWriteError(action: string, error: unknown): ServiceActionResult {
+/** Lanzado dentro de una transacción con un error sin campo, ya en texto. */
+class FormErrorThrown extends Error {
+  constructor(readonly formError: string) {
+    super("FormErrorThrown");
+  }
+}
+
+/**
+ * Los errores de campo, el registro desaparecido (también `P2025`, si se
+ * borró durante la transacción) o el genérico, que se registra.
+ */
+function handleWriteError(
+  action: string,
+  error: unknown,
+  goneError = SERVICE_GONE,
+): ServiceActionResult {
   if (error instanceof FieldErrorsThrown) {
     return { ok: false, fieldErrors: error.fieldErrors };
+  }
+  if (error instanceof FormErrorThrown) {
+    return { ok: false, formError: error.formError };
+  }
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2025"
+  ) {
+    return { ok: false, formError: goneError };
   }
   logError(action, error);
   return { ok: false, formError: SAVE_ERROR };
@@ -208,4 +248,157 @@ export async function createService(
   // Fuera del try: `redirect` lanza para navegar.
   if (!createAnother) redirect(`/services/${service.id}?created=1`);
   return { ok: true, service };
+}
+
+/**
+ * Escribe las entradas de un guardado con `created_at` decreciente de a un
+ * milisegundo, para que se muestren en su orden. Las devuelve en ese orden.
+ */
+async function createEntries(
+  tx: Prisma.TransactionClient,
+  serviceId: string,
+  entries: { action: ServiceActivityAction; text: string }[],
+) {
+  const now = Date.now();
+  const rows = [];
+  for (const [index, entry] of entries.entries()) {
+    rows.push(
+      await tx.service_activity.create({
+        data: {
+          id_services: serviceId,
+          action: entry.action,
+          text: entry.text,
+          created_at: new Date(now - index),
+        },
+        select: SERVICE_ACTIVITY_SELECT,
+      }),
+    );
+  }
+  return rows.map(toServiceActivity);
+}
+
+/**
+ * Compara con lo guardado y, si algo cambió, actualiza el servicio y escribe
+ * sus entradas en una transacción. Si nada cambió, devuelve el servicio sin
+ * escribir.
+ */
+export async function updateService(
+  input: UpdateServiceInput,
+): Promise<ServiceActionResult> {
+  const parsed = updateServiceSchema.safeParse(input);
+  if (!parsed.success) return invalid(getServiceFieldErrors(parsed.error));
+  const { id, endDate, cancelReason, ...values } = parsed.data;
+  const maintenance = values.type === "Mantención";
+  const next = {
+    ...values,
+    provider: maintenance ? OWN_PROVIDER : values.provider,
+    cost: maintenance ? 0 : values.cost,
+    endDate,
+    cancelReason,
+  };
+
+  let result: ServiceActionResult;
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.services.findUnique({
+        where: { id_services: id },
+        select: SERVICE_SELECT,
+      });
+      if (!row) throw new FormErrorThrown(SERVICE_GONE);
+      const saved = toServiceFormValues(toService(row));
+      // `toServiceFormValues` propone la renovación como último día.
+      const savedEndDate = row.end_date ? saved.endDate : "";
+
+      const clientChanged = next.clientId !== saved.clientId;
+      let company = "";
+      if (next.clientId) {
+        company = await checkClient(tx, next.clientId, row.id_client);
+      } else if (row.id_client) {
+        throw new FieldErrorsThrown({ clientId: "empty" });
+      }
+      if (
+        next.projectId &&
+        (next.projectId !== saved.projectId || clientChanged)
+      ) {
+        await checkProject(tx, next.projectId, {
+          company,
+          checkCompany: true,
+          savedProjectId: row.id_project,
+        });
+      }
+      if (next.name !== saved.name.trim() || clientChanged) {
+        await checkDuplicateName(tx, next.name, company, id);
+      }
+
+      // Un servicio que ya estaba cancelado conserva su último día y motivo.
+      const keepCancel = saved.status === "Cancelado";
+      const final = {
+        ...next,
+        endDate: keepCancel ? savedEndDate : next.endDate,
+        cancelReason: keepCancel ? saved.cancelReason : next.cancelReason,
+      };
+      const statusChanged = final.status !== saved.status;
+      const names = await tx.client.findMany({
+        where: {
+          id_client: {
+            in: [saved.clientId, final.clientId].filter(Boolean),
+          },
+        },
+        select: { id_client: true, first_name: true, last_name: true },
+      });
+      const clients = names.map((client) => ({
+        id: client.id_client,
+        firstName: client.first_name,
+        lastName: client.last_name,
+      }));
+      if (
+        !statusChanged &&
+        getChangedFields(clients, saved, final).length === 0
+      ) {
+        return { ok: true, service: toService(row), entries: [] };
+      }
+
+      const cancelled = final.status === "Cancelado";
+      const updated = await tx.services.update({
+        where: { id_services: id },
+        data: {
+          ...toServiceData(final),
+          end_date: cancelled ? toDate(final.endDate) : null,
+          cancel_reason: cancelled ? final.cancelReason || null : null,
+        },
+        select: SERVICE_SELECT,
+      });
+      const projectRows = await tx.project.findMany({
+        where: {
+          id_project: {
+            in: [saved.projectId, final.projectId].filter(Boolean),
+          },
+        },
+        select: { id_project: true, number_project: true, name_project: true },
+      });
+      const projects = projectRows.map((project) => ({
+        id: project.id_project,
+        code: formatProjectCode(project.number_project),
+        name: project.name_project,
+      }));
+      const entries = await createEntries(
+        tx,
+        id,
+        getUpdateEntries(
+          clients,
+          projects,
+          { ...saved, endDate: savedEndDate },
+          final,
+        ),
+      );
+      return { ok: true, service: toService(updated), entries };
+    });
+  } catch (error) {
+    return handleWriteError("updateService", error);
+  }
+
+  if (result.ok && result.entries?.length) {
+    revalidatePath("/services", "layout");
+  }
+  return result;
 }

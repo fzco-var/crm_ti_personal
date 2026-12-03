@@ -10,6 +10,7 @@ import {
 } from "@/features/services/constants";
 import type {
   Service,
+  ServiceActivityAction,
   ServiceCharge,
   ServiceFormValues,
   ServicePeriod,
@@ -23,6 +24,7 @@ import {
 } from "@/features/projects/utils";
 import {
   addDays,
+  formatDate,
   formatDays,
   getDaysUntil,
   isPastDate,
@@ -473,4 +475,133 @@ export function toServiceFormValues(service: Service): ServiceFormValues {
     endDate: service.endDate || service.renewDate,
     cancelReason: service.cancelReason,
   };
+}
+
+// Cambios de la edición
+
+// Campos que cuentan como cambio, en el orden del resumen y del historial. El
+// estado, el último día y el motivo van aparte.
+export type ServiceChangeField = Exclude<
+  keyof ServiceFormValues,
+  "status" | "endDate" | "cancelReason"
+>;
+
+export interface ServiceChange {
+  field: ServiceChangeField;
+  label: string; // "cobro", "tipo (Hosting e infraestructura → Mantención)"
+}
+
+type ContactName = Pick<Client, "id" | "firstName" | "lastName">;
+type ChangeValues = Pick<ServiceFormValues, ServiceChangeField>;
+
+const CHANGE_FIELDS: [ServiceChangeField, string, string][] = [
+  ["name", "nombre", "el"],
+  ["type", "tipo", "el"],
+  ["provider", "proveedor", "el"],
+  ["clientId", "contacto", "el"],
+  ["projectId", "proyecto", "el"],
+  ["period", "periodicidad", "la"],
+  ["charge", "cobro", "el"],
+  ["cost", "costo", "el"],
+  ["renewDate", "renovación", "la"],
+  ["noticeDays", "aviso", "el"],
+  ["autoRenew", "renovación automática", "la"],
+  ["notes", "notas", "las"],
+];
+
+/** "Andrea Valdés", o "Sin contacto" si no tiene o se eliminó. */
+function getContactName(clients: ContactName[], clientId: string) {
+  const client = clients.find(({ id }) => id === clientId);
+  return client ? `${client.firstName} ${client.lastName}` : "Sin contacto";
+}
+
+/** Los textos se comparan sin espacios en los extremos, como los guarda Zod. */
+function isSameValue(field: ServiceChangeField, a: unknown, b: unknown) {
+  return field === "name" || field === "provider" || field === "notes"
+    ? String(a).trim() === String(b).trim()
+    : a === b;
+}
+
+/**
+ * Los campos cambiados respecto a lo guardado, en orden. Tipo y contacto
+ * llevan el valor anterior y el nuevo; los usan el resumen de cambios sin
+ * guardar y el servidor.
+ */
+export function getChangedFields(
+  clients: ContactName[],
+  saved: ChangeValues,
+  values: ChangeValues,
+): ServiceChange[] {
+  return CHANGE_FIELDS.filter(
+    ([field]) => !isSameValue(field, saved[field], values[field]),
+  ).map(([field, label]) => {
+    if (field === "type") {
+      return { field, label: `${label} (${saved.type} → ${values.type})` };
+    }
+    if (field === "clientId") {
+      const from = getContactName(clients, saved.clientId);
+      const to = getContactName(clients, values.clientId);
+      return { field, label: `${label} (${from} → ${to})` };
+    }
+    return { field, label };
+  });
+}
+
+/** "a", "a y b", "a, b y c". */
+function joinWithY(items: string[]) {
+  return items.length <= 1
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
+}
+
+/** Corta a 255 caracteres, el largo de `service_activity.text`. */
+export function toActivityText(text: string) {
+  return text.length > 255 ? `${text.slice(0, 254)}…` : text;
+}
+
+type EntryValues = ChangeValues &
+  Pick<ServiceFormValues, "status" | "endDate" | "cancelReason">;
+
+/**
+ * Las entradas del historial de una edición, de arriba abajo: el estado
+ * (`paused`, `cancelled` o `reactivated`) y los cambios (`updated`). Vacío si
+ * nada cambió. Solo la usa el servidor.
+ */
+export function getUpdateEntries(
+  clients: ContactName[],
+  // Como el resto de utilidades, recibe la lista; hoy ningún texto nombra el
+  // proyecto ("Cambiaste el proyecto").
+  projects: Pick<Project, "id" | "code" | "name">[],
+  saved: EntryValues,
+  values: EntryValues,
+): { action: ServiceActivityAction; text: string }[] {
+  const entries: { action: ServiceActivityAction; text: string }[] = [];
+  if (values.status !== saved.status) {
+    if (values.status === "En pausa") {
+      entries.push({ action: "paused", text: "Servicio pausado" });
+    } else if (values.status === "Cancelado") {
+      const reason = values.cancelReason.trim();
+      entries.push({
+        action: "cancelled",
+        text: `Servicio cancelado · último día: ${formatDate(values.endDate)}${reason ? ` · motivo: ${reason}` : ""}`,
+      });
+    } else {
+      entries.push({ action: "reactivated", text: "Servicio reactivado" });
+    }
+  }
+  const changes = getChangedFields(clients, saved, values);
+  if (changes.length > 0) {
+    const parts = changes.map(({ field, label }) => {
+      const article = CHANGE_FIELDS.find(([key]) => key === field)?.[2];
+      if (field === "charge" || field === "cost") {
+        return `${article} ${label} (${formatCLP(saved[field])} → ${formatCLP(values[field])})`;
+      }
+      return `${article} ${label}`;
+    });
+    entries.push({ action: "updated", text: `Cambiaste ${joinWithY(parts)}` });
+  }
+  return entries.map((entry) => ({
+    ...entry,
+    text: toActivityText(entry.text),
+  }));
 }

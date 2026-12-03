@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel } from "@/components/form-field";
@@ -13,10 +13,15 @@ import { useToday } from "@/components/use-today";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
+import { updateService } from "@/features/services/actions";
 import { ServiceCharges } from "@/features/services/components/service-charges";
 import { ServiceDangerZone } from "@/features/services/components/service-danger-zone";
 import { ServiceDataFields } from "@/features/services/components/service-data-fields";
-import { translateServiceErrors } from "@/features/services/components/service-errors";
+import {
+  getServiceServerCodes,
+  translateServiceErrors,
+  type ServiceServerResult,
+} from "@/features/services/components/service-errors";
 import { ServiceNotesField } from "@/features/services/components/service-notes-field";
 import { ServiceRenewalFields } from "@/features/services/components/service-renewal-fields";
 import { ServiceSidebar } from "@/features/services/components/service-sidebar";
@@ -28,6 +33,7 @@ import {
 } from "@/features/services/constants";
 import {
   hasServiceFieldErrors,
+  toUpdateServiceInput,
   validateUpdateService,
 } from "@/features/services/schemas";
 import type {
@@ -41,6 +47,7 @@ import type {
 import {
   formatCLP,
   formatMonth,
+  getChangedFields,
   getServiceCompany,
   getSinceText,
   toMonthly,
@@ -48,26 +55,16 @@ import {
 } from "@/features/services/utils";
 import { formatDate } from "@/features/tickets/utils";
 
-type ChangeKey = Exclude<
-  keyof ServiceFormValues,
-  "type" | "clientId" | "endDate" | "cancelReason"
->;
-
-// En el orden en que se listan los cambios sin guardar. El último día y el
-// motivo de la baja no cuentan por sí solos: van con el paso a "Cancelado".
-const CHANGE_LABELS: [ChangeKey, string][] = [
-  ["name", "nombre"],
-  ["provider", "proveedor"],
-  ["projectId", "proyecto"],
-  ["status", "estado"],
-  ["period", "periodicidad"],
-  ["charge", "cobro"],
-  ["cost", "costo"],
-  ["renewDate", "renovación"],
-  ["noticeDays", "aviso"],
-  ["autoRenew", "renovación automática"],
-  ["notes", "notas"],
-];
+// En el resumen, el estado va tras los datos del servicio y antes del cobro.
+const AFTER_STATUS = new Set([
+  "period",
+  "charge",
+  "cost",
+  "renewDate",
+  "noticeDays",
+  "autoRenew",
+  "notes",
+]);
 
 const STATUS_OPTIONS = SERVICE_STATUSES.map((status) => ({
   value: status,
@@ -90,13 +87,27 @@ const QUICK_ACTIONS: Record<
   Cancelado: [{ label: "Reactivar", status: "Activo" }],
 };
 
-function getChanges(values: ServiceFormValues, original: ServiceFormValues) {
-  return CHANGE_LABELS.filter(([key]) => values[key] !== original[key]).map(
-    ([key, label]) =>
-      key === "status"
-        ? `estado (${original.status} → ${values.status})`
-        : label,
+/**
+ * Los cambios sin guardar, con los campos de `getChangedFields` y el estado.
+ * El último día y el motivo de la baja no cuentan por sí solos: van con el
+ * paso a "Cancelado".
+ */
+function getChanges(
+  clients: Client[],
+  values: ServiceFormValues,
+  original: ServiceFormValues,
+) {
+  const labels = getChangedFields(clients, original, values).map(
+    ({ field, label }) => ({ after: AFTER_STATUS.has(field), label }),
   );
+  if (values.status !== original.status) {
+    const index = labels.findIndex(({ after }) => after);
+    labels.splice(index === -1 ? labels.length : index, 0, {
+      after: false,
+      label: `estado (${original.status} → ${values.status})`,
+    });
+  }
+  return labels.map(({ label }) => label);
 }
 
 /** Aviso al guardar: cancelación, nuevo cobro o la cantidad de cambios. */
@@ -148,15 +159,20 @@ export function ServiceEditForm(props: EditFormProps) {
 }
 
 function EditForm({
-  service,
+  service: initialService,
   activity,
-  services,
+  services: initialServices,
   projects,
   clients,
   created = false,
   today,
 }: EditFormProps & { today: string }) {
-  const [original, setOriginal] = useState(() => toServiceFormValues(service));
+  // Lo guardado: pasa a ser el servicio devuelto por cada guardado.
+  const [service, setService] = useState(initialService);
+  const [services, setServices] = useState(initialServices);
+  const [original, setOriginal] = useState(() =>
+    toServiceFormValues(initialService),
+  );
   const [values, setValues] = useState(original);
   const [tried, setTried] = useState(false);
   // El aviso del alta se cierra al cambiar cualquier campo.
@@ -168,14 +184,22 @@ function EditForm({
   const [charges, setCharges] = useState(service.charges);
   // Los `id` de los cobros marcados como pagados en esta visita.
   const [paidToday, setPaidToday] = useState<string[]>([]);
-  const [entries] = useState(activity);
+  const [entries, setEntries] = useState(activity);
   const [deleted, setDeleted] = useState(false);
+  const [serverResult, setServerResult] = useState<ServiceServerResult | null>(
+    null,
+  );
+  const [pending, startTransition] = useTransition();
+  const busy = pending || deleted;
 
-  const changes = getChanges(values, original);
-  const codes = validateUpdateService(service.id, values);
-  const errors = translateServiceErrors(codes, { mode: "edit", tried });
-  const isValid = !hasServiceFieldErrors(codes);
+  const changes = getChanges(clients, values, original);
   const company = getServiceCompany(clients, service);
+  const codes = validateUpdateService(service.id, values);
+  const errors = translateServiceErrors(
+    { ...getServiceServerCodes(serverResult, values), ...codes },
+    { mode: "edit", tried, company },
+  );
+  const isValid = !hasServiceFieldErrors(codes);
 
   function change(patch: Partial<ServiceFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
@@ -194,25 +218,53 @@ function EditForm({
     );
   }
 
+  /**
+   * Valida en el navegador y, si pasa, guarda. El servicio devuelto pasa a
+   * ser lo guardado y las entradas nuevas aparecen arriba en "Historial". Si
+   * falla, lo escrito se conserva.
+   */
   function save() {
+    if (pending) return;
     if (!isValid) {
       setTried(true);
       return;
     }
-    // El último día y el motivo solo se guardan con el estado "Cancelado".
-    const saved =
-      values.status === "Cancelado"
-        ? values
-        : { ...values, endDate: "", cancelReason: "" };
-    setNotice(getSaveNotice(values, original, changes.length));
-    setOriginal(saved);
-    setValues(saved);
-    setTried(false);
+    const submitted = values;
+    const text = getSaveNotice(submitted, original, changes.length);
+    setServerResult(null);
+    startTransition(async () => {
+      const result = await updateService(
+        toUpdateServiceInput(service.id, submitted),
+      );
+      if (!result.ok) {
+        setServerResult({
+          submitted,
+          fieldErrors: result.fieldErrors ?? {},
+          formError: result.formError ?? "",
+        });
+        return;
+      }
+      const saved = result.service;
+      if (!saved) return;
+      const savedValues = toServiceFormValues(saved);
+      setService(saved);
+      setServices((current) =>
+        current.map((other) => (other.id === saved.id ? saved : other)),
+      );
+      setCharges(saved.charges);
+      setOriginal(savedValues);
+      setValues(savedValues);
+      setEntries((current) => [...(result.entries ?? []), ...current]);
+      setTried(false);
+      setCreatedNotice(false);
+      setNotice(text);
+    });
   }
 
   function discard() {
     setValues(original);
     setTried(false);
+    setServerResult(null);
   }
 
   function markPaid(charge: ServiceCharge) {
@@ -277,7 +329,7 @@ function EditForm({
                 key={label}
                 type="button"
                 className="crm-btn crm-btn-secondary px-3.5"
-                disabled={deleted}
+                disabled={busy}
                 onClick={() => changeStatus(status)}
               >
                 <span
@@ -289,10 +341,10 @@ function EditForm({
             <button
               type="submit"
               className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || deleted}
+              disabled={changes.length === 0 || busy}
             >
               <CheckIcon />
-              Guardar cambios
+              {pending ? "Guardando…" : "Guardar cambios"}
             </button>
           </div>
         </div>
@@ -313,7 +365,7 @@ function EditForm({
           <button
             type="button"
             className="crm-btn crm-btn-sm crm-btn-secondary"
-            disabled={deleted}
+            disabled={busy}
             onClick={discard}
           >
             Descartar
@@ -338,6 +390,10 @@ function EditForm({
         >
           {notice}
         </Alert>
+      )}
+
+      {serverResult?.formError && !pending && (
+        <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
       {tried && !isValid && (
