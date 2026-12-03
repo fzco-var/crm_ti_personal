@@ -14,6 +14,7 @@ import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
 import {
+  deleteService,
   markChargePaid,
   unmarkChargePaid,
   updateCharge,
@@ -202,7 +203,9 @@ function EditForm({
   // Los cobros guardan aparte del formulario.
   const [chargeError, setChargeError] = useState("");
   const [chargePending, startCharge] = useTransition();
-  const busy = pending || deleted;
+  const [deleteError, setDeleteError] = useState("");
+  const [deletePending, startDelete] = useTransition();
+  const busy = pending || deletePending || deleted;
 
   const changes = getChanges(clients, values, original);
   const company = getServiceCompany(clients, service);
@@ -348,10 +351,23 @@ function EditForm({
     return { ok: true };
   }
 
-  /** Sin persistencia: bloquea la pantalla y enlaza al listado. */
-  function deleteService() {
-    setDeleted(true);
-    setNotice(`Servicio «${original.name}» eliminado.`);
+  /**
+   * Elimina el servicio. Al responder `ok`, bloquea la pantalla y enlaza al
+   * listado; si falla, muestra el error y la pantalla sigue igual.
+   */
+  function removeService() {
+    if (deletePending) return;
+    setDeleteError("");
+    startDelete(async () => {
+      const result = await deleteService(service.id);
+      if (!result.ok) {
+        setDeleteError(result.formError ?? "");
+        return;
+      }
+      setDeleted(true);
+      setCreatedNotice(false);
+      setNotice(`Servicio «${original.name}» eliminado.`);
+    });
   }
 
   return (
@@ -467,6 +483,12 @@ function EditForm({
         <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
+      {deleteError && !deletePending && (
+        <Alert variant="danger" onClose={() => setDeleteError("")}>
+          {deleteError}
+        </Alert>
+      )}
+
       {chargeError && !chargePending && (
         <Alert variant="danger" onClose={() => setChargeError("")}>
           {chargeError}
@@ -530,12 +552,16 @@ function EditForm({
           <ServiceCharges
             charges={charges}
             paidToday={paidToday}
-            disabled={deleted || chargePending}
+            disabled={deleted || deletePending || chargePending}
             onMarkPaid={markPaid}
             onUnmarkPaid={unmarkPaid}
             onUpdateCharge={editCharge}
           />
-          <ServiceDangerZone disabled={deleted} onDelete={deleteService} />
+          <ServiceDangerZone
+            disabled={deleted || pending}
+            pending={deletePending}
+            onDelete={removeService}
+          />
         </div>
         <ServiceSidebar
           service={service}

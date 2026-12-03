@@ -2,20 +2,26 @@
 
 import { useId, useState } from "react";
 
-/** Eliminar pide confirmación en el mismo sitio: dos pulsaciones. */
+/**
+ * Eliminar pide confirmación en el mismo sitio: dos pulsaciones. Mientras
+ * espera (`pending`), el botón dice "Eliminando…"; si falla, la confirmación
+ * sigue abierta para reintentar.
+ */
 export function ServiceDangerZone({
   disabled,
+  pending = false,
   onDelete,
 }: {
   disabled: boolean;
+  pending?: boolean;
   onDelete: () => void;
 }) {
   const headingId = useId();
   const [confirming, setConfirming] = useState(false);
 
   function handleDelete() {
-    setConfirming(!confirming);
     if (confirming) onDelete();
+    else setConfirming(true);
   }
 
   return (
@@ -41,6 +47,7 @@ export function ServiceDangerZone({
           <button
             type="button"
             className="crm-btn crm-btn-md crm-btn-secondary"
+            disabled={pending}
             onClick={() => setConfirming(false)}
           >
             Cancelar
@@ -49,10 +56,14 @@ export function ServiceDangerZone({
         <button
           type="button"
           className="crm-btn crm-btn-md crm-btn-danger-solid"
-          disabled={disabled}
+          disabled={disabled || pending}
           onClick={handleDelete}
         >
-          {confirming ? "Sí, eliminar definitivamente" : "Eliminar…"}
+          {pending
+            ? "Eliminando…"
+            : confirming
+              ? "Sí, eliminar definitivamente"
+              : "Eliminar…"}
         </button>
       </div>
     </section>

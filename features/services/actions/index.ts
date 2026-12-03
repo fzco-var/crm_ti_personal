@@ -650,3 +650,30 @@ export async function updateCharge(
   }
   return result;
 }
+
+/**
+ * Borra en una transacción el historial, los cobros y el servicio. No
+ * revalida: Next volvería a pedir la página del servicio borrado, que
+ * mostraría "no encontrado" en vez del aviso.
+ */
+export async function deleteService(id: string): Promise<ServiceActionResult> {
+  const parsed = serviceIdSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
+
+  try {
+    await db.$transaction(async (tx) => {
+      const where = { id_services: parsed.data };
+      const row = await tx.services.findUnique({
+        where,
+        select: { id_services: true },
+      });
+      if (!row) throw new FormErrorThrown(SERVICE_GONE);
+      await tx.service_activity.deleteMany({ where });
+      await tx.service_charge.deleteMany({ where });
+      await tx.services.delete({ where, select: { id_services: true } });
+    });
+  } catch (error) {
+    return handleWriteError("deleteService", error);
+  }
+  return { ok: true };
+}
