@@ -1,6 +1,6 @@
 # SPEC 20 — Backend de servicios
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 06, SPEC 12, SPEC 16, SPEC 17, SPEC 19
 > **Fecha:** 2026-12-03
 > **Objetivo:** Que `/services`, `/services/new`, `/services/[id]` y los bloques de servicios de `/dashboard` lean y guarden los servicios, sus cobros y su historial en Neon mediante Prisma y Server Actions validadas con Zod.
@@ -37,7 +37,7 @@ Este spec extiende a `features/services` la excepción del SPEC 12 de importar `
 - Tipos `SampleService` y `SampleServiceCharge` para `data/services.ts`, que solo usa el seed.
 - Tipo `Service` con fechas reales y cobros, tipo `ServiceActivity`, y utilidades de `features/services/utils.ts` que reciben las listas de servicios, clientes y proyectos y `today`.
 - Esquemas Zod 4 compartidos por el cliente y el servidor, en `features/services/schemas.ts`.
-- Lecturas en `features/services/queries.ts` y escrituras en `features/services/actions.ts`.
+- Lecturas en `features/services/queries.ts` y escrituras en `features/services/actions/index.ts` (se importan desde `@/features/services/actions`).
 - `/services`, `/services/new` y `/services/[id]` leen servicios, proyectos y clientes de la base en cada petición, dentro de `Suspense`.
 - Alta, edición (incluida la cancelación), "Registrar renovación" con "Deshacer", "Marcar pagado" y eliminación guardados en la base.
 - Historial del servicio: las acciones escriben entradas en `service_activity` y la edición las muestra en una tarjeta "Historial".
@@ -266,7 +266,7 @@ Las funciones de proyectos que usa servicios salen de `features/projects/utils.t
 
 ### Acciones
 
-`features/services/actions.ts` lleva `"use server"` y exporta:
+`features/services/actions/index.ts` lleva `"use server"` y exporta:
 
 | Acción | Entrada | Efecto |
 |---|---|---|
@@ -446,57 +446,57 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 13. **Crear la eliminación.** `deleteService`, conectada en `service-danger-zone.tsx`.
 14. **Actualizar `CLAUDE.md`.** `/services` y los servicios del dashboard leen Neon; `data/services.ts`, `data/clients.ts` y `data/projects.ts` quedan solo para el seed; `sample-utils.ts` ya no existe. Añadir `12_service_backend`, `service_charge`, `service_activity`, la excepción de `lib/db` y `"use server"` para `features/services` y el aviso de que sus acciones no comprueban sesión. Es un archivo local, sin rastrear en git.
 
-`features/services` puede importar de `lib/db` solo en `queries.ts` y `actions.ts`.
+`features/services` puede importar de `lib/db` solo en `queries.ts` y `actions/index.ts`.
 `features/services` sigue importando de otros dominios solo utilidades de `features/projects/utils` y `features/tickets/utils` y, de `features/clients` y `features/projects`, tipos.
 Los pasos 5, 7, 8 y 9 superan 50 líneas por los cambios en tipos y formularios; se aceptan porque dividirlos dejaría pantallas a medias.
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `12_service_backend` está aplicada en la rama de ensayo de Neon.
-- [ ] Solo los `queries.ts` y `actions.ts` de `features/users`, `features/roles`, `features/settings`, `features/clients`, `features/projects`, `features/tickets` y `features/services`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo los siete `actions.ts` contienen `"use server"`.
-- [ ] Ningún archivo de `app/` ni de `features/` importa `data/`. Solo `prisma/seed.ts` lo hace.
-- [ ] `features/projects/sample-utils.ts` no existe.
-- [ ] Ningún archivo de `features/services` importa de `features/clients`, salvo tipos.
-- [ ] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
-- [ ] Tras `npx prisma db seed`, `services` tiene 11 filas, `service_charge` 4 y `service_activity` 12. Ejecutarlo otra vez deja las mismas filas.
-- [ ] Justo después del seed, `/services` muestra $718.250, "9 servicios activos · 4 clientes", $101.579, $616.671, "86% de lo que cobras", 8 y "4 necesitan que las renueves tú".
-- [ ] Justo después del seed, el listado muestra 10 filas con las pestañas 10, 3, 3, 2 y 2; la primera es "Soporte evolutivo app de agenda · bolsa 20 h" y "Mostrar cancelados" muestra 11.
-- [ ] Antes de cargar, `/services` muestra "Cargando servicios…", sin errores de hidratación en consola.
-- [ ] Justo después del seed, "Hosting del portal de clientes" muestra 4 cobros, "1 cobro pendiente · $35.000", el resumen $100.000, $76.000 y $24.000, y "Historial" con "Servicio creado".
-- [ ] Justo después del seed, "Hosting compartido antiguo" muestra en "Historial" "Servicio cancelado · último día: <fecha> · motivo: El cliente migró a su propio servidor" sobre "Servicio creado".
-- [ ] "Marcar pagado" en el cobro pendiente muestra "Pagado hoy", añade "Cobro de <mes> marcado como pagado" al historial y, al recargar, muestra "Pagado el día <hoy>" y "Todo al día".
-- [ ] "Desmarcar" en un cobro pagado pide confirmación; al confirmar, el cobro pasa a "Pendiente", el resumen se recalcula, el historial añade "Cobro de <mes> vuelto a pendiente" y, al recargar, se conserva.
-- [ ] "Editar" en un cobro de $35.000 con monto 40.000 y "Guardar" muestra $40.000, recalcula el resumen y añade "Cobro de <mes> corregido: $35.000 → $40.000". "Cancelar" deja la fila como estaba.
-- [ ] Un monto de cobro vacío o de 9 dígitos muestra su error y no llama al servidor.
-- [ ] Un alta completa redirige a `/services/<uuid>?created=1` con "Servicio «<nombre>» creado." y "Servicio creado" en el historial y, al recargar `/services`, aparece en el listado y en el ingreso mensual.
-- [ ] "Guardar y agregar otro" muestra el aviso, conserva cliente y proyecto, y la vista previa parte del ingreso con el servicio guardado.
-- [ ] Un contacto y un proyecto creados en `/clients` y `/projects` aparecen en los selectores del alta y de la edición y se pueden asignar.
-- [ ] Un nombre de 101 caracteres, un proveedor de 61, unas notas de 1001, un motivo de 151 o un cobro de 9 dígitos muestran su error y no llaman al servidor.
-- [ ] Crear "VPS 4 GB para el sitio" para Benjamín Araya muestra "Ya hay un servicio con ese nombre en Viña Los Quillayes." y no lo guarda. Crearlo para Andrea Valdés sí lo guarda.
-- [ ] Enviar a `createService` desde DevTools el estado "Cancelado", un proyecto de otra empresa o un UUID inexistente devuelve un error de campo y la base no cambia.
-- [ ] Enviar a `createService` desde DevTools una Mantención con proveedor "Otro" y costo 5.000 guarda proveedor "Tú" y costo 0.
-- [ ] Guardar un cobro de 40.000 en "Hosting del portal de clientes" muestra el aviso del SPEC 06, añade "Cambiaste el cobro ($35.000 → $40.000)" y, al recargar, se conserva.
-- [ ] Cancelar ese servicio con último día y motivo, y guardar, añade "Servicio cancelado · último día: … · motivo: …" y muestra "Último día: <fecha> · Motivo: <motivo>" al recargar. Reactivarlo y guardar añade "Servicio reactivado" y deja `end_date` y `cancel_reason` en `NULL`.
-- [ ] Pasar a "En pausa" y cambiar las notas en un mismo guardado añade, de arriba abajo, "Servicio pausado" y "Cambiaste las notas".
-- [ ] En "Hosting del portal de clientes", cambiar el contacto a Catalina Morales deja el proyecto en "Sin proyecto" y muestra "contacto (Andrea Valdés → Catalina Morales)". Guardar añade "Cambiaste el contacto (Andrea Valdés → Catalina Morales) y el proyecto" y, al recargar, la empresa es la de Catalina.
-- [ ] Enviar a `updateService` desde DevTools un contacto de otra empresa conservando PRJ-021 devuelve "Ese proyecto no es de la empresa del contacto." y la base no cambia.
-- [ ] Cambiar el tipo de "VPS 4 GB para el sitio" a Mantención deja el proveedor en "Tú", de solo lectura, y el costo en 0, y muestra "tipo (Hosting e infraestructura → Mantención)". Volver a Hosting vacía el proveedor y guardar sin escribirlo muestra el error de proveedor.
-- [ ] "Registrar renovación" del soporte evolutivo deja 7 y "3 necesitan que las renueves tú", añade "Renovación registrada: <fecha>" a su historial y, al recargar, se conserva. "Deshacer" lo devuelve a su fecha, añade "Renovación deshecha: vuelve al <fecha>" y, al recargar, se conserva.
-- [ ] Con Javiera Contreras archivada en `/clients`, el alta no la ofrece y la edición de "API de WhatsApp para recordatorios" la muestra con "(archivado)" y deja guardar. Enviar su UUID a `createService` desde DevTools devuelve "Ese contacto está archivado.".
-- [ ] Con PRJ-021 archivado, el alta no lo ofrece y la edición de "Hosting del portal de clientes" lo muestra con "(archivado)" y deja guardar.
-- [ ] Un servicio cuyo contacto se eliminó en `/clients` muestra "Sin contacto" en el listado, en el filtro y en la edición, se puede guardar sin elegir contacto, y elegir uno y guardar lo asigna.
-- [ ] Eliminar un servicio muestra el aviso y el bloqueo del SPEC 06; al recargar `/services` no está, y `service_charge` y `service_activity` no tienen filas suyas.
-- [ ] `/services/not-found` y `/services/00000000-0000-0000-0000-000000000000` muestran la página de servicio no encontrado.
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, `/services` muestra "No pudimos cargar los servicios." con "Reintentar", sin la URL.
-- [ ] Con la base caída tras cargar la edición, "Guardar cambios", "Desmarcar" y "Guardar" de un cobro muestran "No pudimos guardar los cambios. Inténtalo de nuevo." y conservan lo escrito.
-- [ ] Justo después del seed, `/dashboard` muestra los mismos indicadores, avisos, "Ingreso recurrente por cliente" y "Próximas renovaciones" que los criterios del SPEC 19.
-- [ ] Un servicio activo nuevo creado en `/services/new` suma su cobro mensual al indicador de ingreso de `/dashboard` al entrar por el menú. Cancelarlo lo quita.
-- [ ] Pagar el cobro pendiente quita su aviso y el "1 cobro pendiente" de `/dashboard`. Desmarcarlo los devuelve.
-- [ ] Con Playwright, `/services`, `/services/new`, `/services/[id]` y `/dashboard` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
-- [ ] Tras las pruebas, repetir `npx prisma db seed` en la rama de ensayo deja los datos de ejemplo como al principio.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` sin definir.
+- [x] `npx prettier --check app components data features lib prisma` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `12_service_backend` está aplicada en la rama de ensayo de Neon.
+- [x] Solo los `queries.ts` y `actions.ts` (en servicios, `actions/index.ts`) de `features/users`, `features/roles`, `features/settings`, `features/clients`, `features/projects`, `features/tickets` y `features/services`, y `prisma/seed.ts`, importan `lib/db` o `@prisma/client`. Solo esos siete archivos de acciones contienen `"use server"`.
+- [x] Ningún archivo de `app/` ni de `features/` importa `data/`, salvo `features/auth` (`data/users.ts`, por el login simulado). Solo `prisma/seed.ts` importa los demás.
+- [x] `features/projects/sample-utils.ts` no existe.
+- [x] Ningún archivo de `features/services` importa de `features/clients`, salvo tipos.
+- [x] Ningún archivo `.tsx` nuevo o cambiado contiene colores hexadecimales, `text-white`, `bg-white` ni estilos `dark:`.
+- [x] Tras `npx prisma db seed`, `services` tiene 11 filas, `service_charge` 4 y `service_activity` 12. Ejecutarlo otra vez deja las mismas filas.
+- [x] Justo después del seed, `/services` muestra $718.250, "9 servicios activos · 4 clientes", $101.579, $616.671, "86% de lo que cobras", 8 y "4 necesitan que las renueves tú".
+- [x] Justo después del seed, el listado muestra 10 filas con las pestañas 10, 3, 3, 2 y 2; la primera es "Soporte evolutivo app de agenda · bolsa 20 h" y "Mostrar cancelados" muestra 11.
+- [x] Antes de cargar, `/services` muestra "Cargando servicios…", sin errores de hidratación en consola.
+- [x] Justo después del seed, "Hosting del portal de clientes" muestra 4 cobros, "1 cobro pendiente · $35.000", el resumen $100.000, $76.000 y $24.000, y "Historial" con "Servicio creado".
+- [x] Justo después del seed, "Hosting compartido antiguo" muestra en "Historial" "Servicio cancelado · último día: <fecha> · motivo: El cliente migró a su propio servidor" sobre "Servicio creado".
+- [x] "Marcar pagado" en el cobro pendiente muestra "Pagado hoy", añade "Cobro de <mes> marcado como pagado" al historial y, al recargar, muestra "Pagado el día <hoy>" y "Todo al día".
+- [x] "Desmarcar" en un cobro pagado pide confirmación; al confirmar, el cobro pasa a "Pendiente", el resumen se recalcula, el historial añade "Cobro de <mes> vuelto a pendiente" y, al recargar, se conserva.
+- [x] "Editar" en un cobro de $35.000 con monto 40.000 y "Guardar" muestra $40.000, recalcula el resumen y añade "Cobro de <mes> corregido: $35.000 → $40.000". "Cancelar" deja la fila como estaba.
+- [x] Un monto de cobro vacío o de 9 dígitos muestra su error y no llama al servidor.
+- [x] Un alta completa redirige a `/services/<uuid>?created=1` con "Servicio «<nombre>» creado." y "Servicio creado" en el historial y, al recargar `/services`, aparece en el listado y en el ingreso mensual.
+- [x] "Guardar y agregar otro" muestra el aviso, conserva cliente y proyecto, y la vista previa parte del ingreso con el servicio guardado.
+- [x] Un contacto y un proyecto creados en `/clients` y `/projects` aparecen en los selectores del alta y de la edición y se pueden asignar.
+- [x] Un nombre de 101 caracteres, un proveedor de 61, unas notas de 1001, un motivo de 151 o un cobro de 9 dígitos muestran su error y no llaman al servidor.
+- [x] Crear "VPS 4 GB para el sitio" para Benjamín Araya muestra "Ya hay un servicio con ese nombre en Viña Los Quillayes." y no lo guarda. Crearlo para Andrea Valdés sí lo guarda.
+- [x] Enviar a `createService` desde DevTools el estado "Cancelado", un proyecto de otra empresa o un UUID inexistente devuelve un error de campo y la base no cambia.
+- [x] Enviar a `createService` desde DevTools una Mantención con proveedor "Otro" y costo 5.000 guarda proveedor "Tú" y costo 0.
+- [x] Guardar un cobro de 40.000 en "Hosting del portal de clientes" muestra el aviso del SPEC 06, añade "Cambiaste el cobro ($35.000 → $40.000)" y, al recargar, se conserva.
+- [x] Cancelar ese servicio con último día y motivo, y guardar, añade "Servicio cancelado · último día: … · motivo: …" y muestra "Último día: <fecha> · Motivo: <motivo>" al recargar. Reactivarlo y guardar añade "Servicio reactivado" y deja `end_date` y `cancel_reason` en `NULL`.
+- [x] Pasar a "En pausa" y cambiar las notas en un mismo guardado añade, de arriba abajo, "Servicio pausado" y "Cambiaste las notas".
+- [x] En "Hosting del portal de clientes", cambiar el contacto a Catalina Morales deja el proyecto en "Sin proyecto" y muestra "contacto (Andrea Valdés → Catalina Morales)". Guardar añade "Cambiaste el contacto (Andrea Valdés → Catalina Morales) y el proyecto" y, al recargar, la empresa es la de Catalina.
+- [x] Enviar a `updateService` desde DevTools un contacto de otra empresa conservando PRJ-021 devuelve "Ese proyecto no es de la empresa del contacto." y la base no cambia.
+- [x] Cambiar el tipo de "VPS 4 GB para el sitio" a Mantención deja el proveedor en "Tú", de solo lectura, y el costo en 0, y muestra "tipo (Hosting e infraestructura → Mantención)". Volver a Hosting vacía el proveedor y guardar sin escribirlo muestra el error de proveedor.
+- [x] "Registrar renovación" del soporte evolutivo deja 7 y "3 necesitan que las renueves tú", añade "Renovación registrada: <fecha>" a su historial y, al recargar, se conserva. "Deshacer" lo devuelve a su fecha, añade "Renovación deshecha: vuelve al <fecha>" y, al recargar, se conserva.
+- [x] Con Javiera Contreras archivada en `/clients`, el alta no la ofrece y la edición de "API de WhatsApp para recordatorios" la muestra con "(archivado)" y deja guardar. Enviar su UUID a `createService` desde DevTools devuelve "Ese contacto está archivado.".
+- [x] Con PRJ-021 archivado, el alta no lo ofrece y la edición de "Hosting del portal de clientes" lo muestra con "(archivado)" y deja guardar.
+- [x] Un servicio cuyo contacto se eliminó en `/clients` muestra "Sin contacto" en el listado, en el filtro y en la edición, se puede guardar sin elegir contacto, y elegir uno y guardar lo asigna.
+- [x] Eliminar un servicio muestra el aviso y el bloqueo del SPEC 06; al recargar `/services` no está, y `service_charge` y `service_activity` no tienen filas suyas.
+- [x] `/services/not-found` y `/services/00000000-0000-0000-0000-000000000000` muestran la página de servicio no encontrado.
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, `/services` muestra "No pudimos cargar los servicios." con "Reintentar", sin la URL.
+- [x] Con la base caída tras cargar la edición, "Guardar cambios", "Desmarcar" y "Guardar" de un cobro muestran "No pudimos guardar los cambios. Inténtalo de nuevo." y conservan lo escrito.
+- [x] Justo después del seed, `/dashboard` muestra los mismos indicadores, avisos, "Ingreso recurrente por cliente" y "Próximas renovaciones" que los criterios del SPEC 19.
+- [x] Un servicio activo nuevo creado en `/services/new` suma su cobro mensual al indicador de ingreso de `/dashboard` al entrar por el menú. Cancelarlo lo quita.
+- [x] Pagar el cobro pendiente quita su aviso y el "1 cobro pendiente" de `/dashboard`. Desmarcarlo los devuelve.
+- [x] Con Playwright, `/services`, `/services/new`, `/services/[id]` y `/dashboard` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
+- [x] Tras las pruebas, repetir `npx prisma db seed` en la rama de ensayo deja los datos de ejemplo como al principio.
 
 ## Decisiones
 
