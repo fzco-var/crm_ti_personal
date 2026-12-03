@@ -13,7 +13,11 @@ import { useToday } from "@/components/use-today";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
-import { updateService } from "@/features/services/actions";
+import {
+  markChargePaid,
+  unmarkChargePaid,
+  updateService,
+} from "@/features/services/actions";
 import { ServiceCharges } from "@/features/services/components/service-charges";
 import { ServiceDangerZone } from "@/features/services/components/service-danger-zone";
 import { ServiceDataFields } from "@/features/services/components/service-data-fields";
@@ -191,6 +195,9 @@ function EditForm({
     null,
   );
   const [pending, startTransition] = useTransition();
+  // Los cobros guardan aparte del formulario.
+  const [chargeError, setChargeError] = useState("");
+  const [chargePending, startCharge] = useTransition();
   const busy = pending || deleted;
 
   const changes = getChanges(clients, values, original);
@@ -268,14 +275,53 @@ function EditForm({
     setServerResult(null);
   }
 
-  function markPaid(charge: ServiceCharge) {
-    setCharges(
-      charges.map((other) =>
-        other.id === charge.id ? { ...other, paidAt: today } : other,
-      ),
+  /**
+   * Cambia el cobro devuelto y suma sus entradas arriba en "Historial". No
+   * toca el formulario.
+   */
+  function applyCharge(saved: ServiceCharge, newEntries: ServiceActivity[]) {
+    setCharges((current) =>
+      current.map((other) => (other.id === saved.id ? saved : other)),
     );
-    setPaidToday([...paidToday, charge.id]);
-    setNotice(`Cobro de ${formatMonth(charge.period)} marcado como pagado.`);
+    setService((current) => ({
+      ...current,
+      charges: current.charges.map((other) =>
+        other.id === saved.id ? saved : other,
+      ),
+    }));
+    setEntries((current) => [...newEntries, ...current]);
+    setCreatedNotice(false);
+  }
+
+  function markPaid(charge: ServiceCharge) {
+    if (chargePending) return;
+    setChargeError("");
+    startCharge(async () => {
+      const result = await markChargePaid({ id: charge.id, today });
+      if (!result.ok || !result.charge) {
+        setChargeError(result.ok ? "" : (result.formError ?? ""));
+        return;
+      }
+      const wrote = Boolean(result.entries?.length);
+      applyCharge(result.charge, result.entries ?? []);
+      if (wrote) setPaidToday((current) => [...current, charge.id]);
+      setNotice(`Cobro de ${formatMonth(charge.period)} marcado como pagado.`);
+    });
+  }
+
+  function unmarkPaid(charge: ServiceCharge) {
+    if (chargePending) return;
+    setChargeError("");
+    startCharge(async () => {
+      const result = await unmarkChargePaid(charge.id);
+      if (!result.ok || !result.charge) {
+        setChargeError(result.ok ? "" : (result.formError ?? ""));
+        return;
+      }
+      applyCharge(result.charge, result.entries ?? []);
+      setPaidToday((current) => current.filter((id) => id !== charge.id));
+      setNotice(`Cobro de ${formatMonth(charge.period)} vuelto a pendiente.`);
+    });
   }
 
   /** Sin persistencia: bloquea la pantalla y enlaza al listado. */
@@ -397,6 +443,12 @@ function EditForm({
         <Alert variant="danger">{serverResult.formError}</Alert>
       )}
 
+      {chargeError && !chargePending && (
+        <Alert variant="danger" onClose={() => setChargeError("")}>
+          {chargeError}
+        </Alert>
+      )}
+
       {tried && !isValid && (
         <Alert variant="danger">
           Revisa los campos marcados antes de guardar.
@@ -454,8 +506,9 @@ function EditForm({
           <ServiceCharges
             charges={charges}
             paidToday={paidToday}
-            disabled={deleted}
+            disabled={deleted || chargePending}
             onMarkPaid={markPaid}
+            onUnmarkPaid={unmarkPaid}
           />
           <ServiceDangerZone disabled={deleted} onDelete={deleteService} />
         </div>

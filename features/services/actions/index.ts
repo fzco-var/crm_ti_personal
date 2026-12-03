@@ -7,17 +7,22 @@ import { formatProjectCode } from "@/features/projects/utils";
 import { OWN_PROVIDER } from "@/features/services/constants";
 import {
   SERVICE_ACTIVITY_SELECT,
+  SERVICE_CHARGE_SELECT,
   SERVICE_SELECT,
   toService,
   toServiceActivity,
+  toServiceCharge,
 } from "@/features/services/queries";
 import {
   createServiceSchema,
   getServiceFieldErrors,
   hasServiceFieldErrors,
+  chargeIdSchema,
+  chargePaidSchema,
   serviceIdSchema,
   serviceRenewalSchema,
   updateServiceSchema,
+  type ChargePaidInput,
   type CreateServiceInput,
   type ServiceRenewalInput,
   type ServiceFieldErrors,
@@ -29,6 +34,7 @@ import type {
   ServiceActivityAction,
 } from "@/features/services/types/service";
 import {
+  formatMonth,
   getChangedFields,
   getNextRenewal,
   getUpdateEntries,
@@ -43,6 +49,7 @@ import { normalizeText } from "@/lib/text";
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
 const SERVICE_GONE = "Este servicio ya no existe.";
+const CHARGE_GONE = "Este cobro ya no existe.";
 
 /**
  * Los errores de campo van como códigos. Uno sin campo (una clave de más o
@@ -483,5 +490,98 @@ export async function setServiceRenewal(
   }
 
   revalidatePath("/services", "layout");
+  return result;
+}
+
+/** El cobro con su servicio, o "Este cobro ya no existe.". */
+async function findCharge(tx: Prisma.TransactionClient, id: string) {
+  const row = await tx.service_charge.findUnique({
+    where: { id_charge: id },
+    select: { ...SERVICE_CHARGE_SELECT, id_services: true },
+  });
+  if (!row) throw new FormErrorThrown(CHARGE_GONE);
+  return row;
+}
+
+/**
+ * Guarda `paid_at = today` y escribe `charge_paid`. Si ya estaba pagado,
+ * devuelve el cobro sin escribir.
+ */
+export async function markChargePaid(
+  input: ChargePaidInput,
+): Promise<ServiceActionResult> {
+  const parsed = chargePaidSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
+  const { id, today } = parsed.data;
+
+  let result: ServiceActionResult;
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await findCharge(tx, id);
+      if (row.paid_at) {
+        return { ok: true, charge: toServiceCharge(row), entries: [] };
+      }
+      const updated = await tx.service_charge.update({
+        where: { id_charge: id },
+        data: { paid_at: toDate(today) },
+        select: SERVICE_CHARGE_SELECT,
+      });
+      const charge = toServiceCharge(updated);
+      const entries = await createEntries(tx, row.id_services, [
+        {
+          action: "charge_paid",
+          text: `Cobro de ${formatMonth(charge.period)} marcado como pagado`,
+        },
+      ]);
+      return { ok: true, charge, entries };
+    });
+  } catch (error) {
+    return handleWriteError("markChargePaid", error, CHARGE_GONE);
+  }
+
+  if (result.ok && result.entries?.length) {
+    revalidatePath("/services", "layout");
+  }
+  return result;
+}
+
+/**
+ * Pone `paid_at = NULL` y escribe `charge_unpaid`. Si ya estaba pendiente,
+ * devuelve el cobro sin escribir.
+ */
+export async function unmarkChargePaid(
+  id: string,
+): Promise<ServiceActionResult> {
+  const parsed = chargeIdSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
+
+  let result: ServiceActionResult;
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await findCharge(tx, parsed.data);
+      if (!row.paid_at) {
+        return { ok: true, charge: toServiceCharge(row), entries: [] };
+      }
+      const updated = await tx.service_charge.update({
+        where: { id_charge: parsed.data },
+        data: { paid_at: null },
+        select: SERVICE_CHARGE_SELECT,
+      });
+      const charge = toServiceCharge(updated);
+      const entries = await createEntries(tx, row.id_services, [
+        {
+          action: "charge_unpaid",
+          text: `Cobro de ${formatMonth(charge.period)} vuelto a pendiente`,
+        },
+      ]);
+      return { ok: true, charge, entries };
+    });
+  } catch (error) {
+    return handleWriteError("unmarkChargePaid", error, CHARGE_GONE);
+  }
+
+  if (result.ok && result.entries?.length) {
+    revalidatePath("/services", "layout");
+  }
   return result;
 }
