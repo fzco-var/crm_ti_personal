@@ -15,8 +15,11 @@ import {
   createServiceSchema,
   getServiceFieldErrors,
   hasServiceFieldErrors,
+  serviceIdSchema,
+  serviceRenewalSchema,
   updateServiceSchema,
   type CreateServiceInput,
+  type ServiceRenewalInput,
   type ServiceFieldErrors,
   type ServiceFields,
   type UpdateServiceInput,
@@ -27,9 +30,11 @@ import type {
 } from "@/features/services/types/service";
 import {
   getChangedFields,
+  getNextRenewal,
   getUpdateEntries,
   toServiceFormValues,
 } from "@/features/services/utils";
+import { formatDate } from "@/features/tickets/utils";
 import { db } from "@/lib/db";
 import { normalizeText } from "@/lib/text";
 
@@ -400,5 +405,83 @@ export async function updateService(
   if (result.ok && result.entries?.length) {
     revalidatePath("/services", "layout");
   }
+  return result;
+}
+
+/**
+ * Mueve la renovación un periodo desde la fecha guardada y escribe
+ * `renewed`. Devuelve el servicio, la fecha anterior (para "Deshacer") y la
+ * entrada.
+ */
+export async function renewService(id: string): Promise<ServiceActionResult> {
+  const parsed = serviceIdSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
+
+  let result: ServiceActionResult;
+  try {
+    result = await db.$transaction(async (tx) => {
+      const row = await tx.services.findUnique({
+        where: { id_services: parsed.data },
+        select: SERVICE_SELECT,
+      });
+      if (!row) throw new FormErrorThrown(SERVICE_GONE);
+      const saved = toService(row);
+      const renewDate = getNextRenewal(saved);
+      const updated = await tx.services.update({
+        where: { id_services: parsed.data },
+        data: { date_renovation: toDate(renewDate) },
+        select: SERVICE_SELECT,
+      });
+      const entries = await createEntries(tx, parsed.data, [
+        {
+          action: "renewed",
+          text: `Renovación registrada: ${formatDate(renewDate)}`,
+        },
+      ]);
+      return {
+        ok: true,
+        service: toService(updated),
+        previousRenewDate: saved.renewDate,
+        entries,
+      };
+    });
+  } catch (error) {
+    return handleWriteError("renewService", error);
+  }
+
+  revalidatePath("/services", "layout");
+  return result;
+}
+
+/** Guarda esa renovación ("Deshacer") y escribe `renewal_undone`. */
+export async function setServiceRenewal(
+  input: ServiceRenewalInput,
+): Promise<ServiceActionResult> {
+  const parsed = serviceRenewalSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
+  const { id, renewDate } = parsed.data;
+
+  let result: ServiceActionResult;
+  try {
+    result = await db.$transaction(async (tx) => {
+      const updated = await tx.services.update({
+        where: { id_services: id },
+        data: { date_renovation: toDate(renewDate) },
+        select: SERVICE_SELECT,
+      });
+      const entries = await createEntries(tx, id, [
+        {
+          action: "renewal_undone",
+          text: `Renovación deshecha: vuelve al ${formatDate(renewDate)}`,
+        },
+      ]);
+      return { ok: true, service: toService(updated), entries };
+    });
+  } catch (error) {
+    // Un servicio que no existe da P2025: "Este servicio ya no existe.".
+    return handleWriteError("setServiceRenewal", error);
+  }
+
+  revalidatePath("/services", "layout");
   return result;
 }
