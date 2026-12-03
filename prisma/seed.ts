@@ -1,7 +1,7 @@
 // Siembra `rol`, `rol_permission`, `users`, `client`, `client_activity`,
-// `project`, `project_milestone`, `project_activity`, `tickets` y
-// `ticket_activity` con los datos de ejemplo, y restablece la fila única de
-// `settings`. Se ejecuta con
+// `project`, `project_milestone`, `project_activity`, `tickets`,
+// `ticket_activity`, `services`, `service_charge` y `service_activity` con los
+// datos de ejemplo, y restablece la fila única de `settings`. Se ejecuta con
 // `npx prisma db seed` y se puede repetir: hace upsert por UUID.
 import "dotenv/config";
 
@@ -11,12 +11,14 @@ import { PrismaClient } from "@prisma/client";
 import { clients } from "@/data/clients";
 import { projects } from "@/data/projects";
 import { roles } from "@/data/roles";
+import { services } from "@/data/services";
 import { tickets } from "@/data/tickets";
 import { users } from "@/data/users";
 import { DEMO_PASSWORD } from "@/features/auth/constants";
 import type { ProjectActivityAction } from "@/features/projects/types/project";
 import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
 import type { TicketActivityKind } from "@/features/tickets/types/ticket";
+import { formatDate } from "@/features/tickets/utils";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import { hashPassword } from "@/lib/password";
 
@@ -43,6 +45,13 @@ function dateInDays(now: Date, days: number): Date {
     now.getUTCDate(),
   );
   return new Date(today + days * DAY_MS);
+}
+
+/** Primer día del mes UTC de `now`, `monthsAgo` meses antes (columna DATE). */
+function monthStart(now: Date, monthsAgo: number): Date {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsAgo, 1),
+  );
 }
 
 /** "PRJ-021" → 21. */
@@ -297,6 +306,91 @@ async function main() {
     // El siguiente alta sigue al mayor número guardado (#T-1052 tras el seed).
     await db.$executeRaw`SELECT setval(pg_get_serial_sequence('tickets', 'number_ticket'), (SELECT MAX(number_ticket) FROM tickets))`;
 
+    // Restablece los 11 servicios de ejemplo con sus cobros y su historial,
+    // aunque se hayan editado, renovado, pagado o eliminado desde la app; los
+    // creados desde la app no se tocan. Los desfases se convierten en fechas
+    // respecto al día UTC de hoy, y created_at suma la posición en
+    // milisegundos. El historial es "Servicio creado" para cada uno y, si está
+    // cancelado, su cancelación el día anterior al último a las 12:00 UTC.
+    await db.$transaction(
+      services.flatMap((service, index) => {
+        const createdAt = new Date(
+          daysAgo(now, service.createdDaysAgo).getTime() + index,
+        );
+        const endDate =
+          service.endInDays === null
+            ? null
+            : dateInDays(now, service.endInDays);
+        const data = {
+          name_services: service.name,
+          type_service: service.type,
+          provider: service.provider,
+          id_client: service.clientId,
+          id_project: service.projectId,
+          period: service.period,
+          charge_client: service.charge,
+          cost: service.cost,
+          date_renovation: dateInDays(now, service.renewInDays),
+          expiration_days: service.noticeDays,
+          auto_renew: service.autoRenew,
+          state: service.status,
+          notes: service.notes || null,
+          end_date: endDate,
+          cancel_reason: service.cancelReason || null,
+          created_at: createdAt,
+        };
+        const activity = [
+          {
+            id_services: service.id,
+            action: "created",
+            text: "Servicio creado",
+            created_at: createdAt,
+          },
+        ];
+        if (service.status === "Cancelado" && endDate) {
+          const reason = service.cancelReason
+            ? ` · motivo: ${service.cancelReason}`
+            : "";
+          activity.unshift({
+            id_services: service.id,
+            action: "cancelled",
+            text: `Servicio cancelado · último día: ${formatDate(endDate.toISOString())}${reason}`,
+            created_at: new Date(endDate.getTime() - DAY_MS + 12 * HOUR_MS),
+          });
+        }
+        return [
+          db.service_activity.deleteMany({
+            where: { id_services: service.id },
+          }),
+          db.service_charge.deleteMany({ where: { id_services: service.id } }),
+          db.services.upsert({
+            where: { id_services: service.id },
+            create: { id_services: service.id, ...data },
+            update: data,
+          }),
+          db.service_charge.createMany({
+            data: service.charges.map((charge) => {
+              const period = monthStart(now, charge.monthsAgo);
+              return {
+                id_services: service.id,
+                period,
+                amount: charge.amount,
+                cost: charge.cost,
+                paid_at:
+                  charge.paidDay === null
+                    ? null
+                    : new Date(
+                        period.getTime() + (charge.paidDay - 1) * DAY_MS,
+                      ),
+              };
+            }),
+          }),
+          db.service_activity.createMany({ data: activity }),
+        ];
+      }),
+      TRANSACTION_OPTIONS,
+    );
+
     // Restablece los ajustes por defecto: borra lo guardado desde la app.
     const settings = {
       time_zone: DEFAULT_SETTINGS.regional.timeZone,
@@ -332,8 +426,15 @@ async function main() {
       (total, ticket) => total + ticket.activity.length,
       0,
     );
+    const chargeCount = services.reduce(
+      (total, service) => total + service.charges.length,
+      0,
+    );
+    const serviceActivityCount =
+      services.length +
+      services.filter(({ status }) => status === "Cancelado").length;
     console.log(
-      `Seed: ${roles.length} roles, ${permissionCount} permisos, ${users.length} usuarios, ${clients.length} clientes con ${activityCount} entradas de historial, ${projects.length} proyectos con ${milestoneCount} hitos y ${projectActivityCount} entradas de historial, ${tickets.length} tickets con ${ticketActivityCount} entradas de actividad, y ajustes por defecto.`,
+      `Seed: ${roles.length} roles, ${permissionCount} permisos, ${users.length} usuarios, ${clients.length} clientes con ${activityCount} entradas de historial, ${projects.length} proyectos con ${milestoneCount} hitos y ${projectActivityCount} entradas de historial, ${tickets.length} tickets con ${ticketActivityCount} entradas de actividad, ${services.length} servicios con ${chargeCount} cobros y ${serviceActivityCount} entradas de historial, y ajustes por defecto.`,
     );
   } finally {
     await db.$disconnect();
