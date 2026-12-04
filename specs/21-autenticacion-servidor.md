@@ -1,6 +1,6 @@
 # SPEC 21 — Autenticación en el servidor
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 11, SPEC 12, SPEC 14, SPEC 15
 > **Fecha:** 2026-12-04
 > **Objetivo:** Que el inicio de sesión compruebe cuenta, contraseña y código en el servidor contra Neon y cree una sesión guardada en la tabla `session`, y que sin esa sesión no se pueda abrir ninguna pantalla del CRM, leer sus datos ni llamar a sus Server Actions.
@@ -284,41 +284,41 @@ Los pasos 10 y 11 tocan muchos archivos con una línea cada uno; se aceptan así
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL` y `AUTH_SECRET` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `13_auth_sessions` está aplicada en la rama de ensayo de Neon.
-- [ ] Ningún archivo de `features/auth` importa `data/`. Solo `prisma/seed.ts` importa `data/users.ts`.
-- [ ] `features/auth` no contiene `passkey` ni las claves `crm:session:v1`, `crm:login-pending:v1` y `crm:trusted-devices:v1`.
-- [ ] Cada función exportada de los siete `queries.ts`, salvo `getSecurityPolicy`, llama a `requireSession()` antes de consultar.
-- [ ] Cada acción exportada de los siete archivos de acciones llama a `requireActionSession()` antes de `safeParse`.
-- [ ] Sin sesión, abrir `/dashboard`, `/clients`, `/users/<uuid>` o `/settings` escribiendo la URL redirige a `/login?next=<ruta>` sin mostrar datos.
-- [ ] Con una cookie `crm_session` inventada, `/dashboard` redirige a `/login` y la cookie desaparece.
-- [ ] Sin sesión, `/login/password` y `/login/verify` redirigen a `/login`. Tras el paso 1, `/login/verify` redirige a `/login/password`.
-- [ ] Con sesión, `/login`, `/login/password` y `/login/verify` redirigen a `/dashboard`.
-- [ ] `martin.vidal@example.com` con `crm-demo-2026` y `123456` entra en `/dashboard`. `session` tiene una fila suya con `ip`, `user_agent`, y `expires_at` 7 días después de `created_at`, y `users.last_access_at` es de ese momento.
-- [ ] La cookie `crm_session` es `HttpOnly` y su valor no coincide con ningún `token_hash`.
-- [ ] Abrir `/clients/<uuid>` sin sesión, entrar, y terminar el paso 3 lleva a `/clients/<uuid>`.
-- [ ] `/login?next=https://ejemplo.com` y `/login?next=//ejemplo.com` llevan a `/dashboard` tras entrar.
-- [ ] Un usuario creado en `/users/new` con contraseña entra con ella.
-- [ ] Un usuario desactivado ve "Esta cuenta está desactivada…" en el paso 1.
-- [ ] Desactivar en `/users` a un usuario con sesión abierta en otro navegador borra sus filas de `session`, y su siguiente navegación lo lleva a `/login`.
-- [ ] Eliminar un usuario con sesiones lo borra sin error y sin dejar filas en `session`.
-- [ ] Con "Exigir 2FA" desactivada en `/settings`, `valentina.soto@example.com` entra tras la contraseña.
-- [ ] Con "Confiar en este dispositivo" marcado, cerrar sesión y volver a entrar con la misma cuenta salta el paso 3. La cookie `crm_trusted` es `HttpOnly`.
-- [ ] Cinco contraseñas erróneas seguidas muestran "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.", y la contraseña correcta sigue rechazada con ese aviso hasta `locked_until`.
-- [ ] Tres contraseñas erróneas, una correcta y el código correcto dejan `failed_login_count` en 0.
-- [ ] Cuatro contraseñas erróneas y un código erróneo bloquean la cuenta.
-- [ ] Con el cierre por inactividad en 15 minutos y `last_seen_at` retrasado 16 minutos a mano en la base, la siguiente navegación lleva a `/login?reason=idle` con "Cerramos tu sesión por inactividad.".
-- [ ] Con `expires_at` en el pasado a mano, la siguiente navegación lleva a `/login?reason=expired` con "Tu sesión expiró. Vuelve a iniciar sesión.".
-- [ ] Con la sesión borrada a mano en la base y un formulario de cliente abierto, "Guardar cambios" no escribe y lleva a `/login?reason=expired&next=/clients/<uuid>`.
-- [ ] Llamar a `deleteClient` desde DevTools sin cookie de sesión no borra nada.
-- [ ] Usar la app sin parar durante más que el plazo de inactividad no cierra la sesión: `last_seen_at` avanza como mucho una vez por minuto.
-- [ ] "Cerrar sesión" borra la fila de `session` y la cookie, lleva a `/login` y conserva el correo recordado.
-- [ ] Repetir el paso 2 con una `crm_login` vencida muestra "Tu inicio de sesión caducó. Empieza de nuevo.".
-- [ ] Con `DATABASE_URL` apuntando a un host inexistente, el paso 1 muestra "No pudimos iniciar sesión. Inténtalo de nuevo." sin la URL.
-- [ ] Con Playwright, `/login`, `/login/password`, `/login/verify` y `/dashboard` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
-- [ ] Tras las pruebas, `npx prisma db seed` deja los contadores a cero y `DELETE FROM session` en ensayo no rompe nada.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL` y `AUTH_SECRET` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `13_auth_sessions` está aplicada en la rama de ensayo de Neon.
+- [x] Ningún archivo de `features/auth` importa `data/`. Solo `prisma/seed.ts` importa `data/users.ts`.
+- [x] `features/auth` no contiene `passkey` ni las claves `crm:session:v1`, `crm:login-pending:v1` y `crm:trusted-devices:v1`.
+- [x] Cada función exportada de los siete `queries.ts`, salvo `getSecurityPolicy`, llama a `requireSession()` antes de consultar.
+- [x] Cada acción exportada de los siete archivos de acciones llama a `requireActionSession()` antes de `safeParse`.
+- [x] Sin sesión, abrir `/dashboard`, `/clients`, `/users/<uuid>` o `/settings` escribiendo la URL redirige a `/login?next=<ruta>` sin mostrar datos.
+- [x] Con una cookie `crm_session` inventada, `/dashboard` redirige a `/login` y la cookie desaparece.
+- [x] Sin sesión, `/login/password` y `/login/verify` redirigen a `/login`. Tras el paso 1, `/login/verify` redirige a `/login/password`.
+- [x] Con sesión, `/login`, `/login/password` y `/login/verify` redirigen a `/dashboard`.
+- [x] `martin.vidal@example.com` con `crm-demo-2026` y `123456` entra en `/dashboard`. `session` tiene una fila suya con `ip`, `user_agent`, y `expires_at` 7 días después de `created_at`, y `users.last_access_at` es de ese momento.
+- [x] La cookie `crm_session` es `HttpOnly` y su valor no coincide con ningún `token_hash`.
+- [x] Abrir `/clients/<uuid>` sin sesión, entrar, y terminar el paso 3 lleva a `/clients/<uuid>`.
+- [x] `/login?next=https://ejemplo.com` y `/login?next=//ejemplo.com` llevan a `/dashboard` tras entrar.
+- [x] Un usuario creado en `/users/new` con contraseña entra con ella.
+- [x] Un usuario desactivado ve "Esta cuenta está desactivada…" en el paso 1.
+- [x] Desactivar en `/users` a un usuario con sesión abierta en otro navegador borra sus filas de `session`, y su siguiente navegación lo lleva a `/login`.
+- [x] Eliminar un usuario con sesiones lo borra sin error y sin dejar filas en `session`.
+- [x] Con "Exigir 2FA" desactivada en `/settings`, `valentina.soto@example.com` entra tras la contraseña.
+- [x] Con "Confiar en este dispositivo" marcado, cerrar sesión y volver a entrar con la misma cuenta salta el paso 3. La cookie `crm_trusted` es `HttpOnly`.
+- [x] Cinco contraseñas erróneas seguidas muestran "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.", y la contraseña correcta sigue rechazada con ese aviso hasta `locked_until`.
+- [x] Tres contraseñas erróneas, una correcta y el código correcto dejan `failed_login_count` en 0.
+- [x] Cuatro contraseñas erróneas y un código erróneo bloquean la cuenta.
+- [x] Con el cierre por inactividad en 15 minutos y `last_seen_at` retrasado 16 minutos a mano en la base, la siguiente navegación lleva a `/login?reason=idle` con "Cerramos tu sesión por inactividad.".
+- [x] Con `expires_at` en el pasado a mano, la siguiente navegación lleva a `/login?reason=expired` con "Tu sesión expiró. Vuelve a iniciar sesión.".
+- [x] Con la sesión borrada a mano en la base y un formulario de cliente abierto, "Guardar cambios" no escribe y lleva a `/login?reason=expired&next=/clients/<uuid>`.
+- [x] Llamar a `deleteClient` desde DevTools sin cookie de sesión no borra nada.
+- [x] Usar la app sin parar durante más que el plazo de inactividad no cierra la sesión: `last_seen_at` avanza como mucho una vez por minuto.
+- [x] "Cerrar sesión" borra la fila de `session` y la cookie, lleva a `/login` y conserva el correo recordado.
+- [x] Repetir el paso 2 con una `crm_login` vencida muestra "Tu inicio de sesión caducó. Empieza de nuevo.".
+- [x] Con `DATABASE_URL` apuntando a un host inexistente, el paso 1 muestra "No pudimos iniciar sesión. Inténtalo de nuevo." sin la URL.
+- [x] Con Playwright, `/login`, `/login/password`, `/login/verify` y `/dashboard` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px.
+- [x] Tras las pruebas, `npx prisma db seed` deja los contadores a cero y `DELETE FROM session` en ensayo no rompe nada.
 
 ## Decisiones
 
