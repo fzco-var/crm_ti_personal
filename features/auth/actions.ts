@@ -21,21 +21,32 @@ import {
   trustDevice,
   writePendingLogin,
 } from "@/features/auth/session";
-import type { CodeMode, LoginActionResult } from "@/features/auth/types/auth";
+import {
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateBackupCodes,
+  hashBackupCode,
+  isTotpKeyConfigured,
+} from "@/features/auth/two-factor";
+import type {
+  CodeMode,
+  LoginActionFailure,
+  LoginActionResult,
+  SetupActionResult,
+} from "@/features/auth/types/auth";
 import {
   getCodeFormatError,
-  isDemoBackupCode,
-  isDemoTotpCode,
+  getNextLoginStep,
   isValidEmailFormat,
-  shouldSkipCodeStep,
   WRONG_CODE_ERRORS,
 } from "@/features/auth/utils";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
+import { findTotpStep, generateTotpSecret } from "@/lib/totp";
 
-// Acciones del login (SPEC 21). No llaman a requireActionSession, porque se
-// usan sin sesión, salvo touchSession.
+// Acciones del login (SPEC 21 y SPEC 22). No llaman a requireActionSession,
+// porque se usan sin sesión, salvo touchSession.
 
 const MAX_EMAIL_LENGTH = 255;
 const MAX_PASSWORD_LENGTH = 1024;
@@ -46,7 +57,8 @@ const INACTIVE_ERROR =
   "Esta cuenta está desactivada. Pide a un administrador que la reactive.";
 const WRONG_PASSWORD_ERROR =
   "La contraseña no coincide. Revisa si tienes Bloq Mayús activado.";
-const LOGIN_EXPIRED: LoginActionResult = {
+const SETUP_REQUIRED_ERROR = "La verificación en dos pasos es obligatoria.";
+const LOGIN_EXPIRED: LoginActionFailure = {
   ok: false,
   error: "Tu inicio de sesión caducó. Empieza de nuevo.",
   expired: true,
@@ -71,7 +83,7 @@ function isLocked(lockedUntil: Date | null, now: Date): lockedUntil is Date {
 }
 
 /** "Vuelve a intentarlo en N minutos.", con N redondeado hacia arriba. */
-function lockedError(lockedUntil: Date, now: Date): LoginActionResult {
+function lockedError(lockedUntil: Date, now: Date): LoginActionFailure {
   const minutes = Math.max(
     1,
     Math.ceil((lockedUntil.getTime() - now.getTime()) / MINUTE_MS),
@@ -114,9 +126,16 @@ async function resetFailures(userId: string) {
 }
 
 /** Sin `AUTH_SECRET` no se pueden firmar las cookies del login. */
-function missingSecret(): LoginActionResult | null {
+function missingSecret(): LoginActionFailure | null {
   if (isAuthSecretConfigured()) return null;
   console.error("[auth] AUTH_SECRET no está definida");
+  return { ok: false, error: GENERIC_ERROR };
+}
+
+/** Sin `TOTP_ENCRYPTION_KEY` no se puede cifrar ni descifrar el secreto TOTP. */
+function missingTotpKey(): LoginActionFailure | null {
+  if (isTotpKeyConfigured()) return null;
+  console.error("[auth] TOTP_ENCRYPTION_KEY no está definida");
   return { ok: false, error: GENERIC_ERROR };
 }
 
@@ -166,9 +185,11 @@ export async function startLogin(input: {
 // ── Paso 2 ────────────────────────────────────────────────────────────────
 
 /**
- * Relee `crm_login` y el usuario y compara con `verifyPassword`. Si se salta
- * el paso 3, crea la sesión, borra `crm_login` y redirige a `next`; si no,
- * escribe `crm_login` con `step: "code"`.
+ * Relee `crm_login` y el usuario y compara con `verifyPassword`. Según
+ * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
+ * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
+ * `"setup"`, genera y guarda cifrado el secreto TOTP si el usuario no tiene
+ * uno y escribe `crm_login` con `step: "setup"`. Devuelve el paso al que ir.
  */
 export async function submitPassword(input: {
   password: unknown;
@@ -191,6 +212,8 @@ export async function submitPassword(input: {
         password: true,
         active: true,
         two_factor_active: true,
+        two_factor_reset_at: true,
+        totp_secret: true,
         locked_until: true,
       },
     });
@@ -217,21 +240,39 @@ export async function submitPassword(input: {
         : { ok: false, error: WRONG_PASSWORD_ERROR };
     }
 
-    const { requireTwoFactor } = await getSecurityPolicy();
-    const skipCode = shouldSkipCodeStep(
-      { id: user.id_user, twoFactorActive: user.two_factor_active },
+    const step = getNextLoginStep(
+      {
+        id: user.id_user,
+        twoFactorActive: user.two_factor_active,
+        twoFactorResetAt: user.two_factor_reset_at?.toISOString() ?? null,
+      },
       await readTrustedDevices(),
       now,
-      requireTwoFactor,
     );
-    // Si lleva al paso 3, el contador se conserva: lo reinicia el código.
-    if (!skipCode) {
+
+    // Con "setup" o "code", el contador se conserva: lo reinicia el código.
+    if (step === "setup") {
+      const noKey = missingTotpKey();
+      if (noKey) return noKey;
+      // Sin secreto, genera uno; con uno sin confirmar, lo reutiliza. La
+      // condición evita pisar el de otra pestaña que se adelantó.
+      if (!user.totp_secret) {
+        await db.users.updateMany({
+          where: { id_user: user.id_user, totp_secret: null },
+          data: {
+            totp_secret: encryptTotpSecret(generateTotpSecret()),
+            two_factor_active: false,
+          },
+        });
+      }
+    }
+    if (step !== "session") {
       await writePendingLogin({
         userId: user.id_user,
-        step: "code",
+        step,
         next: pending.next,
       });
-      return { ok: true };
+      return { ok: true, step };
     }
 
     await resetFailures(user.id_user);
@@ -246,35 +287,38 @@ export async function submitPassword(input: {
   redirect(next);
 }
 
-// ── Paso 3 ────────────────────────────────────────────────────────────────
+// ── Configuración de la 2FA (/login/setup) ────────────────────────────────
 
 /**
- * Exige `crm_login` con `step: "code"` y comprueba `DEMO_TOTP_CODE` o
- * `DEMO_BACKUP_CODES`. Si acierta, confía en el dispositivo si se pidió, crea
- * la sesión, borra `crm_login` y redirige a `next`.
+ * Exige `crm_login` con `step: "setup"` y comprueba el primer código contra el
+ * secreto sin confirmar. Si acierta, activa la 2FA y reemplaza los códigos de
+ * respaldo en una transacción, reinicia los fallos, crea la sesión y borra
+ * `crm_login`. No redirige: los códigos solo existen en esta respuesta.
  */
-export async function submitCode(input: {
-  mode: unknown;
+export async function confirmTwoFactorSetup(input: {
   code: unknown;
-  trustDevice: unknown;
-}): Promise<LoginActionResult> {
-  const mode: CodeMode = input.mode === "backup" ? "backup" : "totp";
+}): Promise<SetupActionResult> {
   const code =
     typeof input.code === "string" ? input.code.slice(0, MAX_CODE_LENGTH) : "";
-  const formatError = getCodeFormatError(mode, code);
+  const formatError = getCodeFormatError("totp", code);
   if (formatError) return { ok: false, error: formatError };
 
-  const noSecret = missingSecret();
+  const noSecret = missingSecret() ?? missingTotpKey();
   if (noSecret) return noSecret;
 
-  let next: string;
   try {
     const pending = await readPendingLogin();
-    if (pending?.step !== "code") return LOGIN_EXPIRED;
+    if (pending?.step !== "setup") return LOGIN_EXPIRED;
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
-      select: { id_user: true, active: true, locked_until: true },
+      select: {
+        id_user: true,
+        active: true,
+        locked_until: true,
+        two_factor_active: true,
+        totp_secret: true,
+      },
     });
     if (!user) return LOGIN_EXPIRED;
     if (!user.active) {
@@ -287,8 +331,197 @@ export async function submitCode(input: {
       return lockedError(user.locked_until, now);
     }
 
+    // Otra pestaña ya la confirmó, o la restablecieron entre pasos.
+    const storedSecret = user.totp_secret;
+    if (user.two_factor_active || !storedSecret) return LOGIN_EXPIRED;
+
+    const step = findTotpStep(
+      decryptTotpSecret(storedSecret),
+      code,
+      now.getTime(),
+    );
+    if (step === null) {
+      const lockedUntil = await registerFailure(user.id_user, now);
+      return lockedUntil
+        ? lockedError(lockedUntil, now)
+        : { ok: false, error: WRONG_CODE_ERRORS.totp };
+    }
+
+    // La condición sobre two_factor_active y el secreto hace que, si dos
+    // pestañas confirman a la vez, solo una active la 2FA y genere códigos.
+    const backupCodes = generateBackupCodes();
+    const confirmed = await db.$transaction(async (tx) => {
+      const { count } = await tx.users.updateMany({
+        where: {
+          id_user: user.id_user,
+          two_factor_active: false,
+          totp_secret: storedSecret,
+        },
+        data: { two_factor_active: true, totp_last_step: step },
+      });
+      if (count === 0) return false;
+      await tx.user_backup_code.deleteMany({
+        where: { id_user: user.id_user },
+      });
+      await tx.user_backup_code.createMany({
+        data: backupCodes.map((backupCode) => ({
+          id_user: user.id_user,
+          code_hash: hashBackupCode(backupCode),
+        })),
+      });
+      return true;
+    });
+    if (!confirmed) return LOGIN_EXPIRED;
+
+    await resetFailures(user.id_user);
+    await createSession(user.id_user);
+    await clearPendingLogin();
+    return { ok: true, backupCodes, next: pending.next };
+  } catch (error) {
+    logError("confirmTwoFactorSetup", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}
+
+/**
+ * "Ahora no": exige `crm_login` con `step: "setup"` y relee la política. Con
+ * "Exigir 2FA", no crea la sesión. Si no, reinicia los fallos, crea la sesión,
+ * borra `crm_login` y redirige a `next`; el secreto queda sin activar y se
+ * reutiliza la próxima vez.
+ */
+export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
+  const noSecret = missingSecret();
+  if (noSecret) return noSecret;
+
+  let next: string;
+  try {
+    const pending = await readPendingLogin();
+    if (pending?.step !== "setup") return LOGIN_EXPIRED;
+
+    const { requireTwoFactor } = await getSecurityPolicy();
+    if (requireTwoFactor) return { ok: false, error: SETUP_REQUIRED_ERROR };
+
+    const user = await db.users.findUnique({
+      where: { id_user: pending.userId },
+      select: { id_user: true, active: true, locked_until: true },
+    });
+    if (!user) return LOGIN_EXPIRED;
+    if (!user.active) {
+      await clearPendingLogin();
+      return { ok: false, error: INACTIVE_ERROR };
+    }
+    // Bloqueada por códigos erróneos en /login/setup, tampoco se omite.
+    const now = new Date();
+    if (isLocked(user.locked_until, now)) {
+      return lockedError(user.locked_until, now);
+    }
+
+    await resetFailures(user.id_user);
+    await createSession(user.id_user);
+    await clearPendingLogin();
+    next = pending.next;
+  } catch (error) {
+    logError("skipTwoFactorSetup", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+  redirect(next);
+}
+
+// ── Paso 3 ────────────────────────────────────────────────────────────────
+
+/**
+ * Busca el intervalo del código en el secreto del usuario y lo acepta solo si
+ * es posterior a `totp_last_step`. La condición del `updateMany` hace que el
+ * mismo código no sirva dos veces, tampoco en dos peticiones a la vez.
+ */
+async function acceptTotpCode(
+  userId: string,
+  storedSecret: string,
+  code: string,
+  now: Date,
+) {
+  const step = findTotpStep(
+    decryptTotpSecret(storedSecret),
+    code,
+    now.getTime(),
+  );
+  if (step === null) return false;
+  const { count } = await db.users.updateMany({
+    where: {
+      id_user: userId,
+      OR: [{ totp_last_step: null }, { totp_last_step: { lt: step } }],
+    },
+    data: { totp_last_step: step },
+  });
+  return count === 1;
+}
+
+/** Gasta el código de respaldo si existe y no se usó; si no, `false`. */
+async function spendBackupCode(userId: string, code: string, now: Date) {
+  const { count } = await db.user_backup_code.updateMany({
+    where: {
+      id_user: userId,
+      code_hash: hashBackupCode(code),
+      used_at: null,
+    },
+    data: { used_at: now },
+  });
+  return count === 1;
+}
+
+/**
+ * Exige `crm_login` con `step: "code"` y comprueba el TOTP del usuario (con
+ * anti-reuso por `totp_last_step`) o un código de respaldo sin usar, que se
+ * gasta. Si acierta, confía en el dispositivo si se pidió, crea la sesión,
+ * borra `crm_login` y redirige a `next`.
+ */
+export async function submitCode(input: {
+  mode: unknown;
+  code: unknown;
+  trustDevice: unknown;
+}): Promise<LoginActionResult> {
+  const mode: CodeMode = input.mode === "backup" ? "backup" : "totp";
+  const code =
+    typeof input.code === "string" ? input.code.slice(0, MAX_CODE_LENGTH) : "";
+  const formatError = getCodeFormatError(mode, code);
+  if (formatError) return { ok: false, error: formatError };
+
+  const noSecret = missingSecret() ?? missingTotpKey();
+  if (noSecret) return noSecret;
+
+  let next: string;
+  try {
+    const pending = await readPendingLogin();
+    if (pending?.step !== "code") return LOGIN_EXPIRED;
+
+    const user = await db.users.findUnique({
+      where: { id_user: pending.userId },
+      select: {
+        id_user: true,
+        active: true,
+        locked_until: true,
+        two_factor_active: true,
+        totp_secret: true,
+      },
+    });
+    if (!user) return LOGIN_EXPIRED;
+    if (!user.active) {
+      await clearPendingLogin();
+      return { ok: false, error: INACTIVE_ERROR };
+    }
+
+    const now = new Date();
+    if (isLocked(user.locked_until, now)) {
+      return lockedError(user.locked_until, now);
+    }
+
+    // Le restablecieron la 2FA entre el paso 2 y este: empezar de nuevo.
+    if (!user.two_factor_active || !user.totp_secret) return LOGIN_EXPIRED;
+
     const valid =
-      mode === "totp" ? isDemoTotpCode(code) : isDemoBackupCode(code);
+      mode === "totp"
+        ? await acceptTotpCode(user.id_user, user.totp_secret, code, now)
+        : await spendBackupCode(user.id_user, code, now);
     if (!valid) {
       const lockedUntil = await registerFailure(user.id_user, now);
       return lockedUntil

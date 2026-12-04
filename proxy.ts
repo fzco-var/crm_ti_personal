@@ -51,14 +51,28 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/login" || pathname.startsWith("/login/")) {
     if (hasSession) {
       response = redirectTo(request, "/dashboard");
-    } else if (pathname === "/login/password" || pathname === "/login/verify") {
+    } else if (
+      pathname === "/login/password" ||
+      pathname === "/login/verify" ||
+      pathname === "/login/setup"
+    ) {
       const pending = parsePendingLogin(
         request.cookies.get(LOGIN_COOKIE)?.value,
         now,
       );
+      // /login/verify exige step "code" y /login/setup, "setup"; si no, cada
+      // uno lleva al paso que corresponde al progreso.
+      const stepPath = {
+        password: "/login/password",
+        code: "/login/verify",
+        setup: "/login/setup",
+      } as const;
       if (!pending) response = redirectTo(request, "/login");
-      else if (pathname === "/login/verify" && pending.step !== "code") {
-        response = redirectTo(request, "/login/password");
+      else if (
+        pathname !== "/login/password" &&
+        pathname !== stepPath[pending.step]
+      ) {
+        response = redirectTo(request, stepPath[pending.step]);
       } else response = NextResponse.next();
     } else {
       response = NextResponse.next();

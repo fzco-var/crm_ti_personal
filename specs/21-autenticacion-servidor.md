@@ -19,9 +19,11 @@ El login todavía no la usa.
 El trabajo se dividió en dos specs:
 
 - **SPEC 21 (este):** login contra la base, sesión en el servidor, protección de rutas, consultas y acciones, bloqueo por intentos, inactividad en el servidor y último acceso.
-- **SPEC 22:** el usuario de la sesión sustituye a `CURRENT_USER_ID` (tarjeta del menú, saludo, cuenta propia y autor de tickets) y el panel de sesiones de `/users/[id]`.
+- **SPEC 23:** el usuario de la sesión sustituye a `CURRENT_USER_ID` (tarjeta del menú, saludo, cuenta propia y autor de tickets) y el panel de sesiones de `/users/[id]`.
 
-Hasta el SPEC 22, la sesión protege pero no identifica en pantalla: la tarjeta del menú y `CURRENT_USER_ID` siguen siendo de Martín Vidal aunque entre otro usuario.
+El SPEC 22 pasó a ser la 2FA real (`specs/22-autenticacion-2fa.md`), y el trabajo del usuario de la sesión, el SPEC 23.
+
+Hasta el SPEC 23, la sesión protege pero no identifica en pantalla: la tarjeta del menú y `CURRENT_USER_ID` siguen siendo de Martín Vidal aunque entre otro usuario.
 
 ## Alcance
 
@@ -47,8 +49,8 @@ Hasta el SPEC 22, la sesión protege pero no identifica en pantalla: la tarjeta 
 
 **Fuera de alcance:**
 
-- Sustituir `CURRENT_USER_ID` por el usuario de la sesión, en cualquier pantalla o acción (SPEC 22).
-- Panel de sesiones en `/users/[id]` y "Cerrar todas las sesiones" (SPEC 22). Sigue `disabled`.
+- Sustituir `CURRENT_USER_ID` por el usuario de la sesión, en cualquier pantalla o acción (SPEC 23).
+- Panel de sesiones en `/users/[id]` y "Cerrar todas las sesiones" (SPEC 23). Sigue `disabled`.
 - Permisos por rol: cualquier usuario activo con sesión puede hacer todo.
 - 2FA real (secreto TOTP, QR, códigos de respaldo de un solo uso): el paso 3 sigue aceptando `123456` y los códigos de ejemplo, ahora comprobados en el servidor.
 - WebAuthn y passkeys reales.
@@ -322,10 +324,10 @@ Los pasos 10 y 11 tocan muchos archivos con una línea cada uno; se aceptan así
 
 ## Decisiones
 
-- **Sí:** autenticación propia con tabla `session` y cookie con token aleatorio. Permite revocar sesiones y mostrarlas en el SPEC 22; lo eligió el usuario.
+- **Sí:** autenticación propia con tabla `session` y cookie con token aleatorio. Permite revocar sesiones y mostrarlas en el SPEC 23; lo eligió el usuario.
 - **No:** cookie firmada (JWT) como sesión. No se puede revocar antes de que venza.
 - **No:** Better Auth o Auth.js. Imponen su esquema y chocan con el flujo de 3 pasos del SPEC 11.
-- **Sí:** columnas `ip` y `user_agent` en `session`. El usuario pidió la IP; el user agent permitirá mostrar el dispositivo en el SPEC 22.
+- **Sí:** columnas `ip` y `user_agent` en `session`. El usuario pidió la IP; el user agent permitirá mostrar el dispositivo en el SPEC 23.
 - **Sí:** guardar solo el hash SHA-256 del token. Un volcado de la tabla no sirve para entrar.
 - **Sí:** progreso entre pasos en una cookie firmada con `AUTH_SECRET`. No escribe en la base por cada correo escrito; lo eligió el usuario.
 - **No:** fila de `session` con estado pendiente. Cada correo válido escrito crearía una fila.
@@ -346,7 +348,7 @@ Los pasos 10 y 11 tocan muchos archivos con una línea cada uno; se aceptan así
 - **Sí:** quitar la passkey simulada. Sin WebAuthn real crearía una sesión de administrador sin contraseña; lo eligió el usuario.
 - **Sí:** dispositivo de confianza en una cookie `httpOnly` firmada. En `localStorage` cualquiera podría saltarse el paso 3; lo eligió el usuario.
 - **Sí:** 2FA real en otro spec; el paso 3 sigue con los códigos de ejemplo, comprobados en el servidor. Lo eligió el usuario.
-- **Sí:** `CURRENT_USER_ID` y el panel de sesiones en el SPEC 22. Mantiene este spec en un solo dominio; lo eligió el usuario.
+- **Sí:** `CURRENT_USER_ID` y el panel de sesiones en el SPEC 23. Mantiene este spec en un solo dominio; lo eligió el usuario.
 - **Sí:** `getSafeNext` solo acepta rutas internas. Evita redirecciones abiertas a otros dominios.
 
 ## Riesgos
@@ -367,8 +369,8 @@ Los pasos 10 y 11 tocan muchos archivos con una línea cada uno; se aceptan así
 
 ## Qué **no** está en este spec
 
-- El usuario de la sesión en la tarjeta del menú, el saludo, la cuenta propia y el autor de tickets (SPEC 22).
-- Panel de sesiones en `/users/[id]` y "Cerrar todas las sesiones" (SPEC 22).
+- El usuario de la sesión en la tarjeta del menú, el saludo, la cuenta propia y el autor de tickets (SPEC 23).
+- Panel de sesiones en `/users/[id]` y "Cerrar todas las sesiones" (SPEC 23).
 - Permisos por rol.
 - 2FA real, passkeys reales y recuperación de contraseña.
 - Obligar a cambiar una contraseña temporal.

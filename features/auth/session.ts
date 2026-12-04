@@ -294,7 +294,9 @@ export function parsePendingLogin(
   if (
     !isRecord(value) ||
     typeof value.userId !== "string" ||
-    (value.step !== "password" && value.step !== "code") ||
+    (value.step !== "password" &&
+      value.step !== "code" &&
+      value.step !== "setup") ||
     !isFutureIso(value.expiresAt, now)
   ) {
     return null;
@@ -312,27 +314,22 @@ export async function readPendingLogin(): Promise<PendingLogin | null> {
   return parsePendingLogin(raw, new Date());
 }
 
-/** El usuario del progreso, como lo muestran los pasos 2 y 3. */
+/** El usuario del progreso, como lo muestran los pasos 2 y 3 y `/login/setup`. */
 export interface PendingLoginUser {
   id: string;
   firstName: string;
   lastName: string;
   email: string;
   twoFactorActive: boolean;
+  twoFactorResetAt: string | null; // ISO 8601; último "Restablecer 2FA"
 }
 
-/**
- * El progreso de `crm_login` y su usuario, para las páginas de los pasos 2 y
- * 3. Sin progreso válido, o si el usuario no existe o está desactivado, `null`.
- */
-export async function getPendingLoginUser(): Promise<{
-  pending: PendingLogin;
-  user: PendingLoginUser;
-} | null> {
-  const pending = await readPendingLogin();
-  if (!pending) return null;
+/** El usuario activo con ese id, o `null` si no existe o está desactivado. */
+export async function getLoginUser(
+  userId: string,
+): Promise<PendingLoginUser | null> {
   const row = await db.users.findUnique({
-    where: { id_user: pending.userId },
+    where: { id_user: userId },
     select: {
       id_user: true,
       first_name: true,
@@ -340,19 +337,48 @@ export async function getPendingLoginUser(): Promise<{
       email: true,
       active: true,
       two_factor_active: true,
+      two_factor_reset_at: true,
     },
   });
   if (!row?.active) return null;
   return {
-    pending,
-    user: {
-      id: row.id_user,
-      firstName: row.first_name,
-      lastName: row.last_name,
-      email: row.email,
-      twoFactorActive: row.two_factor_active,
-    },
+    id: row.id_user,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    email: row.email,
+    twoFactorActive: row.two_factor_active,
+    twoFactorResetAt: row.two_factor_reset_at?.toISOString() ?? null,
   };
+}
+
+/**
+ * El progreso de `crm_login` y su usuario, para las páginas de los pasos 2 y
+ * 3 y `/login/setup`. Sin progreso válido, o si el usuario no existe o está
+ * desactivado, `null`.
+ */
+export async function getPendingLoginUser(): Promise<{
+  pending: PendingLogin;
+  user: PendingLoginUser;
+} | null> {
+  const pending = await readPendingLogin();
+  if (!pending) return null;
+  const user = await getLoginUser(pending.userId);
+  return user ? { pending, user } : null;
+}
+
+/**
+ * El secreto TOTP cifrado sin confirmar de `/login/setup`: `null` si el
+ * usuario no tiene secreto o ya activó la 2FA. Lo descifra la página.
+ */
+export async function getPendingTotpSecret(
+  userId: string,
+): Promise<string | null> {
+  const row = await db.users.findUnique({
+    where: { id_user: userId },
+    select: { totp_secret: true, two_factor_active: true },
+  });
+  if (!row || row.two_factor_active) return null;
+  return row.totp_secret;
 }
 
 /** Escribe `crm_login` con vencimiento en 10 minutos desde ahora. */

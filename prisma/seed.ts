@@ -130,6 +130,9 @@ async function main() {
       TRANSACTION_OPTIONS,
     );
 
+    // Crea los usuarios con la 2FA "Pendiente". Al actualizarlos no toca la
+    // 2FA (two_factor_active, totp_secret, totp_last_step, two_factor_reset_at
+    // ni user_backup_code): volver a sembrar conserva la 2FA configurada.
     for (const user of users) {
       const data = {
         first_name: user.firstName,
@@ -142,7 +145,6 @@ async function main() {
         active: user.active,
         password_temporary: user.passwordTemporary,
         password_changed_at: daysAgo(now, user.passwordChangedDaysAgo),
-        two_factor_active: user.twoFactorActive,
         last_access_at:
           user.lastAccessDaysAgo === null
             ? null
@@ -152,7 +154,7 @@ async function main() {
       };
       await db.users.upsert({
         where: { id_user: user.id },
-        create: { id_user: user.id, ...data },
+        create: { id_user: user.id, ...data, two_factor_active: false },
         update: data,
       });
     }

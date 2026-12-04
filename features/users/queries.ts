@@ -23,6 +23,10 @@ export const USER_SELECT = {
   two_factor_active: true,
   created_at: true,
   last_access_at: true,
+  // Códigos de respaldo sin usar: "Quedan N de 10" en /users/[id].
+  _count: {
+    select: { user_backup_code: { where: { used_at: null } } },
+  },
 } satisfies Prisma.usersSelect;
 
 type UserRow = Prisma.usersGetPayload<{ select: typeof USER_SELECT }>;
@@ -44,6 +48,7 @@ export function toUser(row: UserRow): User {
     passwordTemporary: row.password_temporary,
     passwordChangedAt: row.password_changed_at.toISOString(),
     twoFactorActive: row.two_factor_active,
+    backupCodesRemaining: row._count.user_backup_code,
     // `created_at` tiene valor por defecto; null solo en filas antiguas.
     createdAt: (row.created_at ?? row.password_changed_at).toISOString(),
     lastAccessAt: row.last_access_at?.toISOString() ?? null,
