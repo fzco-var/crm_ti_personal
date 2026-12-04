@@ -73,9 +73,12 @@ type NavItemId = (typeof NAV_GROUPS)[number]["items"][number]["id"];
 
 export function AppShell({
   active,
+  account,
   children,
 }: {
   active: NavItemId;
+  /** Nombre y rol del usuario de la sesión, sobre "Cerrar sesión". */
+  account: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -118,15 +121,7 @@ export function AppShell({
         ))}
 
         <div className="mt-auto flex flex-col gap-2 rounded-control border border-line bg-surface p-2.5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-[34px] flex-none items-center justify-center rounded-full bg-ink font-mono text-xs text-ink-inverse">
-              MV
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="text-compact font-bold">Martín Vidal</span>
-              <span className="text-xs text-ink-muted">Administrador</span>
-            </span>
-          </div>
+          {account}
           {/* Sin precarga: `/logout` cierra la sesión al montarse. */}
           <Link
             href="/logout"

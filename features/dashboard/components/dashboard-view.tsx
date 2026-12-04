@@ -33,9 +33,12 @@ interface DashboardViewProps {
   services: Service[];
   /** `listTickets()`. */
   tickets: Ticket[];
+  /** Nombre completo del usuario de la sesión, para el saludo. */
+  userName: string;
 }
 
 function Dashboard({
+  userName,
   clients,
   projects,
   services,
@@ -77,7 +80,12 @@ function Dashboard({
 
   return (
     <div className="crm-content">
-      <DashboardHeader today={today} hour={hour} pendingCount={pendingCount} />
+      <DashboardHeader
+        today={today}
+        hour={hour}
+        userName={userName}
+        pendingCount={pendingCount}
+      />
       <DashboardKpis
         kpis={getDashboardKpis(projects, services, tickets, today)}
       />
