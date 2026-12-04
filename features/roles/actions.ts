@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requireActionSession } from "@/features/auth/session";
 import { ADMIN_ROLE_KEY, PERMISSION_TOTAL } from "@/features/roles/constants";
 import { ROLE_SELECT, toRole } from "@/features/roles/queries";
 import {
@@ -88,6 +89,7 @@ function revalidateRoles() {
 export async function createRole(
   input: RoleFormValues,
 ): Promise<RoleActionResult> {
+  await requireActionSession();
   const parsed = createRoleSchema.safeParse(input);
   if (!parsed.success) return invalid(getRoleFieldErrors(parsed));
   const values = parsed.data;
@@ -137,6 +139,7 @@ export async function createRole(
 export async function updateRole(
   input: RoleFormValues & { id: string },
 ): Promise<RoleActionResult> {
+  await requireActionSession();
   const parsed = updateRoleSchema.safeParse(input);
   if (!parsed.success) {
     const fieldErrors = getRoleFieldErrors(parsed);
@@ -219,6 +222,7 @@ export async function updateRole(
  * con el primer nombre y clave libres de `getCopyNameAndKey`. Devuelve la copia.
  */
 export async function duplicateRole(id: string): Promise<RoleActionResult> {
+  await requireActionSession();
   const parsedId = roleIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: ROLE_GONE };
   const roleId = parsedId.data;
@@ -282,6 +286,7 @@ function getReassignText(userCount: number) {
  * permisos (las relaciones son `NoAction`) y después el rol.
  */
 export async function deleteRole(id: string): Promise<RoleActionResult> {
+  await requireActionSession();
   const parsedId = roleIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: ROLE_GONE };
   const roleId = parsedId.data;
@@ -342,6 +347,7 @@ export async function restoreRole(input: {
   permissions: RoleFormValues["permissions"];
   createdAt: string;
 }): Promise<RoleActionResult> {
+  await requireActionSession();
   const parsed = restoreRoleSchema.safeParse(input);
   if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
   const values = parsed.data;

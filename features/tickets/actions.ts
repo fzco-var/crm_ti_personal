@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requireActionSession } from "@/features/auth/session";
 import { formatProjectCode } from "@/features/projects/utils";
 import {
   TICKET_ACTIVITY_SELECT,
@@ -171,6 +172,7 @@ function revalidateTickets() {
 export async function createTicket(
   input: CreateTicketInput,
 ): Promise<TicketActionResult> {
+  await requireActionSession();
   const parsed = createTicketSchema.safeParse(input);
   if (!parsed.success) return invalid(getTicketFieldErrors(parsed.error));
   const { createAnother, ...values } = parsed.data;
@@ -229,6 +231,7 @@ async function findProjectCodes(tx: Prisma.TransactionClient, ids: string[]) {
 export async function updateTicket(
   input: UpdateTicketInput,
 ): Promise<TicketActionResult> {
+  await requireActionSession();
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -318,6 +321,7 @@ export async function updateTicket(
 export async function addTicketNote(
   input: TicketNoteInput,
 ): Promise<TicketActionResult> {
+  await requireActionSession();
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -364,6 +368,7 @@ export async function addTicketNote(
 export async function updateTicketStatus(
   input: TicketStatusInput,
 ): Promise<TicketActionResult> {
+  await requireActionSession();
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -440,6 +445,7 @@ export async function updateTicketStatus(
  * encontrado" en vez del aviso.
  */
 export async function deleteTicket(id: string): Promise<TicketActionResult> {
+  await requireActionSession();
   const parsedId = ticketIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: TICKET_GONE };
   const ticketId = parsedId.data;

@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { requireActionSession } from "@/features/auth/session";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import { USER_SELECT, toUser } from "@/features/users/queries";
@@ -138,6 +139,7 @@ async function getMinPasswordLength() {
 export async function createUser(
   input: UserCreateValues,
 ): Promise<UserActionResult> {
+  await requireActionSession();
   const schema = getCreateUserSchema(await getMinPasswordLength());
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
@@ -196,6 +198,7 @@ export async function setUserActive(
   id: string,
   active: boolean,
 ): Promise<UserActionResult> {
+  await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   const parsedActive = z.boolean().safeParse(active);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
@@ -210,6 +213,7 @@ export async function setUserActive(
 
 /** La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. */
 export async function resetTwoFactor(id: string): Promise<UserActionResult> {
+  await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   return updateFlags("resetTwoFactor", parsedId.data, {
@@ -223,6 +227,7 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
  * conserva. La cuenta propia no se puede eliminar.
  */
 export async function deleteUser(id: string): Promise<UserActionResult> {
+  await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   const userId = parsedId.data;
@@ -258,6 +263,7 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
 export async function updateUser(
   input: UserUpdateValues,
 ): Promise<UserActionResult> {
+  await requireActionSession();
   const schema = getUpdateUserSchema(await getMinPasswordLength());
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
