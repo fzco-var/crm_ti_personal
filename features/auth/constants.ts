@@ -10,8 +10,6 @@ export const IDLE_CHECK_INTERVAL_MS = 30_000;
 
 // La contraseña de todas las cuentas de ejemplo; la usa prisma/seed.ts.
 export const DEMO_PASSWORD = "crm-demo-2026";
-export const DEMO_TOTP_CODE = "123456";
-export const DEMO_BACKUP_CODES = ["ABCD-1234", "EFGH-5678", "JKLM-9012"];
 
 export const TRUST_DEVICE_DAYS = 30;
 
@@ -38,5 +36,4 @@ export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 
 export const LOGIN_STEPS = ["Cuenta", "Contraseña", "Código"] as const;
 
-export const DEMO_HINT =
-  "Datos de ejemplo: contraseña crm-demo-2026 · código 123456 · respaldo ABCD-1234";
+export const DEMO_HINT = "Datos de ejemplo: contraseña crm-demo-2026";

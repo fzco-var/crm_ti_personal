@@ -1,8 +1,4 @@
-import {
-  DEMO_BACKUP_CODES,
-  DEMO_TOTP_CODE,
-  TRUST_DEVICE_DAYS,
-} from "@/features/auth/constants";
+import { TRUST_DEVICE_DAYS } from "@/features/auth/constants";
 import type {
   CodeMode,
   NextLoginStep,
@@ -24,18 +20,6 @@ export function isValidEmailFormat(email: string) {
 /** Seis dígitos, sin más. */
 export function isTotpFormat(code: string) {
   return /^\d{6}$/.test(code);
-}
-
-export function isDemoTotpCode(code: string) {
-  return code === DEMO_TOTP_CODE;
-}
-
-/** En mayúsculas y con o sin el guion, uno de DEMO_BACKUP_CODES. No se gasta. */
-export function isDemoBackupCode(code: string) {
-  const upper = code.trim().toUpperCase();
-  if (!/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/.test(upper)) return false;
-  const compact = upper.replace("-", "");
-  return DEMO_BACKUP_CODES.some((valid) => valid.replace("-", "") === compact);
 }
 
 // ── Paso 3 ────────────────────────────────────────────────────────────────

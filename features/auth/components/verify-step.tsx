@@ -126,7 +126,7 @@ function VerifyForm({ name }: { name: string }) {
                 maxLength: 6,
                 placeholder: "000000",
               }
-            : { autoComplete: "off", maxLength: 9, placeholder: "ABCD-1234" })}
+            : { autoComplete: "off", maxLength: 9, placeholder: "XXXX-XXXX" })}
           value={code}
           onChange={(event) => {
             setCode(

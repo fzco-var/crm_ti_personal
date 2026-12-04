@@ -37,8 +37,6 @@ import type {
 import {
   getCodeFormatError,
   getNextLoginStep,
-  isDemoBackupCode,
-  isDemoTotpCode,
   isValidEmailFormat,
   WRONG_CODE_ERRORS,
 } from "@/features/auth/utils";
@@ -432,9 +430,50 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
 // ── Paso 3 ────────────────────────────────────────────────────────────────
 
 /**
- * Exige `crm_login` con `step: "code"` y comprueba `DEMO_TOTP_CODE` o
- * `DEMO_BACKUP_CODES`. Si acierta, confía en el dispositivo si se pidió, crea
- * la sesión, borra `crm_login` y redirige a `next`.
+ * Busca el intervalo del código en el secreto del usuario y lo acepta solo si
+ * es posterior a `totp_last_step`. La condición del `updateMany` hace que el
+ * mismo código no sirva dos veces, tampoco en dos peticiones a la vez.
+ */
+async function acceptTotpCode(
+  userId: string,
+  storedSecret: string,
+  code: string,
+  now: Date,
+) {
+  const step = findTotpStep(
+    decryptTotpSecret(storedSecret),
+    code,
+    now.getTime(),
+  );
+  if (step === null) return false;
+  const { count } = await db.users.updateMany({
+    where: {
+      id_user: userId,
+      OR: [{ totp_last_step: null }, { totp_last_step: { lt: step } }],
+    },
+    data: { totp_last_step: step },
+  });
+  return count === 1;
+}
+
+/** Gasta el código de respaldo si existe y no se usó; si no, `false`. */
+async function spendBackupCode(userId: string, code: string, now: Date) {
+  const { count } = await db.user_backup_code.updateMany({
+    where: {
+      id_user: userId,
+      code_hash: hashBackupCode(code),
+      used_at: null,
+    },
+    data: { used_at: now },
+  });
+  return count === 1;
+}
+
+/**
+ * Exige `crm_login` con `step: "code"` y comprueba el TOTP del usuario (con
+ * anti-reuso por `totp_last_step`) o un código de respaldo sin usar, que se
+ * gasta. Si acierta, confía en el dispositivo si se pidió, crea la sesión,
+ * borra `crm_login` y redirige a `next`.
  */
 export async function submitCode(input: {
   mode: unknown;
@@ -447,7 +486,7 @@ export async function submitCode(input: {
   const formatError = getCodeFormatError(mode, code);
   if (formatError) return { ok: false, error: formatError };
 
-  const noSecret = missingSecret();
+  const noSecret = missingSecret() ?? missingTotpKey();
   if (noSecret) return noSecret;
 
   let next: string;
@@ -457,7 +496,13 @@ export async function submitCode(input: {
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
-      select: { id_user: true, active: true, locked_until: true },
+      select: {
+        id_user: true,
+        active: true,
+        locked_until: true,
+        two_factor_active: true,
+        totp_secret: true,
+      },
     });
     if (!user) return LOGIN_EXPIRED;
     if (!user.active) {
@@ -470,8 +515,13 @@ export async function submitCode(input: {
       return lockedError(user.locked_until, now);
     }
 
+    // Le restablecieron la 2FA entre el paso 2 y este: empezar de nuevo.
+    if (!user.two_factor_active || !user.totp_secret) return LOGIN_EXPIRED;
+
     const valid =
-      mode === "totp" ? isDemoTotpCode(code) : isDemoBackupCode(code);
+      mode === "totp"
+        ? await acceptTotpCode(user.id_user, user.totp_secret, code, now)
+        : await spendBackupCode(user.id_user, code, now);
     if (!valid) {
       const lockedUntil = await registerFailure(user.id_user, now);
       return lockedUntil
