@@ -45,6 +45,7 @@ export interface User {
   passwordTemporary: boolean;
   passwordChangedAt: string; // ISO 8601
   twoFactorActive: boolean; // false es "Pendiente"
+  backupCodesRemaining: number; // códigos de respaldo sin usar
   createdAt: string; // ISO 8601
   lastAccessAt: string | null; // null es "nunca"
 }

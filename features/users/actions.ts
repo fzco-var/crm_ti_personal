@@ -179,13 +179,14 @@ export async function createUser(
 
 /**
  * Escribe un cambio inmediato y devuelve el usuario, o `P2025` si ya no existe.
- * Con `revokeSessions`, borra sus sesiones en la misma transacción.
+ * `afterUpdate` escribe lo que acompaña al cambio (borrar sesiones o códigos)
+ * en la misma transacción.
  */
 async function updateFlags(
   action: string,
   id: string,
   data: Prisma.usersUpdateInput,
-  revokeSessions = false,
+  afterUpdate?: (tx: Prisma.TransactionClient) => Promise<void>,
 ): Promise<UserActionResult> {
   try {
     const row = await db.$transaction(async (tx) => {
@@ -194,7 +195,7 @@ async function updateFlags(
         data,
         select: USER_SELECT,
       });
-      if (revokeSessions) await deleteUserSessions(tx, id);
+      await afterUpdate?.(tx);
       return updated;
     });
     revalidateUsers();
@@ -220,28 +221,48 @@ export async function setUserActive(
   if (parsedId.data === CURRENT_USER_ID && !parsedActive.data) {
     return { ok: false, formError: "No puedes desactivar tu propia cuenta." };
   }
+  const userId = parsedId.data;
   return updateFlags(
     "setUserActive",
-    parsedId.data,
+    userId,
     { active: parsedActive.data },
-    !parsedActive.data,
+    parsedActive.data ? undefined : (tx) => deleteUserSessions(tx, userId),
   );
 }
 
-/** La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. */
+/**
+ * La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. En una
+ * transacción borra el secreto, el último intervalo y los códigos de
+ * respaldo, escribe `two_factor_reset_at` (anula los dispositivos de
+ * confianza anteriores) y borra sus sesiones. Restablecer la propia cierra
+ * también la sesión actual (hasta el SPEC 23).
+ */
 export async function resetTwoFactor(id: string): Promise<UserActionResult> {
   await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
-  return updateFlags("resetTwoFactor", parsedId.data, {
-    two_factor_active: false,
-  });
+  const userId = parsedId.data;
+  return updateFlags(
+    "resetTwoFactor",
+    userId,
+    {
+      two_factor_active: false,
+      totp_secret: null,
+      totp_last_step: null,
+      two_factor_reset_at: new Date(),
+    },
+    async (tx) => {
+      await tx.user_backup_code.deleteMany({ where: { id_user: userId } });
+      await deleteUserSessions(tx, userId);
+    },
+  );
 }
 
 /**
- * Borra al usuario. En una transacción, primero borra sus sesiones y deja sin
- * usuario sus tickets asignados y su historial (todas las relaciones son
- * `NoAction`), y así los conserva. La cuenta propia no se puede eliminar.
+ * Borra al usuario. En una transacción, primero borra sus sesiones y sus
+ * códigos de respaldo y deja sin usuario sus tickets asignados y su historial
+ * (todas las relaciones son `NoAction`), y así los conserva. La cuenta propia
+ * no se puede eliminar.
  */
 export async function deleteUser(id: string): Promise<UserActionResult> {
   await requireActionSession();
@@ -255,6 +276,7 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
   try {
     await db.$transaction(async (tx) => {
       await deleteUserSessions(tx, userId);
+      await tx.user_backup_code.deleteMany({ where: { id_user: userId } });
       await tx.tickets.updateMany({
         where: { assignee_id: userId },
         data: { assignee_id: null },
