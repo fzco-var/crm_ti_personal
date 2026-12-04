@@ -9,10 +9,18 @@ import {
   isAuthSecretConfigured,
   readPendingLogin,
   readTrustedDevices,
+  trustDevice,
   writePendingLogin,
 } from "@/features/auth/session";
-import type { LoginActionResult } from "@/features/auth/types/auth";
-import { isValidEmailFormat, shouldSkipCodeStep } from "@/features/auth/utils";
+import type { CodeMode, LoginActionResult } from "@/features/auth/types/auth";
+import {
+  getCodeFormatError,
+  isDemoBackupCode,
+  isDemoTotpCode,
+  isValidEmailFormat,
+  shouldSkipCodeStep,
+  WRONG_CODE_ERRORS,
+} from "@/features/auth/utils";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
@@ -22,6 +30,7 @@ import { verifyPassword } from "@/lib/password";
 
 const MAX_EMAIL_LENGTH = 255;
 const MAX_PASSWORD_LENGTH = 1024;
+const MAX_CODE_LENGTH = 20;
 const GENERIC_ERROR = "No pudimos iniciar sesión. Inténtalo de nuevo.";
 const INACTIVE_ERROR =
   "Esta cuenta está desactivada. Pide a un administrador que la reactive.";
@@ -160,5 +169,56 @@ export async function submitPassword(input: {
     return { ok: false, error: GENERIC_ERROR };
   }
   // Fuera del try: redirect lanza para interrumpir la acción.
+  redirect(next);
+}
+
+// ── Paso 3 ────────────────────────────────────────────────────────────────
+
+/**
+ * Exige `crm_login` con `step: "code"` y comprueba `DEMO_TOTP_CODE` o
+ * `DEMO_BACKUP_CODES`. Si acierta, confía en el dispositivo si se pidió, crea
+ * la sesión, borra `crm_login` y redirige a `next`.
+ */
+export async function submitCode(input: {
+  mode: unknown;
+  code: unknown;
+  trustDevice: unknown;
+}): Promise<LoginActionResult> {
+  const mode: CodeMode = input.mode === "backup" ? "backup" : "totp";
+  const code =
+    typeof input.code === "string" ? input.code.slice(0, MAX_CODE_LENGTH) : "";
+  const formatError = getCodeFormatError(mode, code);
+  if (formatError) return { ok: false, error: formatError };
+
+  const noSecret = missingSecret();
+  if (noSecret) return noSecret;
+
+  let next: string;
+  try {
+    const pending = await readPendingLogin();
+    if (pending?.step !== "code") return LOGIN_EXPIRED;
+
+    const user = await db.users.findUnique({
+      where: { id_user: pending.userId },
+      select: { id_user: true, active: true },
+    });
+    if (!user) return LOGIN_EXPIRED;
+    if (!user.active) {
+      await clearPendingLogin();
+      return { ok: false, error: INACTIVE_ERROR };
+    }
+
+    const valid =
+      mode === "totp" ? isDemoTotpCode(code) : isDemoBackupCode(code);
+    if (!valid) return { ok: false, error: WRONG_CODE_ERRORS[mode] };
+
+    if (input.trustDevice === true) await trustDevice(user.id_user);
+    await createSession(user.id_user);
+    await clearPendingLogin();
+    next = pending.next;
+  } catch (error) {
+    logError("submitCode", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
   redirect(next);
 }

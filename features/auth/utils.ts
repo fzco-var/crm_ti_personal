@@ -4,7 +4,7 @@ import {
   DEMO_PASSWORD,
   DEMO_TOTP_CODE,
 } from "@/features/auth/constants";
-import type { TrustedDevices } from "@/features/auth/types/auth";
+import type { CodeMode, TrustedDevices } from "@/features/auth/types/auth";
 import { getFullName } from "@/features/users/utils";
 
 // Se deriva de data/ para no importar de features/users más que utils y constants.
@@ -57,6 +57,21 @@ export function isDemoBackupCode(code: string) {
 }
 
 // ── Paso 3 ────────────────────────────────────────────────────────────────
+
+/** El error de formato del código, o `null` si el formato sirve. */
+export function getCodeFormatError(mode: CodeMode, code: string) {
+  if (mode === "backup") {
+    return code.trim() ? null : "Escribe un código de respaldo.";
+  }
+  if (!code) return "Escribe el código de 6 dígitos.";
+  return isTotpFormat(code) ? null : "El código tiene 6 dígitos.";
+}
+
+/** Los errores del SPEC 11 para un código con buen formato que no vale. */
+export const WRONG_CODE_ERRORS: Record<CodeMode, string> = {
+  totp: "Código inválido o vencido. Espera el siguiente e inténtalo otra vez.",
+  backup: "Código de respaldo inválido. Revisa que lo hayas copiado bien.",
+};
 
 /** El dispositivo es de confianza si su vencimiento es posterior a `now`. */
 export function isTrustedDevice(

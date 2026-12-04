@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ArrowLeftIcon, CheckIcon } from "@/components/icons";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import {
@@ -10,17 +10,9 @@ import {
   StepHeading,
   SubmitButton,
 } from "@/features/auth/components/login-parts";
-import { startSession, trustDevice } from "@/features/auth/storage";
+import { submitCode } from "@/features/auth/actions";
 import type { CodeMode } from "@/features/auth/types/auth";
-import { useAuthDelay } from "@/features/auth/use-auth-delay";
-import { useLoginGate } from "@/features/auth/use-login-gate";
-import {
-  findActiveUserByEmail,
-  getGreetingName,
-  isDemoBackupCode,
-  isDemoTotpCode,
-  isTotpFormat,
-} from "@/features/auth/utils";
+import { getCodeFormatError } from "@/features/auth/utils";
 
 const MODES = {
   totp: {
@@ -41,33 +33,13 @@ const MODES = {
   },
 } satisfies Record<CodeMode, unknown>;
 
-/** El error de validación previo a la carga, o `null` si el formato sirve. */
-function getFormatError(mode: CodeMode, code: string) {
-  if (mode === "backup") {
-    return code.trim() ? null : "Escribe un código de respaldo.";
-  }
-  if (!code) return "Escribe el código de 6 dígitos.";
-  return isTotpFormat(code) ? null : "El código tiene 6 dígitos.";
-}
-
 /** `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás. */
-export function VerifyStep() {
+export function VerifyStep({ name }: { name: string }) {
   const { bfcacheId } = useRouter();
-  return <VerifyGate key={bfcacheId} />;
+  return <VerifyForm key={bfcacheId} name={name} />;
 }
 
-function VerifyGate() {
-  const gate = useLoginGate(2);
-  // La guarda solo está lista con un correo de una cuenta activa.
-  const user =
-    gate.ready && gate.pending && findActiveUserByEmail(gate.pending.email);
-  if (!user) return <LoginCard step={2} loading />;
-
-  return <VerifyForm userId={user.id} name={getGreetingName(user)} />;
-}
-
-function VerifyForm({ userId, name }: { userId: string; name: string }) {
-  const router = useRouter();
+function VerifyForm({ name }: { name: string }) {
   const id = useId();
   const errorId = `${id}-error`;
   const helpId = `${id}-help`;
@@ -75,8 +47,12 @@ function VerifyForm({ userId, name }: { userId: string; name: string }) {
   const [mode, setMode] = useState<CodeMode>("totp");
   const [code, setCode] = useState("");
   const [trust, setTrust] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { loadingText, run } = useAuthDelay();
+  const [error, setError] = useState<{
+    text: string;
+    expired: boolean;
+  } | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const loadingText = isPending ? "Verificando…" : null;
   const texts = MODES[mode];
 
   function switchMode() {
@@ -91,29 +67,19 @@ function VerifyForm({ userId, name }: { userId: string; name: string }) {
     event.preventDefault();
     if (loadingText) return;
 
-    const formatError = getFormatError(mode, code);
+    const formatError = getCodeFormatError(mode, code);
     if (formatError) {
-      setError(formatError);
+      setError({ text: formatError, expired: false });
       return;
     }
 
     setError(null);
-    run("Verificando…", () => {
-      if (mode === "totp" && !isDemoTotpCode(code)) {
-        setError(
-          "Código inválido o vencido. Espera el siguiente e inténtalo otra vez.",
-        );
-        return;
+    startTransition(async () => {
+      // Si acierta, la acción crea la sesión y redirige a `next`.
+      const result = await submitCode({ mode, code, trustDevice: trust });
+      if (!result.ok) {
+        setError({ text: result.error, expired: result.expired === true });
       }
-      if (mode === "backup" && !isDemoBackupCode(code)) {
-        setError(
-          "Código de respaldo inválido. Revisa que lo hayas copiado bien.",
-        );
-        return;
-      }
-      if (trust) trustDevice(userId);
-      startSession(userId, "password");
-      router.replace("/dashboard");
     });
   }
 
@@ -121,7 +87,19 @@ function VerifyForm({ userId, name }: { userId: string; name: string }) {
     <LoginCard step={2} name={name} onSubmit={handleSubmit}>
       <StepHeading title={texts.title}>{texts.description}</StepHeading>
 
-      {error && <StepError id={errorId}>{error}</StepError>}
+      {error && (
+        <div className="flex flex-col gap-2">
+          <StepError id={errorId}>{error.text}</StepError>
+          {error.expired && (
+            <Link
+              href="/login"
+              className="crm-link crm-hit self-start text-sm text-ink-soft hover:text-ink"
+            >
+              Volver al paso 1
+            </Link>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-code`} className="crm-label">

@@ -20,7 +20,6 @@ import {
 import {
   clearRememberedEmail,
   readRememberedEmail,
-  writePendingLogin,
   writeRememberedEmail,
 } from "@/features/auth/storage";
 import { useAuthDelay } from "@/features/auth/use-auth-delay";
@@ -115,9 +114,6 @@ function AccountForm({
         setError(result.error);
         return;
       }
-      // Hasta el paso 4 del SPEC 21, /login/password sigue leyendo el progreso
-      // de sessionStorage.
-      writePendingLogin({ email: trimmed, passwordOk: false });
       if (remember) writeRememberedEmail(trimmed);
       else clearRememberedEmail();
       router.push("/login/password");

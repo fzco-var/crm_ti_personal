@@ -18,7 +18,6 @@ import {
   SubmitButton,
 } from "@/features/auth/components/login-parts";
 import { submitPassword } from "@/features/auth/actions";
-import { writePendingLogin } from "@/features/auth/storage";
 import { useAuthDelay } from "@/features/auth/use-auth-delay";
 import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
 
@@ -81,9 +80,6 @@ function PasswordForm({
         setError({ text: result.error, expired: result.expired === true });
         return;
       }
-      // Hasta el paso 5 del SPEC 21, /login/verify sigue leyendo el progreso
-      // de sessionStorage.
-      writePendingLogin({ email, passwordOk: true });
       router.push("/login/verify");
     });
   }
