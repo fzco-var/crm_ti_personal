@@ -237,6 +237,33 @@ export const getSession = cache(async (): Promise<ServerSession | null> => {
   return result.ok ? result.session : null;
 });
 
+/** El usuario de la sesión, como lo muestra la tarjeta del menú. */
+export interface SessionUser {
+  firstName: string;
+  lastName: string;
+  roleName: string; // "" si no tiene rol
+}
+
+/** El usuario de la sesión válida, o `null` sin sesión. */
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  const session = await getSession();
+  if (!session) return null;
+  const row = await db.users.findUnique({
+    where: { id_user: session.userId },
+    select: {
+      first_name: true,
+      last_name: true,
+      rol: { select: { rol: true } },
+    },
+  });
+  if (!row) return null;
+  return {
+    firstName: row.first_name,
+    lastName: row.last_name,
+    roleName: row.rol?.rol ?? "",
+  };
+});
+
 /** Para las consultas: sin sesión, `redirect("/login")`. */
 export async function requireSession(): Promise<ServerSession> {
   const session = await getSession();

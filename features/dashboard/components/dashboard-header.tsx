@@ -3,9 +3,6 @@ import { PlusIcon } from "@/components/icons";
 import { QUICK_ACTIONS } from "@/features/dashboard/constants";
 import { formatLongDate, getGreeting } from "@/features/dashboard/utils";
 
-// Es la cuenta propia, como en el menú.
-const USER_NAME = "Martín Vidal";
-
 function getSummary(pendingCount: number) {
   if (pendingCount === 0) {
     return "Todo al día. Buen momento para avanzar en los proyectos.";
@@ -17,10 +14,13 @@ function getSummary(pendingCount: number) {
 export function DashboardHeader({
   today,
   hour,
+  userName,
   pendingCount,
 }: {
   today: string;
   hour: number;
+  /** El usuario de la sesión; vacío, el saludo va sin nombre. */
+  userName: string;
   pendingCount: number;
 }) {
   return (
@@ -30,7 +30,8 @@ export function DashboardHeader({
           {formatLongDate(today)}
         </span>
         <h1 className="crm-title">
-          {getGreeting(hour)}, {USER_NAME}.
+          {getGreeting(hour)}
+          {userName ? `, ${userName}` : ""}.
         </h1>
         <p className="text-field text-ink-soft">{getSummary(pendingCount)}</p>
       </div>
