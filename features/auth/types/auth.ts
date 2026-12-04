@@ -32,3 +32,8 @@ export interface ServerSession {
 }
 
 export type CodeMode = "totp" | "backup";
+
+// Respuesta de las acciones del login. `expired` es true si `crm_login` venció:
+// el formulario enlaza a /login.
+export type LoginActionResult =
+  { ok: true } | { ok: false; error: string; expired?: boolean };
