@@ -28,6 +28,7 @@ import type {
   ClientCreateValues,
   ClientUpdateValues,
 } from "@/features/clients/types/client";
+import { requireActionSession } from "@/features/auth/session";
 import { getChangedGroups, getUpdateText } from "@/features/clients/utils";
 import { db } from "@/lib/db";
 
@@ -88,6 +89,7 @@ function revalidateClients() {
 export async function createClient(
   input: ClientCreateValues,
 ): Promise<ClientActionResult> {
+  await requireActionSession();
   const parsed = createClientSchema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
   const { createAnother, ...values } = parsed.data;
@@ -141,6 +143,7 @@ function isGone(error: unknown) {
 export async function updateClient(
   input: ClientUpdateValues,
 ): Promise<ClientActionResult> {
+  await requireActionSession();
   const parsed = updateClientSchema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
   const { id, ...values } = parsed.data;
@@ -242,6 +245,7 @@ async function setArchived(
  * edición del cliente borrado, que mostraría "no encontrado" en vez del aviso.
  */
 export async function deleteClient(id: string): Promise<ClientActionResult> {
+  await requireActionSession();
   const parsedId = clientIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: CLIENT_GONE };
   const clientId = parsedId.data;
@@ -269,9 +273,11 @@ export async function deleteClient(id: string): Promise<ClientActionResult> {
 }
 
 export async function archiveClient(id: string): Promise<ClientActionResult> {
+  await requireActionSession();
   return setArchived("archiveClient", id, true);
 }
 
 export async function unarchiveClient(id: string): Promise<ClientActionResult> {
+  await requireActionSession();
   return setArchived("unarchiveClient", id, false);
 }

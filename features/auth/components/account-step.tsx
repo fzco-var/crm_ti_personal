@@ -1,9 +1,16 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useId, useState, type FormEvent } from "react";
+import {
+  Suspense,
+  useId,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
 import { Alert } from "@/components/alert";
 import { ChevronRightIcon } from "@/components/icons";
+import { startLogin } from "@/features/auth/actions";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import {
   StepError,
@@ -13,13 +20,10 @@ import {
 import {
   clearRememberedEmail,
   readRememberedEmail,
-  writePendingLogin,
   writeRememberedEmail,
 } from "@/features/auth/storage";
-import { useAuthDelay } from "@/features/auth/use-auth-delay";
 import { useLoginGate } from "@/features/auth/use-login-gate";
-import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
-import { findUserByEmail, isValidEmailFormat } from "@/features/auth/utils";
+import { isValidEmailFormat } from "@/features/auth/utils";
 
 /** `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás. */
 export function AccountStep() {
@@ -28,27 +32,39 @@ export function AccountStep() {
 }
 
 function AccountGate() {
-  const gate = useLoginGate(0);
-  if (!gate.ready) return <LoginCard step={0} loading />;
+  const ready = useLoginGate();
+  if (!ready) return <LoginCard step={0} loading />;
 
   // Solo en el navegador: la guarda no está lista en el servidor.
   const remembered = readRememberedEmail();
   return (
     <AccountForm
-      initialEmail={gate.pending?.email ?? remembered ?? ""}
+      initialEmail={remembered ?? ""}
       initialRemember={remembered !== null}
     />
   );
 }
 
 /**
- * El aviso de `/login?reason=idle`, que deja `IdleLogout`. Solo se pinta en el
- * navegador, con el formulario, así que el prerender de `/login` no cambia.
+ * Los avisos de `/login?reason=idle` (lo deja `IdleLogout` o el proxy) y
+ * `/login?reason=expired` (lo dejan el proxy y las acciones sin sesión). Solo
+ * se pintan en el navegador, con el formulario, así que el prerender de
+ * `/login` no cambia.
  */
-function IdleNotice() {
+function ReasonNotice() {
   const searchParams = useSearchParams();
-  if (searchParams.get("reason") !== "idle") return null;
-  return <Alert variant="warning">Cerramos tu sesión por inactividad.</Alert>;
+  const reason = searchParams.get("reason");
+  if (reason === "idle") {
+    return <Alert variant="warning">Cerramos tu sesión por inactividad.</Alert>;
+  }
+  if (reason === "expired") {
+    return (
+      <Alert variant="warning">
+        Tu sesión expiró. Vuelve a iniciar sesión.
+      </Alert>
+    );
+  }
+  return null;
 }
 
 function AccountForm({
@@ -59,14 +75,14 @@ function AccountForm({
   initialRemember: boolean;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const id = useId();
   const errorId = `${id}-error`;
   const [email, setEmail] = useState(initialEmail);
   const [remember, setRemember] = useState(initialRemember);
   const [error, setError] = useState<string | null>(null);
-  const { loadingText, run } = useAuthDelay();
-  // No depende del correo escrito.
-  const startPasskeyLogin = usePasskeyLogin(run);
+  const [isPending, startTransition] = useTransition();
+  const loadingText = isPending ? "Buscando cuenta…" : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,19 +99,15 @@ function AccountForm({
     }
 
     setError(null);
-    run("Buscando cuenta…", () => {
-      const user = findUserByEmail(trimmed);
-      if (!user) {
-        setError("No encontramos una cuenta con ese correo.");
+    startTransition(async () => {
+      const result = await startLogin({
+        email: trimmed,
+        next: searchParams.get("next"),
+      });
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
-      if (!user.active) {
-        setError(
-          "Esta cuenta está desactivada. Pide a un administrador que la reactive.",
-        );
-        return;
-      }
-      writePendingLogin({ email: trimmed, passwordOk: false });
       if (remember) writeRememberedEmail(trimmed);
       else clearRememberedEmail();
       router.push("/login/password");
@@ -105,7 +117,7 @@ function AccountForm({
   return (
     <LoginCard step={0} onSubmit={handleSubmit}>
       <Suspense fallback={null}>
-        <IdleNotice />
+        <ReasonNotice />
       </Suspense>
 
       <StepHeading title="Inicia sesión">
@@ -149,18 +161,6 @@ function AccountForm({
       <SubmitButton loadingText={loadingText} icon={<ChevronRightIcon />}>
         Continuar
       </SubmitButton>
-
-      <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-ink-muted">
-        <span>¿Tienes una passkey?</span>
-        <button
-          type="button"
-          className="crm-link crm-hit text-ink-soft hover:text-ink"
-          disabled={loadingText !== null}
-          onClick={startPasskeyLogin}
-        >
-          Entrar sin contraseña
-        </button>
-      </div>
     </LoginCard>
   );
 }

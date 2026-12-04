@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, useTransition, type FormEvent } from "react";
 import { Alert } from "@/components/alert";
 import {
   ChevronRightIcon,
@@ -10,74 +10,35 @@ import {
   EyeOffIcon,
   UsersIcon,
 } from "@/components/icons";
-import { PASSKEY_USER_IDS } from "@/features/auth/constants";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import {
   StepError,
   StepHeading,
   SubmitButton,
 } from "@/features/auth/components/login-parts";
-import {
-  readTrustedDevices,
-  startSession,
-  writePendingLogin,
-} from "@/features/auth/storage";
-import { useAuthDelay } from "@/features/auth/use-auth-delay";
-import { useLoginGate } from "@/features/auth/use-login-gate";
-import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
-import {
-  findActiveUserByEmail,
-  getGreetingName,
-  isDemoPassword,
-  shouldSkipCodeStep,
-} from "@/features/auth/utils";
+import { submitPassword } from "@/features/auth/actions";
+import { writeLastActivity } from "@/features/auth/storage";
 
 /**
  * `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás.
- * `requireTwoFactor` es la política de Seguridad de `/settings`.
+ * La página ya leyó `crm_login` y el usuario en el servidor; `skipCode` solo
+ * cambia el texto del paso.
  */
-export function PasswordStep({
-  requireTwoFactor,
-}: {
-  requireTwoFactor: boolean;
+export function PasswordStep(props: {
+  email: string;
+  name: string;
+  skipCode: boolean;
 }) {
   const { bfcacheId } = useRouter();
-  return <PasswordGate key={bfcacheId} requireTwoFactor={requireTwoFactor} />;
-}
-
-function PasswordGate({ requireTwoFactor }: { requireTwoFactor: boolean }) {
-  const gate = useLoginGate(1);
-  // La guarda solo está lista con un correo de una cuenta activa.
-  const user =
-    gate.ready && gate.pending && findActiveUserByEmail(gate.pending.email);
-  if (!gate.ready || !gate.pending || !user) {
-    return <LoginCard step={1} loading />;
-  }
-
-  return (
-    <PasswordForm
-      email={gate.pending.email}
-      userId={user.id}
-      name={getGreetingName(user)}
-      // Solo en el navegador: la guarda no está lista en el servidor.
-      skipCode={shouldSkipCodeStep(
-        user,
-        readTrustedDevices(),
-        new Date(),
-        requireTwoFactor,
-      )}
-    />
-  );
+  return <PasswordForm key={bfcacheId} {...props} />;
 }
 
 function PasswordForm({
   email,
-  userId,
   name,
   skipCode,
 }: {
   email: string;
-  userId: string;
   name: string;
   skipCode: boolean;
 }) {
@@ -86,35 +47,33 @@ function PasswordForm({
   const errorId = `${id}-error`;
   const [password, setPassword] = useState("");
   const [shown, setShown] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    text: string;
+    expired: boolean;
+  } | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
-  const { loadingText, run } = useAuthDelay();
-  const startPasskeyLogin = usePasskeyLogin(run);
-  const hasPasskey = PASSKEY_USER_IDS.includes(userId);
+  const [isPending, startTransition] = useTransition();
+  const loadingText = isPending ? "Comprobando…" : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loadingText) return;
 
     if (!password) {
-      setError("Escribe tu contraseña.");
+      setError({ text: "Escribe tu contraseña.", expired: false });
       return;
     }
 
     setError(null);
-    run("Comprobando…", () => {
-      if (!isDemoPassword(password)) {
-        setError(
-          "La contraseña no coincide. Revisa si tienes Bloq Mayús activado.",
-        );
+    startTransition(async () => {
+      // Si se salta el paso 3, la acción crea la sesión y redirige a `next`.
+      // Enviar cuenta como actividad: una hora vieja no cierra la sesión nueva.
+      writeLastActivity(new Date());
+      const result = await submitPassword({ password });
+      if (!result.ok) {
+        setError({ text: result.error, expired: result.expired === true });
         return;
       }
-      if (skipCode) {
-        startSession(userId, "password");
-        router.replace("/dashboard");
-        return;
-      }
-      writePendingLogin({ email, passwordOk: true });
       router.push("/login/verify");
     });
   }
@@ -147,7 +106,19 @@ function PasswordForm({
         </Alert>
       )}
 
-      {error && <StepError id={errorId}>{error}</StepError>}
+      {error && (
+        <div className="flex flex-col gap-2">
+          <StepError id={errorId}>{error.text}</StepError>
+          {error.expired && (
+            <Link
+              href="/login"
+              className="crm-link crm-hit self-start text-sm text-ink-soft hover:text-ink"
+            >
+              Volver al paso 1
+            </Link>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-password`} className="crm-label">
@@ -193,16 +164,6 @@ function PasswordForm({
         >
           Olvidé mi contraseña
         </button>
-        {hasPasskey && (
-          <button
-            type="button"
-            className="crm-link crm-hit text-ink-soft hover:text-ink"
-            disabled={loadingText !== null}
-            onClick={startPasskeyLogin}
-          >
-            Usar passkey
-          </button>
-        )}
       </div>
     </LoginCard>
   );

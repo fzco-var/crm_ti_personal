@@ -207,9 +207,27 @@ model users {
   password_changed_at DateTime          @default(now()) @db.Timestamp(6)
   two_factor_active   Boolean           @default(false)
   last_access_at      DateTime?         @db.Timestamp(6)
+  failed_login_count  Int               @default(0) @db.SmallInt // fallos seguidos de contraseña o código
+  locked_until        DateTime?         @db.Timestamp(6) // NULL es sin bloqueo
   tickets             tickets[]
   rol                 rol?              @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
   ticket_activity     ticket_activity[]
+  session             session[]
+}
+
+// Una sesión iniciada por fila.
+model session {
+  id_session   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id_user      String   @db.Uuid
+  token_hash   String   @unique @db.Char(64) // SHA-256 en hexadecimal del token de la cookie
+  ip           String?  @db.VarChar(45) // IPv4 o IPv6; NULL si no se conoce
+  user_agent   String?  @db.VarChar(255) // cortado a 255
+  created_at   DateTime @default(now()) @db.Timestamp(6)
+  last_seen_at DateTime @default(now()) @db.Timestamp(6)
+  expires_at   DateTime @db.Timestamp(6) // created_at + 7 días
+  users        users    @relation(fields: [id_user], references: [id_user], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([id_user])
 }
 
 // Fila única: siempre id_settings = SETTINGS_ID.

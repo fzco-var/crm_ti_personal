@@ -30,6 +30,7 @@ import type {
   ProjectActionResult,
   ProjectActivity,
 } from "@/features/projects/types/project";
+import { requireActionSession } from "@/features/auth/session";
 import { getUpdateEntries, hasProjectChanges } from "@/features/projects/utils";
 import { normalizeText } from "@/lib/text";
 import { db } from "@/lib/db";
@@ -181,6 +182,7 @@ function revalidateProjects() {
 export async function createProject(
   input: CreateProjectInput,
 ): Promise<ProjectActionResult> {
+  await requireActionSession();
   const parsed = createProjectSchema.safeParse(input);
   if (!parsed.success) return invalid(getProjectFieldErrors(parsed.error));
   const values = parsed.data;
@@ -227,6 +229,7 @@ export async function createProject(
 export async function updateProject(
   input: UpdateProjectInput,
 ): Promise<ProjectActionResult> {
+  await requireActionSession();
   const parsedId = projectIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -343,12 +346,14 @@ async function setArchived(
 }
 
 export async function archiveProject(id: string): Promise<ProjectActionResult> {
+  await requireActionSession();
   return setArchived("archiveProject", id, true);
 }
 
 export async function unarchiveProject(
   id: string,
 ): Promise<ProjectActionResult> {
+  await requireActionSession();
   return setArchived("unarchiveProject", id, false);
 }
 
@@ -359,6 +364,7 @@ export async function unarchiveProject(
  * edición del proyecto borrado, que mostraría "no encontrado" en vez del aviso.
  */
 export async function deleteProject(id: string): Promise<ProjectActionResult> {
+  await requireActionSession();
   const parsedId = projectIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: PROJECT_GONE };
   const projectId = parsedId.data;

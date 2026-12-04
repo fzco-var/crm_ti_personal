@@ -1,43 +1,15 @@
-import { users } from "@/data/users";
-import {
-  DEMO_BACKUP_CODES,
-  DEMO_PASSWORD,
-  DEMO_TOTP_CODE,
-} from "@/features/auth/constants";
-import type { TrustedDevices } from "@/features/auth/types/auth";
+import { DEMO_BACKUP_CODES, DEMO_TOTP_CODE } from "@/features/auth/constants";
+import type { CodeMode, TrustedDevices } from "@/features/auth/types/auth";
 import { getFullName } from "@/features/users/utils";
 
-// Se deriva de data/ para no importar de features/users más que utils y constants.
-type User = (typeof users)[number];
-
 // ── Cuenta ────────────────────────────────────────────────────────────────
-
-function normalizeEmail(email: string) {
-  return email.trim().toLowerCase();
-}
 
 /** `algo@algo.algo`, sin espacios, tras quitar los del inicio y el final. */
 export function isValidEmailFormat(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
-/** La cuenta del correo, sin distinguir mayúsculas ni espacios en los bordes. */
-export function findUserByEmail(email: string): User | undefined {
-  const normalized = normalizeEmail(email);
-  return users.find((user) => normalizeEmail(user.email) === normalized);
-}
-
-/** La cuenta del correo si existe y está activa. */
-export function findActiveUserByEmail(email: string): User | undefined {
-  const user = findUserByEmail(email);
-  return user?.active ? user : undefined;
-}
-
 // ── Credenciales ──────────────────────────────────────────────────────────
-
-export function isDemoPassword(password: string) {
-  return password === DEMO_PASSWORD;
-}
 
 /** Seis dígitos, sin más. */
 export function isTotpFormat(code: string) {
@@ -58,6 +30,21 @@ export function isDemoBackupCode(code: string) {
 
 // ── Paso 3 ────────────────────────────────────────────────────────────────
 
+/** El error de formato del código, o `null` si el formato sirve. */
+export function getCodeFormatError(mode: CodeMode, code: string) {
+  if (mode === "backup") {
+    return code.trim() ? null : "Escribe un código de respaldo.";
+  }
+  if (!code) return "Escribe el código de 6 dígitos.";
+  return isTotpFormat(code) ? null : "El código tiene 6 dígitos.";
+}
+
+/** Los errores del SPEC 11 para un código con buen formato que no vale. */
+export const WRONG_CODE_ERRORS: Record<CodeMode, string> = {
+  totp: "Código inválido o vencido. Espera el siguiente e inténtalo otra vez.",
+  backup: "Código de respaldo inválido. Revisa que lo hayas copiado bien.",
+};
+
 /** El dispositivo es de confianza si su vencimiento es posterior a `now`. */
 export function isTrustedDevice(
   userId: string,
@@ -75,7 +62,7 @@ export function isTrustedDevice(
  * exigida (`/settings`) no se salta, y sin ella se salta con la 2FA pendiente.
  */
 export function shouldSkipCodeStep(
-  user: Pick<User, "id" | "twoFactorActive">,
+  user: { id: string; twoFactorActive: boolean },
   devices: TrustedDevices,
   now: Date,
   requireTwoFactor: boolean,
@@ -106,7 +93,7 @@ export function getGreeting(hour: number) {
 }
 
 /** El nombre del saludo: el nombre completo del usuario. */
-export function getGreetingName(user: Pick<User, "firstName" | "lastName">) {
+export function getGreetingName(user: { firstName: string; lastName: string }) {
   return getFullName(user);
 }
 

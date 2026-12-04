@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
+import { requireSession } from "@/features/auth/session";
 import { ticketIdSchema } from "@/features/tickets/schemas";
 import type {
   Ticket,
@@ -111,11 +112,13 @@ async function findTickets(where: Prisma.ticketsWhereInput = {}) {
 
 /** Todos, del más nuevo al más antiguo. */
 export async function listTickets(): Promise<Ticket[]> {
+  await requireSession();
   return findTickets();
 }
 
 /** Los que solicitó el contacto; `[]` si el `id` no es un UUID. */
 export async function listTicketsByClient(clientId: string): Promise<Ticket[]> {
+  await requireSession();
   const parsed = ticketIdSchema.safeParse(clientId);
   return parsed.success ? findTickets({ id_client: parsed.data }) : [];
 }
@@ -124,6 +127,7 @@ export async function listTicketsByClient(clientId: string): Promise<Ticket[]> {
 export async function listTicketsByProject(
   projectId: string,
 ): Promise<Ticket[]> {
+  await requireSession();
   const parsed = ticketIdSchema.safeParse(projectId);
   return parsed.success ? findTickets({ id_project: parsed.data }) : [];
 }
@@ -131,6 +135,7 @@ export async function listTicketsByProject(
 /** `null` si el `id` no es un UUID, sin consultar la base, o si no existe. */
 export const getTicketById = cache(
   async (id: string): Promise<Ticket | null> => {
+    await requireSession();
     const parsed = ticketIdSchema.safeParse(id);
     if (!parsed.success) return null;
     const row = await db.tickets.findUnique({
@@ -145,6 +150,7 @@ export const getTicketById = cache(
 export async function listTicketActivity(
   id: string,
 ): Promise<TicketActivity[]> {
+  await requireSession();
   const parsed = ticketIdSchema.safeParse(id);
   if (!parsed.success) return [];
   const rows = await db.ticket_activity.findMany({

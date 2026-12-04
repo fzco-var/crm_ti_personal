@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requireActionSession } from "@/features/auth/session";
 import { formatProjectCode } from "@/features/projects/utils";
 import { OWN_PROVIDER } from "@/features/services/constants";
 import {
@@ -225,6 +226,7 @@ async function checkDuplicateName(
 export async function createService(
   input: CreateServiceInput,
 ): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = createServiceSchema.safeParse(input);
   if (!parsed.success) return invalid(getServiceFieldErrors(parsed.error));
   const { createAnother, ...values } = parsed.data;
@@ -300,6 +302,7 @@ async function createEntries(
 export async function updateService(
   input: UpdateServiceInput,
 ): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = updateServiceSchema.safeParse(input);
   if (!parsed.success) return invalid(getServiceFieldErrors(parsed.error));
   const { id, endDate, cancelReason, ...values } = parsed.data;
@@ -424,6 +427,7 @@ export async function updateService(
  * entrada.
  */
 export async function renewService(id: string): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = serviceIdSchema.safeParse(id);
   if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
 
@@ -467,6 +471,7 @@ export async function renewService(id: string): Promise<ServiceActionResult> {
 export async function setServiceRenewal(
   input: ServiceRenewalInput,
 ): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = serviceRenewalSchema.safeParse(input);
   if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
   const { id, renewDate } = parsed.data;
@@ -513,6 +518,7 @@ async function findCharge(tx: Prisma.TransactionClient, id: string) {
 export async function markChargePaid(
   input: ChargePaidInput,
 ): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = chargePaidSchema.safeParse(input);
   if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
   const { id, today } = parsed.data;
@@ -555,6 +561,7 @@ export async function markChargePaid(
 export async function unmarkChargePaid(
   id: string,
 ): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = chargeIdSchema.safeParse(id);
   if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
 
@@ -596,6 +603,7 @@ export async function unmarkChargePaid(
 export async function updateCharge(
   input: ChargeAmountsInput,
 ): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = chargeAmountsSchema.safeParse(input);
   if (!parsed.success) {
     const { amount, chargeCost, ...rest } = getServiceFieldErrors(parsed.error);
@@ -657,6 +665,7 @@ export async function updateCharge(
  * mostraría "no encontrado" en vez del aviso.
  */
 export async function deleteService(id: string): Promise<ServiceActionResult> {
+  await requireActionSession();
   const parsed = serviceIdSchema.safeParse(id);
   if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
 

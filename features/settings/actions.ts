@@ -2,6 +2,7 @@
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { requireActionSession } from "@/features/auth/session";
 import { SETTINGS_ID } from "@/features/settings/constants";
 import { SETTINGS_SELECT, toStoredSettings } from "@/features/settings/queries";
 import {
@@ -36,6 +37,7 @@ function logError(action: string, error: unknown) {
 export async function updateSettings(
   input: StoredSettings,
 ): Promise<SettingsActionResult> {
+  await requireActionSession();
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) {
     // Solo el largo mínimo se puede equivocar desde el formulario.

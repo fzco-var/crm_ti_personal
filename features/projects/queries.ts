@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
+import { requireSession } from "@/features/auth/session";
 import { projectIdSchema } from "@/features/projects/schemas";
 import type {
   Project,
@@ -84,6 +85,7 @@ export function toProjectActivity(row: ActivityRow): ProjectActivity {
 
 /** Todos, también los archivados, con sus hitos. */
 export async function listProjects(): Promise<Project[]> {
+  await requireSession();
   const rows = await db.project.findMany({
     select: PROJECT_SELECT,
     orderBy: { number_project: "asc" },
@@ -94,6 +96,7 @@ export async function listProjects(): Promise<Project[]> {
 /** `null` si el `id` no es un UUID, sin consultar la base, o si no existe. */
 export const getProjectById = cache(
   async (id: string): Promise<Project | null> => {
+    await requireSession();
     const parsed = projectIdSchema.safeParse(id);
     if (!parsed.success) return null;
     const row = await db.project.findUnique({
@@ -108,6 +111,7 @@ export const getProjectById = cache(
 export async function listProjectActivity(
   id: string,
 ): Promise<ProjectActivity[]> {
+  await requireSession();
   const parsed = projectIdSchema.safeParse(id);
   if (!parsed.success) return [];
   const rows = await db.project_activity.findMany({

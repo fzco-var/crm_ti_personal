@@ -1,0 +1,415 @@
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import {
+  LOGIN_COOKIE,
+  LOGIN_MAX_AGE_MINUTES,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_DAYS,
+  TRUST_DEVICE_DAYS,
+  TRUSTED_COOKIE,
+} from "@/features/auth/constants";
+import type {
+  PendingLogin,
+  ServerSession,
+  TrustedDevices,
+} from "@/features/auth/types/auth";
+import { getSecurityPolicy } from "@/features/settings/queries";
+import { db } from "@/lib/db";
+
+// Sesión en el servidor (SPEC 21). No importa "server-only" porque lo importa
+// proxy.ts; importa lib/db, que no puede llegar al navegador.
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const MIN_SECRET_LENGTH = 32;
+const MAX_IP_LENGTH = 45;
+const MAX_USER_AGENT_LENGTH = 255;
+const DEFAULT_NEXT = "/dashboard";
+
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: "lax",
+  path: "/",
+  secure: process.env.NODE_ENV === "production",
+} as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Una fecha ISO válida y posterior a `now`. */
+function isFutureIso(value: unknown, now: Date): value is string {
+  if (typeof value !== "string") return false;
+  const time = new Date(value).getTime();
+  return !Number.isNaN(time) && time > now.getTime();
+}
+
+// ── Tokens y firma ────────────────────────────────────────────────────────
+
+/** SHA-256 en hexadecimal: lo que guarda `session.token_hash`. */
+export function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function getAuthSecret(): string | null {
+  const secret = process.env.AUTH_SECRET;
+  return secret && secret.length >= MIN_SECRET_LENGTH ? secret : null;
+}
+
+/** `false` si falta `AUTH_SECRET` o tiene menos de 32 caracteres. */
+export function isAuthSecretConfigured() {
+  return getAuthSecret() !== null;
+}
+
+function hmac(payload: string, secret: string) {
+  return createHmac("sha256", secret).update(payload).digest("base64url");
+}
+
+/** `base64url(JSON) + "." + HMAC-SHA256`. Sin `AUTH_SECRET`, falla. */
+function sign(value: unknown): string {
+  const secret = getAuthSecret();
+  if (!secret) throw new Error("[auth] AUTH_SECRET no está definida");
+  const payload = Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${payload}.${hmac(payload, secret)}`;
+}
+
+/** El JSON firmado; una firma inválida, un JSON roto o sin secreto, `null`. */
+function unsign(raw: string | undefined): unknown {
+  const secret = getAuthSecret();
+  if (!raw || !secret) return null;
+  const dot = raw.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const payload = raw.slice(0, dot);
+  const actual = Buffer.from(raw.slice(dot + 1));
+  const expected = Buffer.from(hmac(payload, secret));
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    return null;
+  }
+  try {
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+// ── Rutas ─────────────────────────────────────────────────────────────────
+
+/**
+ * `value` si es una ruta interna: empieza por `/`, no por `//` ni `/\`, sin
+ * caracteres de control, y no es `/login` (ni sus pasos) ni `/logout`. Si no,
+ * `"/dashboard"`.
+ */
+export function getSafeNext(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_NEXT;
+  if (!value.startsWith("/") || value.startsWith("//")) return DEFAULT_NEXT;
+  if (value.startsWith("/\\")) return DEFAULT_NEXT;
+  // Los navegadores quitan tabuladores y saltos: "/\t/x.com" sería "//x.com".
+  if (/[\u0000-\u001f\u007f]/.test(value)) return DEFAULT_NEXT;
+  const path = value.split(/[?#]/)[0];
+  if (path === "/login" || path.startsWith("/login/")) return DEFAULT_NEXT;
+  if (path === "/logout" || path.startsWith("/logout/")) return DEFAULT_NEXT;
+  return value;
+}
+
+// ── Petición ──────────────────────────────────────────────────────────────
+
+/** El primer valor de `x-forwarded-for`, si no `x-real-ip`; cortada a 45. */
+function getClientIp(requestHeaders: Headers): string | null {
+  const forwarded = requestHeaders.get("x-forwarded-for")?.split(",")[0];
+  const ip = forwarded?.trim() || requestHeaders.get("x-real-ip")?.trim();
+  return ip ? ip.slice(0, MAX_IP_LENGTH) : null;
+}
+
+// ── Sesión ────────────────────────────────────────────────────────────────
+
+export type SessionValidation =
+  | { ok: true; session: ServerSession }
+  | { ok: false; reason: "missing" | "expired" | "idle" | "inactive" };
+
+/**
+ * Crea la sesión del usuario: inserta la fila con IP y user agent, escribe
+ * `last_access_at`, borra sus sesiones vencidas y pone `crm_session`.
+ */
+export async function createSession(userId: string): Promise<ServerSession> {
+  const requestHeaders = await headers();
+  const token = randomBytes(32).toString("base64url");
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_MAX_AGE_DAYS * DAY_MS);
+
+  const [row] = await db.$transaction([
+    db.session.create({
+      data: {
+        id_user: userId,
+        token_hash: hashToken(token),
+        ip: getClientIp(requestHeaders),
+        user_agent:
+          requestHeaders.get("user-agent")?.slice(0, MAX_USER_AGENT_LENGTH) ||
+          null,
+        created_at: now,
+        last_seen_at: now,
+        expires_at: expiresAt,
+      },
+      select: { id_session: true },
+    }),
+    db.users.update({
+      where: { id_user: userId },
+      data: { last_access_at: now },
+      select: { id_user: true },
+    }),
+    db.session.deleteMany({
+      where: { id_user: userId, expires_at: { lte: now } },
+    }),
+  ]);
+
+  (await cookies()).set(SESSION_COOKIE, token, {
+    ...COOKIE_OPTIONS,
+    expires: expiresAt,
+  });
+
+  return {
+    sessionId: row.id_session,
+    userId,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+/**
+ * Una sesión es válida si su fila existe, no venció, desde `last_seen_at`
+ * pasaron menos minutos que el plazo de inactividad de `/settings`, y su
+ * usuario está activo. Si no es válida, borra la fila.
+ */
+export async function validateSessionToken(
+  token: string,
+  now: Date,
+): Promise<SessionValidation> {
+  if (!token) return { ok: false, reason: "missing" };
+
+  const row = await db.session.findUnique({
+    where: { token_hash: hashToken(token) },
+    select: {
+      id_session: true,
+      id_user: true,
+      last_seen_at: true,
+      expires_at: true,
+      users: { select: { active: true } },
+    },
+  });
+  if (!row) return { ok: false, reason: "missing" };
+
+  let reason: "expired" | "idle" | "inactive" | null = null;
+  if (row.expires_at.getTime() <= now.getTime()) {
+    reason = "expired";
+  } else {
+    const { idleTimeoutMinutes } = await getSecurityPolicy();
+    const idleMs = now.getTime() - row.last_seen_at.getTime();
+    if (idleMs >= idleTimeoutMinutes * MINUTE_MS) reason = "idle";
+    else if (!row.users.active) reason = "inactive";
+  }
+
+  if (reason) {
+    await db.session.deleteMany({ where: { id_session: row.id_session } });
+    return { ok: false, reason };
+  }
+
+  return {
+    ok: true,
+    session: {
+      sessionId: row.id_session,
+      userId: row.id_user,
+      expiresAt: row.expires_at.toISOString(),
+    },
+  };
+}
+
+/** La sesión de `crm_session`, validada. Una consulta por petición. */
+export const getSession = cache(async (): Promise<ServerSession | null> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const result = await validateSessionToken(token, new Date());
+  return result.ok ? result.session : null;
+});
+
+/** Para las consultas: sin sesión, `redirect("/login")`. */
+export async function requireSession(): Promise<ServerSession> {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  return session;
+}
+
+/**
+ * Para las Server Actions: sin sesión, redirige a
+ * `/login?reason=expired&next=<ruta>`, con la ruta del `Referer`.
+ */
+export async function requireActionSession(): Promise<ServerSession> {
+  const session = await getSession();
+  if (session) return session;
+
+  let next = DEFAULT_NEXT;
+  const referer = (await headers()).get("referer");
+  if (referer) {
+    try {
+      const url = new URL(referer);
+      next = getSafeNext(`${url.pathname}${url.search}`);
+    } catch {
+      // Referer inválido: se vuelve a /dashboard.
+    }
+  }
+  redirect(`/login?reason=expired&next=${encodeURIComponent(next)}`);
+}
+
+/** Borra la fila de la cookie actual y la cookie. */
+export async function deleteSession() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  if (token) {
+    await db.session.deleteMany({ where: { token_hash: hashToken(token) } });
+  }
+  cookieStore.delete(SESSION_COOKIE);
+}
+
+/** Borra todas las sesiones del usuario dentro de la transacción recibida. */
+export async function deleteUserSessions(
+  tx: Prisma.TransactionClient,
+  userId: string,
+) {
+  await tx.session.deleteMany({ where: { id_user: userId } });
+}
+
+// ── Progreso entre pasos (crm_login) ──────────────────────────────────────
+
+/** El progreso de un valor de `crm_login`; inválido o vencido, `null`. */
+export function parsePendingLogin(
+  raw: string | undefined,
+  now: Date,
+): PendingLogin | null {
+  const value = unsign(raw);
+  if (
+    !isRecord(value) ||
+    typeof value.userId !== "string" ||
+    (value.step !== "password" && value.step !== "code") ||
+    !isFutureIso(value.expiresAt, now)
+  ) {
+    return null;
+  }
+  return {
+    userId: value.userId,
+    step: value.step,
+    next: getSafeNext(value.next),
+    expiresAt: value.expiresAt,
+  };
+}
+
+export async function readPendingLogin(): Promise<PendingLogin | null> {
+  const raw = (await cookies()).get(LOGIN_COOKIE)?.value;
+  return parsePendingLogin(raw, new Date());
+}
+
+/** El usuario del progreso, como lo muestran los pasos 2 y 3. */
+export interface PendingLoginUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  twoFactorActive: boolean;
+}
+
+/**
+ * El progreso de `crm_login` y su usuario, para las páginas de los pasos 2 y
+ * 3. Sin progreso válido, o si el usuario no existe o está desactivado, `null`.
+ */
+export async function getPendingLoginUser(): Promise<{
+  pending: PendingLogin;
+  user: PendingLoginUser;
+} | null> {
+  const pending = await readPendingLogin();
+  if (!pending) return null;
+  const row = await db.users.findUnique({
+    where: { id_user: pending.userId },
+    select: {
+      id_user: true,
+      first_name: true,
+      last_name: true,
+      email: true,
+      active: true,
+      two_factor_active: true,
+    },
+  });
+  if (!row?.active) return null;
+  return {
+    pending,
+    user: {
+      id: row.id_user,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      email: row.email,
+      twoFactorActive: row.two_factor_active,
+    },
+  };
+}
+
+/** Escribe `crm_login` con vencimiento en 10 minutos desde ahora. */
+export async function writePendingLogin(
+  value: Omit<PendingLogin, "expiresAt">,
+): Promise<PendingLogin> {
+  const expiresAt = new Date(Date.now() + LOGIN_MAX_AGE_MINUTES * MINUTE_MS);
+  const pending: PendingLogin = {
+    userId: value.userId,
+    step: value.step,
+    next: getSafeNext(value.next),
+    expiresAt: expiresAt.toISOString(),
+  };
+  (await cookies()).set(LOGIN_COOKIE, sign(pending), {
+    ...COOKIE_OPTIONS,
+    expires: expiresAt,
+  });
+  return pending;
+}
+
+export async function clearPendingLogin() {
+  (await cookies()).delete(LOGIN_COOKIE);
+}
+
+// ── Dispositivos de confianza (crm_trusted) ───────────────────────────────
+
+/** userId → vencimiento ISO; se descartan las entradas inválidas o vencidas. */
+function parseTrustedDevices(
+  raw: string | undefined,
+  now: Date,
+): TrustedDevices {
+  const value = unsign(raw);
+  if (!isRecord(value)) return {};
+  const devices: TrustedDevices = {};
+  for (const [userId, expiresAt] of Object.entries(value)) {
+    if (isFutureIso(expiresAt, now)) devices[userId] = expiresAt;
+  }
+  return devices;
+}
+
+export async function readTrustedDevices(): Promise<TrustedDevices> {
+  const raw = (await cookies()).get(TRUSTED_COOKIE)?.value;
+  return parseTrustedDevices(raw, new Date());
+}
+
+/** Confía en este dispositivo para el usuario durante TRUST_DEVICE_DAYS. */
+export async function trustDevice(userId: string) {
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + TRUST_DEVICE_DAYS * DAY_MS);
+  const cookieStore = await cookies();
+  const devices = parseTrustedDevices(
+    cookieStore.get(TRUSTED_COOKIE)?.value,
+    now,
+  );
+  devices[userId] = expiresAt.toISOString();
+  cookieStore.set(TRUSTED_COOKIE, sign(devices), {
+    ...COOKIE_OPTIONS,
+    expires: expiresAt,
+  });
+}

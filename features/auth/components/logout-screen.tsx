@@ -3,20 +3,26 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { LogoIcon } from "@/components/icons";
-import { clearPendingLogin, clearSession } from "@/features/auth/storage";
+import { signOut } from "@/features/auth/actions";
 
 /**
- * Borra la sesión y el progreso del flujo y lleva a `/login`. No borra el
- * correo recordado ni los dispositivos de confianza. El borrado ocurre en un
- * efecto del navegador, no al renderizar ni al precargar.
+ * Borra la sesión en el servidor (la fila, `crm_session` y `crm_login`) y
+ * lleva a `/login`. No borra el correo recordado ni `crm_trusted`. Ocurre en
+ * un efecto del navegador, no al renderizar ni al precargar.
  */
 export function LogoutScreen() {
   const router = useRouter();
 
   useEffect(() => {
-    clearSession();
-    clearPendingLogin();
-    router.replace("/login");
+    let active = true;
+    signOut()
+      .catch(() => {})
+      .finally(() => {
+        if (active) router.replace("/login");
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   return (

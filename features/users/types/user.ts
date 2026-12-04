@@ -16,7 +16,7 @@ export interface UserActivity {
   daysAgo: number;
 }
 
-// Usuario de data/users.ts, solo para el seed y el login simulado.
+// Usuario de data/users.ts, solo para el seed.
 export interface SampleUser {
   id: string; // UUID
   firstName: string;

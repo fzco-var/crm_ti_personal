@@ -147,6 +147,8 @@ async function main() {
           user.lastAccessDaysAgo === null
             ? null
             : daysAgo(now, user.lastAccessDaysAgo),
+        failed_login_count: 0,
+        locked_until: null,
       };
       await db.users.upsert({
         where: { id_user: user.id },
