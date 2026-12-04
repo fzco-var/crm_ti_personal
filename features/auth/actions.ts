@@ -2,6 +2,7 @@
 
 import { Prisma } from "@prisma/client";
 import { redirect } from "next/navigation";
+import { LOCK_MINUTES, MAX_FAILED_LOGINS } from "@/features/auth/constants";
 import {
   clearPendingLogin,
   createSession,
@@ -31,6 +32,7 @@ import { verifyPassword } from "@/lib/password";
 const MAX_EMAIL_LENGTH = 255;
 const MAX_PASSWORD_LENGTH = 1024;
 const MAX_CODE_LENGTH = 20;
+const MINUTE_MS = 60_000;
 const GENERIC_ERROR = "No pudimos iniciar sesión. Inténtalo de nuevo.";
 const INACTIVE_ERROR =
   "Esta cuenta está desactivada. Pide a un administrador que la reactive.";
@@ -51,6 +53,56 @@ function logError(action: string, error: unknown) {
         ? error.name
         : typeof error;
   console.error(`[auth] ${action} falló: ${detail}`);
+}
+
+// ── Bloqueo ───────────────────────────────────────────────────────────────
+
+/** `locked_until` posterior a `now`. */
+function isLocked(lockedUntil: Date | null, now: Date): lockedUntil is Date {
+  return lockedUntil !== null && lockedUntil.getTime() > now.getTime();
+}
+
+/** "Vuelve a intentarlo en N minutos.", con N redondeado hacia arriba. */
+function lockedError(lockedUntil: Date, now: Date): LoginActionResult {
+  const minutes = Math.max(
+    1,
+    Math.ceil((lockedUntil.getTime() - now.getTime()) / MINUTE_MS),
+  );
+  const unit = minutes === 1 ? "minuto" : "minutos";
+  return {
+    ok: false,
+    error: `Demasiados intentos fallidos. Vuelve a intentarlo en ${minutes} ${unit}.`,
+  };
+}
+
+/**
+ * Suma un fallo de contraseña o código. Al llegar a MAX_FAILED_LOGINS,
+ * bloquea la cuenta LOCK_MINUTES y pone el contador a 0, y devuelve
+ * `locked_until`; si no bloquea, `null`.
+ */
+async function registerFailure(userId: string, now: Date) {
+  const { failed_login_count } = await db.users.update({
+    where: { id_user: userId },
+    data: { failed_login_count: { increment: 1 } },
+    select: { failed_login_count: true },
+  });
+  if (failed_login_count < MAX_FAILED_LOGINS) return null;
+  const lockedUntil = new Date(now.getTime() + LOCK_MINUTES * MINUTE_MS);
+  await db.users.update({
+    where: { id_user: userId },
+    data: { failed_login_count: 0, locked_until: lockedUntil },
+    select: { id_user: true },
+  });
+  return lockedUntil;
+}
+
+/** Al entrar: el contador vuelve a 0 y se quita el bloqueo. */
+async function resetFailures(userId: string) {
+  await db.users.update({
+    where: { id_user: userId },
+    data: { failed_login_count: 0, locked_until: null },
+    select: { id_user: true },
+  });
 }
 
 /** Sin `AUTH_SECRET` no se pueden firmar las cookies del login. */
@@ -131,6 +183,7 @@ export async function submitPassword(input: {
         password: true,
         active: true,
         two_factor_active: true,
+        locked_until: true,
       },
     });
     if (!user) return LOGIN_EXPIRED;
@@ -139,19 +192,31 @@ export async function submitPassword(input: {
       return { ok: false, error: INACTIVE_ERROR };
     }
 
+    // Bloqueada, no compara la contraseña.
+    const now = new Date();
+    if (isLocked(user.locked_until, now)) {
+      return lockedError(user.locked_until, now);
+    }
+
     // Una contraseña desmesurada no llega a scrypt.
     const matches =
       password.length <= MAX_PASSWORD_LENGTH &&
       (await verifyPassword(password, user.password));
-    if (!matches) return { ok: false, error: WRONG_PASSWORD_ERROR };
+    if (!matches) {
+      const lockedUntil = await registerFailure(user.id_user, now);
+      return lockedUntil
+        ? lockedError(lockedUntil, now)
+        : { ok: false, error: WRONG_PASSWORD_ERROR };
+    }
 
     const { requireTwoFactor } = await getSecurityPolicy();
     const skipCode = shouldSkipCodeStep(
       { id: user.id_user, twoFactorActive: user.two_factor_active },
       await readTrustedDevices(),
-      new Date(),
+      now,
       requireTwoFactor,
     );
+    // Si lleva al paso 3, el contador se conserva: lo reinicia el código.
     if (!skipCode) {
       await writePendingLogin({
         userId: user.id_user,
@@ -161,6 +226,7 @@ export async function submitPassword(input: {
       return { ok: true };
     }
 
+    await resetFailures(user.id_user);
     await createSession(user.id_user);
     await clearPendingLogin();
     next = pending.next;
@@ -200,7 +266,7 @@ export async function submitCode(input: {
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
-      select: { id_user: true, active: true },
+      select: { id_user: true, active: true, locked_until: true },
     });
     if (!user) return LOGIN_EXPIRED;
     if (!user.active) {
@@ -208,10 +274,21 @@ export async function submitCode(input: {
       return { ok: false, error: INACTIVE_ERROR };
     }
 
+    const now = new Date();
+    if (isLocked(user.locked_until, now)) {
+      return lockedError(user.locked_until, now);
+    }
+
     const valid =
       mode === "totp" ? isDemoTotpCode(code) : isDemoBackupCode(code);
-    if (!valid) return { ok: false, error: WRONG_CODE_ERRORS[mode] };
+    if (!valid) {
+      const lockedUntil = await registerFailure(user.id_user, now);
+      return lockedUntil
+        ? lockedError(lockedUntil, now)
+        : { ok: false, error: WRONG_CODE_ERRORS[mode] };
+    }
 
+    await resetFailures(user.id_user);
     if (input.trustDevice === true) await trustDevice(user.id_user);
     await createSession(user.id_user);
     await clearPendingLogin();

@@ -188,7 +188,7 @@ La IP es el primer valor de `x-forwarded-for`, si no `x-real-ip`, y si no `NULL`
 - "Continuar" llama a `submitPassword({ password })`, que relee `crm_login` y el usuario.
 - Si la cuenta está bloqueada (`locked_until` posterior a ahora), responde "Demasiados intentos fallidos. Vuelve a intentarlo en N minutos.", con N redondeado hacia arriba. No compara la contraseña.
 - Compara con `verifyPassword`. Si falla, suma un fallo y responde el error del SPEC 11 ("La contraseña no coincide. Revisa si tienes Bloq Mayús activado."). Al quinto fallo, bloquea y responde el aviso de bloqueo.
-- Si acierta, pone `failed_login_count = 0` y `locked_until = NULL`.
+- Si acierta y se salta el paso 3, pone `failed_login_count = 0` y `locked_until = NULL`. Si lleva al paso 3, conserva el contador: lo reinicia el código correcto.
 - Decide el paso 3 con `shouldSkipCodeStep(user, trustedDevices, now, requireTwoFactor)`, con los dispositivos de `crm_trusted` y la política de `getSecurityPolicy()`.
 - Si se salta, crea la sesión, borra `crm_login` y redirige a `next`. Si no, escribe `crm_login` con `step: "code"` y el formulario va a `/login/verify`.
 - Desaparece "Usar passkey". "Olvidé mi contraseña" sigue con el aviso del SPEC 11.
@@ -307,7 +307,7 @@ Los pasos 10 y 11 tocan muchos archivos con una línea cada uno; se aceptan así
 - [ ] Con "Exigir 2FA" desactivada en `/settings`, `valentina.soto@example.com` entra tras la contraseña.
 - [ ] Con "Confiar en este dispositivo" marcado, cerrar sesión y volver a entrar con la misma cuenta salta el paso 3. La cookie `crm_trusted` es `HttpOnly`.
 - [ ] Cinco contraseñas erróneas seguidas muestran "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.", y la contraseña correcta sigue rechazada con ese aviso hasta `locked_until`.
-- [ ] Tres contraseñas erróneas y una correcta dejan `failed_login_count` en 0.
+- [ ] Tres contraseñas erróneas, una correcta y el código correcto dejan `failed_login_count` en 0.
 - [ ] Cuatro contraseñas erróneas y un código erróneo bloquean la cuenta.
 - [ ] Con el cierre por inactividad en 15 minutos y `last_seen_at` retrasado 16 minutos a mano en la base, la siguiente navegación lleva a `/login?reason=idle` con "Cerramos tu sesión por inactividad.".
 - [ ] Con `expires_at` en el pasado a mano, la siguiente navegación lleva a `/login?reason=expired` con "Tu sesión expiró. Vuelve a iniciar sesión.".
@@ -336,6 +336,8 @@ Los pasos 10 y 11 tocan muchos archivos con una línea cada uno; se aceptan así
 - **No:** comprobar en cada layout con `AppShell`. Llega tarde por lo anterior.
 - **Sí:** una acción sin sesión redirige a `/login?reason=expired&next=<ruta>`. Lo eligió el usuario, aunque se pierda lo escrito.
 - **Sí:** bloqueo con `failed_login_count` y `locked_until` en `users`; contraseña y código cuentan juntos. Lo eligió el usuario.
+- **Sí:** el contador se reinicia solo al crear la sesión: una contraseña correcta que lleva al paso 3 lo conserva. Si no, cuatro contraseñas erróneas y una correcta darían cinco intentos más de código. Lo eligió el usuario.
+- **Sí:** al bloquear, el contador vuelve a 0: tras `locked_until` hay otros 5 intentos.
 - **No:** tabla de intentos por IP. Más filas y reglas para un CRM personal.
 - **Sí:** cerrar sesiones al desactivar y al eliminar. Lo eligió el usuario.
 - **No:** cerrar sesiones al cambiar la contraseña o el rol. El usuario no lo pidió.
