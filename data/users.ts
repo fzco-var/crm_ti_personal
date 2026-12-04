@@ -9,7 +9,6 @@ const READ_ROLE_ID = "2b8c8900-5928-44a3-8647-4c7fb40ad3d0";
 const DEFAULTS = {
   active: true,
   passwordTemporary: false,
-  twoFactorActive: true,
   sessions: [
     { device: "Chrome · Windows", ip: "192.0.2.10", lastSeenDaysAgo: 1 },
   ],
@@ -71,7 +70,6 @@ export const users: SampleUser[] = [
     roleId: READ_ROLE_ID,
     passwordTemporary: true,
     passwordChangedDaysAgo: 3,
-    twoFactorActive: false,
     sessions: [],
     createdDaysAgo: 3,
     lastAccessDaysAgo: null,

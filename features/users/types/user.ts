@@ -27,7 +27,6 @@ export interface SampleUser {
   active: boolean;
   passwordTemporary: boolean;
   passwordChangedDaysAgo: number;
-  twoFactorActive: boolean; // false es "Pendiente"
   sessions: UserSession[];
   activity: UserActivity[]; // de la más reciente a la más antigua
   createdDaysAgo: number;

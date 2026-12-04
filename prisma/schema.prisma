@@ -208,11 +208,28 @@ model users {
   two_factor_active   Boolean           @default(false)
   last_access_at      DateTime?         @db.Timestamp(6)
   failed_login_count  Int               @default(0) @db.SmallInt // fallos seguidos de contraseña o código
-  locked_until        DateTime?         @db.Timestamp(6) // NULL es sin bloqueo
+  locked_until        DateTime?          @db.Timestamp(6) // NULL es sin bloqueo
+  totp_secret         String?            @db.VarChar(255) // secreto cifrado ("v1.<iv>.<tag>.<cifrado>"); NULL sin configurar
+  totp_last_step      Int? // último intervalo TOTP aceptado; NULL si ninguno
+  two_factor_reset_at DateTime?          @db.Timestamp(6) // último "Restablecer 2FA"; anula confianzas anteriores
   tickets             tickets[]
-  rol                 rol?              @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
+  rol                 rol?               @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
   ticket_activity     ticket_activity[]
   session             session[]
+  user_backup_code    user_backup_code[]
+}
+
+// Un código de respaldo por fila; 10 por usuario con la 2FA activa.
+model user_backup_code {
+  id_backup_code String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id_user        String    @db.Uuid
+  code_hash      String    @db.Char(64) // HMAC-SHA256 en hexadecimal del código normalizado
+  used_at        DateTime? @db.Timestamp(6) // NULL si no se usó
+  created_at     DateTime  @default(now()) @db.Timestamp(6)
+  users          users     @relation(fields: [id_user], references: [id_user], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id_user, code_hash])
+  @@index([id_user])
 }
 
 // Una sesión iniciada por fila.
