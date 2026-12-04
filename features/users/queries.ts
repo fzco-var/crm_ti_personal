@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
+import { requireSession } from "@/features/auth/session";
 import type { RoleUser } from "@/features/roles/types/role";
 import { userIdSchema } from "@/features/users/schemas";
 import type { User } from "@/features/users/types/user";
@@ -50,6 +51,7 @@ export function toUser(row: UserRow): User {
 }
 
 export async function listUsers(): Promise<User[]> {
+  await requireSession();
   const rows = await db.users.findMany({
     select: USER_SELECT,
     orderBy: USER_ORDER,
@@ -59,6 +61,7 @@ export async function listUsers(): Promise<User[]> {
 
 /** Usuarios para `/roles`, en el mismo orden que `listUsers`. */
 export async function listRoleUsers(): Promise<RoleUser[]> {
+  await requireSession();
   const rows = await db.users.findMany({
     select: {
       id_user: true,
@@ -82,6 +85,7 @@ export async function listRoleUsers(): Promise<RoleUser[]> {
 
 /** `null` si el `id` no es un UUID, sin consultar la base, o si no existe. */
 export const getUserById = cache(async (id: string): Promise<User | null> => {
+  await requireSession();
   const parsed = userIdSchema.safeParse(id);
   if (!parsed.success) return null;
   const row = await db.users.findUnique({

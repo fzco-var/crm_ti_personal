@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
+import { requireSession } from "@/features/auth/session";
 import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
 import { settingsSchema } from "@/features/settings/schemas";
 import type {
@@ -63,13 +64,19 @@ export function toStoredSettings(row: SettingsRow): StoredSettings {
   };
 }
 
-/** Sin fila, los valores por defecto. */
-export async function getSettings(): Promise<StoredSettings> {
+/** Sin fila, los valores por defecto. Sin comprobar la sesión. */
+async function readSettings(): Promise<StoredSettings> {
   const row = await db.settings.findUnique({
     where: { id_settings: SETTINGS_ID },
     select: SETTINGS_SELECT,
   });
   return row ? toStoredSettings(row) : DEFAULT_SETTINGS;
+}
+
+/** Los ajustes de `/settings`; exige sesión. */
+export async function getSettings(): Promise<StoredSettings> {
+  await requireSession();
+  return readSettings();
 }
 
 function toSecurityPolicy({ security }: StoredSettings): SecurityPolicy {
@@ -82,12 +89,13 @@ function toSecurityPolicy({ security }: StoredSettings): SecurityPolicy {
 
 /**
  * Las políticas de Seguridad que aplican usuarios, el login y el cierre por
- * inactividad. Nunca falla: si la base falla, devuelve las de
+ * inactividad. No comprueba la sesión: la usan el proxy y los pasos del login.
+ * Nunca falla: si la base falla, devuelve las de
  * `DEFAULT_SETTINGS`, que son las estrictas.
  */
 export async function getSecurityPolicy(): Promise<SecurityPolicy> {
   try {
-    return toSecurityPolicy(await getSettings());
+    return toSecurityPolicy(await readSettings());
   } catch (error) {
     // Sin los valores ni la URL de la base.
     const detail =

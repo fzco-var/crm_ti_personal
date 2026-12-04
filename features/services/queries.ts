@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
+import { requireSession } from "@/features/auth/session";
 import { serviceIdSchema } from "@/features/services/schemas";
 import type {
   Service,
@@ -116,6 +117,7 @@ export function toServiceActivity(row: ActivityRow): ServiceActivity {
 
 /** Todos, también los cancelados, con sus cobros, por fecha de creación. */
 export async function listServices(): Promise<Service[]> {
+  await requireSession();
   const rows = await db.services.findMany({
     select: SERVICE_SELECT,
     orderBy: [{ created_at: "asc" }, { id_services: "asc" }],
@@ -126,6 +128,7 @@ export async function listServices(): Promise<Service[]> {
 /** `null` si el `id` no es un UUID, sin consultar la base, o si no existe. */
 export const getServiceById = cache(
   async (id: string): Promise<Service | null> => {
+    await requireSession();
     const parsed = serviceIdSchema.safeParse(id);
     if (!parsed.success) return null;
     const row = await db.services.findUnique({
@@ -140,6 +143,7 @@ export const getServiceById = cache(
 export async function listServiceActivity(
   id: string,
 ): Promise<ServiceActivity[]> {
+  await requireSession();
   const parsed = serviceIdSchema.safeParse(id);
   if (!parsed.success) return [];
   const rows = await db.service_activity.findMany({

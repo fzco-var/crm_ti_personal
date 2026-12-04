@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
+import { requireSession } from "@/features/auth/session";
 import { clientIdSchema } from "@/features/clients/schemas";
 import type {
   Client,
@@ -76,6 +77,7 @@ export function toClientActivity(row: ActivityRow): ClientActivity {
 
 /** Todos, también los archivados. */
 export async function listClients(): Promise<Client[]> {
+  await requireSession();
   const rows = await db.client.findMany({
     select: CLIENT_SELECT,
     orderBy: [{ created_at: "asc" }, { id_client: "asc" }],
@@ -86,6 +88,7 @@ export async function listClients(): Promise<Client[]> {
 /** `null` si el `id` no es un UUID, sin consultar la base, o si no existe. */
 export const getClientById = cache(
   async (id: string): Promise<Client | null> => {
+    await requireSession();
     const parsed = clientIdSchema.safeParse(id);
     if (!parsed.success) return null;
     const row = await db.client.findUnique({
@@ -100,6 +103,7 @@ export const getClientById = cache(
 export async function listClientActivity(
   id: string,
 ): Promise<ClientActivity[]> {
+  await requireSession();
   const parsed = clientIdSchema.safeParse(id);
   if (!parsed.success) return [];
   const rows = await db.client_activity.findMany({
