@@ -27,21 +27,26 @@ export function StepError({ id, children }: { id: string; children: string }) {
   );
 }
 
-/** Botón principal a todo el ancho; con `loadingText`, deshabilitado y girando. */
+/**
+ * Botón principal a todo el ancho; con `loadingText`, deshabilitado y
+ * girando. `disabled` lo deshabilita sin girar.
+ */
 export function SubmitButton({
   loadingText,
   icon,
+  disabled = false,
   children,
 }: {
   loadingText: string | null;
   icon: ReactNode;
+  disabled?: boolean;
   children: string;
 }) {
   return (
     <button
       type="submit"
       className="crm-btn crm-btn-primary crm-btn-lg w-full"
-      disabled={loadingText !== null}
+      disabled={disabled || loadingText !== null}
     >
       {loadingText ? (
         <>

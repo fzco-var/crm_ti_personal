@@ -25,5 +25,15 @@ export type NextLoginStep = "session" | "code" | "setup";
 // Respuesta de las acciones del login. `expired` es true si `crm_login` venció:
 // el formulario enlaza a /login. `step` lo da submitPassword cuando no entra.
 export type LoginActionResult =
-  | { ok: true; step?: "code" | "setup" }
-  | { ok: false; error: string; expired?: boolean };
+  { ok: true; step?: "code" | "setup" } | LoginActionFailure;
+
+export interface LoginActionFailure {
+  ok: false;
+  error: string;
+  expired?: boolean;
+}
+
+// Resultado de confirmTwoFactorSetup: la sesión ya está creada. Los códigos
+// de respaldo solo existen en claro en esta respuesta.
+export type SetupActionResult =
+  { ok: true; backupCodes: string[]; next: string } | LoginActionFailure;

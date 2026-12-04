@@ -18,13 +18,15 @@ export default function LoginVerifyPage() {
 }
 
 /**
- * Exige `crm_login` con `step: "code"`: con `step: "password"` vuelve a
- * `/login/password`, y sin progreso válido, a `/login`.
+ * Exige `crm_login` con `step: "code"`: con `step: "setup"` va a
+ * `/login/setup`, con `step: "password"` vuelve a `/login/password`, y sin
+ * progreso válido, a `/login`.
  */
 async function VerifyData() {
   await connection();
   const data = await getPendingLoginUser();
   if (!data) redirect("/login");
+  if (data.pending.step === "setup") redirect("/login/setup");
   if (data.pending.step !== "code") redirect("/login/password");
   return <VerifyStep name={getGreetingName(data.user)} />;
 }
