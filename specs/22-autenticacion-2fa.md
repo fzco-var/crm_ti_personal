@@ -1,6 +1,6 @@
 # SPEC 22 — Autenticación en dos pasos real (TOTP)
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 11, SPEC 12, SPEC 15, SPEC 21
 > **Fecha:** 2026-12-04
 > **Objetivo:** Que cada usuario configure en el login una app autenticadora con un secreto TOTP propio, cifrado en la base, y que el paso 3 compruebe ese código o un código de respaldo de un solo uso, en vez de `123456` y los códigos de ejemplo.
@@ -246,34 +246,34 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `14_two_factor` está aplicada en la rama de ensayo de Neon.
-- [ ] Tras la migración, ningún usuario tiene `two_factor_active = true`.
-- [ ] `lib/totp.ts` da `287082` para la clave de RFC 6238 en el segundo 59, y solo importa de `node:crypto`.
-- [ ] El código no contiene `DEMO_TOTP_CODE`, `DEMO_BACKUP_CODES`, `123456` ni `ABCD-1234`.
-- [ ] `martin.vidal@example.com`, con la 2FA "Pendiente" y la contraseña correcta, llega a `/login/setup` con un QR y una clave manual.
-- [ ] Una app autenticadora real (Google Authenticator o Microsoft Authenticator) lee el QR y muestra "CRM TI" con el correo, y su código activa la 2FA.
-- [ ] `users.totp_secret` empieza por `v1.` y no contiene la clave manual mostrada.
-- [ ] Recargar `/login/setup` antes de confirmar muestra la misma clave manual.
-- [ ] Al confirmar, se ven 10 códigos `XXXX-XXXX` distintos, `user_backup_code` tiene 10 filas del usuario con `used_at` nulo, y ningún `code_hash` coincide con un código mostrado.
-- [ ] "Entrar al CRM" está `disabled` hasta marcar "Ya guardé mis códigos de respaldo", y luego lleva a `next`.
-- [ ] "Descargar .txt" descarga `crm-ti-codigos-de-respaldo.txt` con los 10 códigos.
-- [ ] Cerrar sesión y volver a entrar pide el código en `/login/verify`, y el código actual de la app entra.
-- [ ] El mismo código TOTP usado otra vez en un segundo login, dentro de los mismos 30 s, se rechaza con "Código inválido o vencido…".
-- [ ] Un código de respaldo entra una vez; la segunda vez se rechaza con "Código de respaldo inválido…", y `/users/[id]` muestra "Quedan 9 de 10 códigos de respaldo.".
-- [ ] Un código de respaldo se acepta en minúsculas y sin guion.
-- [ ] Cinco códigos erróneos en `/login/setup` bloquean la cuenta con "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.".
-- [ ] Con "Exigir 2FA" activada, `/login/setup` no muestra "Ahora no", y llamar a `skipTwoFactorSetup` desde DevTools responde "La verificación en dos pasos es obligatoria." sin crear sesión.
-- [ ] Con "Exigir 2FA" desactivada, "Ahora no" entra en `/dashboard`, y el siguiente login vuelve a `/login/setup` con la misma clave manual.
-- [ ] Sin sesión, `/login/setup` redirige a `/login`; tras el paso 1, a `/login/password`; con `step: "code"`, a `/login/verify`. Con sesión, a `/dashboard`.
-- [ ] "Restablecer 2FA" en `/users/[id]` deja la 2FA "Pendiente", borra `totp_secret` y los `user_backup_code` del usuario, escribe `two_factor_reset_at` y borra sus filas de `session`.
-- [ ] Tras "Restablecer 2FA", un navegador con "Confiar en este dispositivo" para esa cuenta va a `/login/setup` en vez de entrar.
-- [ ] Eliminar un usuario con códigos de respaldo lo borra sin error y sin dejar filas en `user_backup_code`.
-- [ ] Con `TOTP_ENCRYPTION_KEY` sin definir, la contraseña correcta de un usuario "Pendiente" muestra "No pudimos iniciar sesión. Inténtalo de nuevo." y la terminal muestra `[auth] TOTP_ENCRYPTION_KEY no está definida`.
-- [ ] `npx prisma db seed` tras configurar la 2FA de Martín Vidal la conserva activa con sus códigos.
-- [ ] Con Playwright, `/login/setup` (las dos fases) y `/login/verify` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `14_two_factor` está aplicada en la rama de ensayo de Neon.
+- [x] Tras la migración, ningún usuario tiene `two_factor_active = true`.
+- [x] `lib/totp.ts` da `287082` para la clave de RFC 6238 en el segundo 59, y solo importa de `node:crypto`.
+- [x] El código no contiene `DEMO_TOTP_CODE`, `DEMO_BACKUP_CODES`, `123456` ni `ABCD-1234`.
+- [x] `martin.vidal@example.com`, con la 2FA "Pendiente" y la contraseña correcta, llega a `/login/setup` con un QR y una clave manual.
+- [x] Una app autenticadora real (Google Authenticator o Microsoft Authenticator) lee el QR y muestra "CRM TI" con el correo, y su código activa la 2FA.
+- [x] `users.totp_secret` empieza por `v1.` y no contiene la clave manual mostrada.
+- [x] Recargar `/login/setup` antes de confirmar muestra la misma clave manual.
+- [x] Al confirmar, se ven 10 códigos `XXXX-XXXX` distintos, `user_backup_code` tiene 10 filas del usuario con `used_at` nulo, y ningún `code_hash` coincide con un código mostrado.
+- [x] "Entrar al CRM" está `disabled` hasta marcar "Ya guardé mis códigos de respaldo", y luego lleva a `next`.
+- [x] "Descargar .txt" descarga `crm-ti-codigos-de-respaldo.txt` con los 10 códigos.
+- [x] Cerrar sesión y volver a entrar pide el código en `/login/verify`, y el código actual de la app entra.
+- [x] El mismo código TOTP usado otra vez en un segundo login, dentro de los mismos 30 s, se rechaza con "Código inválido o vencido…".
+- [x] Un código de respaldo entra una vez; la segunda vez se rechaza con "Código de respaldo inválido…", y `/users/[id]` muestra "Quedan 9 de 10 códigos de respaldo.".
+- [x] Un código de respaldo se acepta en minúsculas y sin guion.
+- [x] Cinco códigos erróneos en `/login/setup` bloquean la cuenta con "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.".
+- [x] Con "Exigir 2FA" activada, `/login/setup` no muestra "Ahora no", y llamar a `skipTwoFactorSetup` desde DevTools responde "La verificación en dos pasos es obligatoria." sin crear sesión.
+- [x] Con "Exigir 2FA" desactivada, "Ahora no" entra en `/dashboard`, y el siguiente login vuelve a `/login/setup` con la misma clave manual.
+- [x] Sin sesión, `/login/setup` redirige a `/login`; tras el paso 1, a `/login/password`; con `step: "code"`, a `/login/verify`. Con sesión, a `/dashboard`.
+- [x] "Restablecer 2FA" en `/users/[id]` deja la 2FA "Pendiente", borra `totp_secret` y los `user_backup_code` del usuario, escribe `two_factor_reset_at` y borra sus filas de `session`.
+- [x] Tras "Restablecer 2FA", un navegador con "Confiar en este dispositivo" para esa cuenta va a `/login/setup` en vez de entrar.
+- [x] Eliminar un usuario con códigos de respaldo lo borra sin error y sin dejar filas en `user_backup_code`.
+- [x] Con `TOTP_ENCRYPTION_KEY` sin definir, la contraseña correcta de un usuario "Pendiente" muestra "No pudimos iniciar sesión. Inténtalo de nuevo." y la terminal muestra `[auth] TOTP_ENCRYPTION_KEY no está definida`.
+- [x] `npx prisma db seed` tras configurar la 2FA de Martín Vidal la conserva activa con sus códigos.
+- [x] Con Playwright, `/login/setup` (las dos fases) y `/login/verify` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
