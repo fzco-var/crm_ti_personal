@@ -312,6 +312,49 @@ export async function readPendingLogin(): Promise<PendingLogin | null> {
   return parsePendingLogin(raw, new Date());
 }
 
+/** El usuario del progreso, como lo muestran los pasos 2 y 3. */
+export interface PendingLoginUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  twoFactorActive: boolean;
+}
+
+/**
+ * El progreso de `crm_login` y su usuario, para las páginas de los pasos 2 y
+ * 3. Sin progreso válido, o si el usuario no existe o está desactivado, `null`.
+ */
+export async function getPendingLoginUser(): Promise<{
+  pending: PendingLogin;
+  user: PendingLoginUser;
+} | null> {
+  const pending = await readPendingLogin();
+  if (!pending) return null;
+  const row = await db.users.findUnique({
+    where: { id_user: pending.userId },
+    select: {
+      id_user: true,
+      first_name: true,
+      last_name: true,
+      email: true,
+      active: true,
+      two_factor_active: true,
+    },
+  });
+  if (!row?.active) return null;
+  return {
+    pending,
+    user: {
+      id: row.id_user,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      email: row.email,
+      twoFactorActive: row.two_factor_active,
+    },
+  };
+}
+
 /** Escribe `crm_login` con vencimiento en 10 minutos desde ahora. */
 export async function writePendingLogin(
   value: Omit<PendingLogin, "expiresAt">,
