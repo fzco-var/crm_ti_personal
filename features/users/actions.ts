@@ -4,7 +4,10 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireActionSession } from "@/features/auth/session";
+import {
+  deleteUserSessions,
+  requireActionSession,
+} from "@/features/auth/session";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { CURRENT_USER_ID } from "@/features/users/constants";
 import { USER_SELECT, toUser } from "@/features/users/queries";
@@ -174,17 +177,25 @@ export async function createUser(
   redirect(`/users/${id}?created=1`);
 }
 
-/** Escribe un cambio inmediato y devuelve el usuario, o `P2025` si ya no existe. */
+/**
+ * Escribe un cambio inmediato y devuelve el usuario, o `P2025` si ya no existe.
+ * Con `revokeSessions`, borra sus sesiones en la misma transacción.
+ */
 async function updateFlags(
   action: string,
   id: string,
   data: Prisma.usersUpdateInput,
+  revokeSessions = false,
 ): Promise<UserActionResult> {
   try {
-    const row = await db.users.update({
-      where: { id_user: id },
-      data,
-      select: USER_SELECT,
+    const row = await db.$transaction(async (tx) => {
+      const updated = await tx.users.update({
+        where: { id_user: id },
+        data,
+        select: USER_SELECT,
+      });
+      if (revokeSessions) await deleteUserSessions(tx, id);
+      return updated;
     });
     revalidateUsers();
     return { ok: true, user: toUser(row) };
@@ -193,7 +204,10 @@ async function updateFlags(
   }
 }
 
-/** Desactiva o reactiva la cuenta. La propia no se puede desactivar. */
+/**
+ * Desactiva o reactiva la cuenta. La propia no se puede desactivar. Al
+ * desactivar, borra sus sesiones: su siguiente navegación lleva a /login.
+ */
 export async function setUserActive(
   id: string,
   active: boolean,
@@ -206,9 +220,12 @@ export async function setUserActive(
   if (parsedId.data === CURRENT_USER_ID && !parsedActive.data) {
     return { ok: false, formError: "No puedes desactivar tu propia cuenta." };
   }
-  return updateFlags("setUserActive", parsedId.data, {
-    active: parsedActive.data,
-  });
+  return updateFlags(
+    "setUserActive",
+    parsedId.data,
+    { active: parsedActive.data },
+    !parsedActive.data,
+  );
 }
 
 /** La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. */
@@ -222,9 +239,9 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
 }
 
 /**
- * Borra al usuario. En una transacción, primero deja sin usuario sus tickets
- * asignados y su historial (todas las relaciones son `NoAction`), y así los
- * conserva. La cuenta propia no se puede eliminar.
+ * Borra al usuario. En una transacción, primero borra sus sesiones y deja sin
+ * usuario sus tickets asignados y su historial (todas las relaciones son
+ * `NoAction`), y así los conserva. La cuenta propia no se puede eliminar.
  */
 export async function deleteUser(id: string): Promise<UserActionResult> {
   await requireActionSession();
@@ -236,17 +253,18 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
   }
 
   try {
-    await db.$transaction([
-      db.tickets.updateMany({
+    await db.$transaction(async (tx) => {
+      await deleteUserSessions(tx, userId);
+      await tx.tickets.updateMany({
         where: { assignee_id: userId },
         data: { assignee_id: null },
-      }),
-      db.ticket_activity.updateMany({
+      });
+      await tx.ticket_activity.updateMany({
         where: { id_user: userId },
         data: { id_user: null },
-      }),
-      db.users.delete({ where: { id_user: userId } }),
-    ]);
+      });
+      await tx.users.delete({ where: { id_user: userId } });
+    });
   } catch (error) {
     return handleWriteError("deleteUser", error);
   }
