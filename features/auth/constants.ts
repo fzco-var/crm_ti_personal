@@ -6,7 +6,7 @@ export const SESSION_STORAGE_KEY = "crm:session:v1";
 export const REMEMBERED_EMAIL_KEY = "crm:remembered-email:v1";
 // localStorage: JSON de TrustedDevices.
 export const TRUSTED_DEVICES_KEY = "crm:trusted-devices:v1";
-// sessionStorage: JSON de PendingLogin.
+// sessionStorage: JSON de StoredPendingLogin.
 export const PENDING_LOGIN_KEY = "crm:login-pending:v1";
 // localStorage: la hora ISO de la última actividad, compartida por las pestañas.
 export const LAST_ACTIVITY_KEY = "crm:last-activity:v1";
@@ -25,6 +25,22 @@ export const DEMO_BACKUP_CODES = ["ABCD-1234", "EFGH-5678", "JKLM-9012"];
 export const PASSKEY_USER_IDS = [CURRENT_USER_ID];
 
 export const TRUST_DEVICE_DAYS = 30;
+
+// Cookies httpOnly del servidor: la sesión, el progreso entre pasos y los
+// dispositivos de confianza.
+export const SESSION_COOKIE = "crm_session";
+export const LOGIN_COOKIE = "crm_login";
+export const TRUSTED_COOKIE = "crm_trusted";
+
+export const SESSION_MAX_AGE_DAYS = 7;
+export const LOGIN_MAX_AGE_MINUTES = 10;
+
+// Bloqueo: fallos seguidos de contraseña o código y su duración.
+export const MAX_FAILED_LOGINS = 5;
+export const LOCK_MINUTES = 15;
+
+// Como mucho, una escritura de last_seen_at por minuto.
+export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 
 // Duración de los estados de carga simulados.
 export const AUTH_DELAY_MS = 800;

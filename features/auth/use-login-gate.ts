@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { readPendingLogin, readSession } from "@/features/auth/storage";
-import type { PendingLogin } from "@/features/auth/types/auth";
+import type { StoredPendingLogin } from "@/features/auth/types/auth";
 import { findActiveUserByEmail } from "@/features/auth/utils";
 
 type GateResult =
-  { redirect: string } | { redirect: null; pending: PendingLogin | null };
+  { redirect: string } | { redirect: null; pending: StoredPendingLogin | null };
 
 /** A dónde lleva cada pantalla según lo guardado; `step` empieza en 0. */
 function evaluateGate(step: number): GateResult {
@@ -27,7 +27,7 @@ function subscribe() {
 }
 
 export type LoginGate =
-  { ready: false } | { ready: true; pending: PendingLogin | null };
+  { ready: false } | { ready: true; pending: StoredPendingLogin | null };
 
 /**
  * Lee la sesión y el progreso del flujo en el navegador. Hasta conocerlos, o

@@ -10,7 +10,7 @@ import {
 import type {
   AuthSession,
   LoginMethod,
-  PendingLogin,
+  StoredPendingLogin,
   TrustedDevices,
 } from "@/features/auth/types/auth";
 
@@ -113,7 +113,7 @@ export function writeLastActivity(date: Date) {
 
 // ── Progreso del flujo ────────────────────────────────────────────────────
 
-export function readPendingLogin(): PendingLogin | null {
+export function readPendingLogin(): StoredPendingLogin | null {
   const value = readJson(session, PENDING_LOGIN_KEY);
   if (
     !isRecord(value) ||
@@ -125,7 +125,7 @@ export function readPendingLogin(): PendingLogin | null {
   return { email: value.email, passwordOk: value.passwordOk };
 }
 
-export function writePendingLogin(pending: PendingLogin) {
+export function writePendingLogin(pending: StoredPendingLogin) {
   writeItem(session, PENDING_LOGIN_KEY, JSON.stringify(pending));
 }
 
