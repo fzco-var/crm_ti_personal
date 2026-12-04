@@ -1,7 +1,7 @@
 // Progreso entre pasos, en la cookie firmada crm_login.
 export interface PendingLogin {
   userId: string; // UUID de users
-  step: "password" | "code"; // el paso al que puede entrar
+  step: "password" | "code" | "setup"; // el paso al que puede entrar
   next: string; // ruta interna a la que volver; "/dashboard" por defecto
   expiresAt: string; // ISO 8601; ahora + 10 min
 }
@@ -18,7 +18,12 @@ export interface ServerSession {
 
 export type CodeMode = "totp" | "backup";
 
+// Lo que sigue a una contraseña correcta: entrar, el código (/login/verify) o
+// configurar la 2FA (/login/setup).
+export type NextLoginStep = "session" | "code" | "setup";
+
 // Respuesta de las acciones del login. `expired` es true si `crm_login` venció:
-// el formulario enlaza a /login.
+// el formulario enlaza a /login. `step` lo da submitPassword cuando no entra.
 export type LoginActionResult =
-  { ok: true } | { ok: false; error: string; expired?: boolean };
+  | { ok: true; step?: "code" | "setup" }
+  | { ok: false; error: string; expired?: boolean };

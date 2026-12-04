@@ -21,18 +21,22 @@ import {
   trustDevice,
   writePendingLogin,
 } from "@/features/auth/session";
+import {
+  encryptTotpSecret,
+  isTotpKeyConfigured,
+} from "@/features/auth/two-factor";
 import type { CodeMode, LoginActionResult } from "@/features/auth/types/auth";
 import {
   getCodeFormatError,
+  getNextLoginStep,
   isDemoBackupCode,
   isDemoTotpCode,
   isValidEmailFormat,
-  shouldSkipCodeStep,
   WRONG_CODE_ERRORS,
 } from "@/features/auth/utils";
-import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
+import { generateTotpSecret } from "@/lib/totp";
 
 // Acciones del login (SPEC 21). No llaman a requireActionSession, porque se
 // usan sin sesión, salvo touchSession.
@@ -120,6 +124,13 @@ function missingSecret(): LoginActionResult | null {
   return { ok: false, error: GENERIC_ERROR };
 }
 
+/** Sin `TOTP_ENCRYPTION_KEY` no se puede cifrar ni descifrar el secreto TOTP. */
+function missingTotpKey(): LoginActionResult | null {
+  if (isTotpKeyConfigured()) return null;
+  console.error("[auth] TOTP_ENCRYPTION_KEY no está definida");
+  return { ok: false, error: GENERIC_ERROR };
+}
+
 // ── Paso 1 ────────────────────────────────────────────────────────────────
 
 /**
@@ -166,9 +177,11 @@ export async function startLogin(input: {
 // ── Paso 2 ────────────────────────────────────────────────────────────────
 
 /**
- * Relee `crm_login` y el usuario y compara con `verifyPassword`. Si se salta
- * el paso 3, crea la sesión, borra `crm_login` y redirige a `next`; si no,
- * escribe `crm_login` con `step: "code"`.
+ * Relee `crm_login` y el usuario y compara con `verifyPassword`. Según
+ * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
+ * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
+ * `"setup"`, genera y guarda cifrado el secreto TOTP si el usuario no tiene
+ * uno y escribe `crm_login` con `step: "setup"`. Devuelve el paso al que ir.
  */
 export async function submitPassword(input: {
   password: unknown;
@@ -191,6 +204,8 @@ export async function submitPassword(input: {
         password: true,
         active: true,
         two_factor_active: true,
+        two_factor_reset_at: true,
+        totp_secret: true,
         locked_until: true,
       },
     });
@@ -217,21 +232,39 @@ export async function submitPassword(input: {
         : { ok: false, error: WRONG_PASSWORD_ERROR };
     }
 
-    const { requireTwoFactor } = await getSecurityPolicy();
-    const skipCode = shouldSkipCodeStep(
-      { id: user.id_user, twoFactorActive: user.two_factor_active },
+    const step = getNextLoginStep(
+      {
+        id: user.id_user,
+        twoFactorActive: user.two_factor_active,
+        twoFactorResetAt: user.two_factor_reset_at?.toISOString() ?? null,
+      },
       await readTrustedDevices(),
       now,
-      requireTwoFactor,
     );
-    // Si lleva al paso 3, el contador se conserva: lo reinicia el código.
-    if (!skipCode) {
+
+    // Con "setup" o "code", el contador se conserva: lo reinicia el código.
+    if (step === "setup") {
+      const noKey = missingTotpKey();
+      if (noKey) return noKey;
+      // Sin secreto, genera uno; con uno sin confirmar, lo reutiliza. La
+      // condición evita pisar el de otra pestaña que se adelantó.
+      if (!user.totp_secret) {
+        await db.users.updateMany({
+          where: { id_user: user.id_user, totp_secret: null },
+          data: {
+            totp_secret: encryptTotpSecret(generateTotpSecret()),
+            two_factor_active: false,
+          },
+        });
+      }
+    }
+    if (step !== "session") {
       await writePendingLogin({
         userId: user.id_user,
-        step: "code",
+        step,
         next: pending.next,
       });
-      return { ok: true };
+      return { ok: true, step };
     }
 
     await resetFailures(user.id_user);

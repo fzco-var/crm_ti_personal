@@ -1,6 +1,16 @@
-import { DEMO_BACKUP_CODES, DEMO_TOTP_CODE } from "@/features/auth/constants";
-import type { CodeMode, TrustedDevices } from "@/features/auth/types/auth";
+import {
+  DEMO_BACKUP_CODES,
+  DEMO_TOTP_CODE,
+  TRUST_DEVICE_DAYS,
+} from "@/features/auth/constants";
+import type {
+  CodeMode,
+  NextLoginStep,
+  TrustedDevices,
+} from "@/features/auth/types/auth";
 import { getFullName } from "@/features/users/utils";
+
+const DAY_MS = 24 * 60 * 60_000;
 
 // ── Cuenta ────────────────────────────────────────────────────────────────
 
@@ -58,18 +68,41 @@ export function isTrustedDevice(
 }
 
 /**
- * Con un dispositivo de confianza vigente, se salta siempre. Si no, con la 2FA
- * exigida (`/settings`) no se salta, y sin ella se salta con la 2FA pendiente.
+ * La confianza vigente que se concedió después del último "Restablecer 2FA".
+ * Se concedió en `vencimiento − TRUST_DEVICE_DAYS`.
  */
-export function shouldSkipCodeStep(
-  user: { id: string; twoFactorActive: boolean },
+function hasValidTrust(
+  userId: string,
+  twoFactorResetAt: string | null,
   devices: TrustedDevices,
   now: Date,
-  requireTwoFactor: boolean,
 ) {
-  if (isTrustedDevice(user.id, devices, now)) return true;
-  if (requireTwoFactor) return false;
-  return !user.twoFactorActive;
+  if (!isTrustedDevice(userId, devices, now)) return false;
+  if (!twoFactorResetAt) return true;
+  const grantedAt =
+    new Date(devices[userId]).getTime() - TRUST_DEVICE_DAYS * DAY_MS;
+  return grantedAt > new Date(twoFactorResetAt).getTime();
+}
+
+/**
+ * Tras una contraseña correcta (SPEC 22): con la 2FA activa, entra si el
+ * dispositivo es de confianza (concedida después de `twoFactorResetAt`) y si
+ * no pide el código; con la 2FA "Pendiente", la configura. "Exigir 2FA" no
+ * decide el paso: solo si `/login/setup` ofrece "Ahora no".
+ */
+export function getNextLoginStep(
+  user: {
+    id: string;
+    twoFactorActive: boolean;
+    twoFactorResetAt: string | null;
+  },
+  devices: TrustedDevices,
+  now: Date,
+): NextLoginStep {
+  if (!user.twoFactorActive) return "setup";
+  return hasValidTrust(user.id, user.twoFactorResetAt, devices, now)
+    ? "session"
+    : "code";
 }
 
 // ── Inactividad ───────────────────────────────────────────────────────────

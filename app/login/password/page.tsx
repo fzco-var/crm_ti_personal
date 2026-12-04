@@ -8,8 +8,7 @@ import {
   getPendingLoginUser,
   readTrustedDevices,
 } from "@/features/auth/session";
-import { getGreetingName, shouldSkipCodeStep } from "@/features/auth/utils";
-import { getSecurityPolicy } from "@/features/settings/queries";
+import { getGreetingName, getNextLoginStep } from "@/features/auth/utils";
 
 export const metadata: Metadata = { title: "Contraseña" };
 
@@ -23,7 +22,7 @@ export default function LoginPasswordPage() {
 
 /**
  * Lee `crm_login` y su usuario en cada petición; sin progreso válido, vuelve a
- * `/login`. `skipCode` solo cambia el texto: `submitPassword` lo recalcula.
+ * `/login`. `nextStep` solo cambia el texto: `submitPassword` lo recalcula.
  */
 async function PasswordData() {
   await connection();
@@ -31,18 +30,16 @@ async function PasswordData() {
   if (!data) redirect("/login");
 
   const { user } = data;
-  const { requireTwoFactor } = await getSecurityPolicy();
-  const skipCode = shouldSkipCodeStep(
+  const nextStep = getNextLoginStep(
     user,
     await readTrustedDevices(),
     new Date(),
-    requireTwoFactor,
   );
   return (
     <PasswordStep
       email={user.email}
       name={getGreetingName(user)}
-      skipCode={skipCode}
+      nextStep={nextStep}
     />
   );
 }

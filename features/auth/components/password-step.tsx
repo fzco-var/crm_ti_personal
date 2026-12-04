@@ -18,16 +18,23 @@ import {
 } from "@/features/auth/components/login-parts";
 import { submitPassword } from "@/features/auth/actions";
 import { writeLastActivity } from "@/features/auth/storage";
+import type { NextLoginStep } from "@/features/auth/types/auth";
+
+const NEXT_STEP_TEXT: Record<NextLoginStep, string> = {
+  session: "Es el último paso antes de entrar.",
+  code: "Después te pediremos el código de tu app autenticadora.",
+  setup: "Después configurarás la verificación en dos pasos.",
+};
 
 /**
  * `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás.
- * La página ya leyó `crm_login` y el usuario en el servidor; `skipCode` solo
+ * La página ya leyó `crm_login` y el usuario en el servidor; `nextStep` solo
  * cambia el texto del paso.
  */
 export function PasswordStep(props: {
   email: string;
   name: string;
-  skipCode: boolean;
+  nextStep: NextLoginStep;
 }) {
   const { bfcacheId } = useRouter();
   return <PasswordForm key={bfcacheId} {...props} />;
@@ -36,11 +43,11 @@ export function PasswordStep(props: {
 function PasswordForm({
   email,
   name,
-  skipCode,
+  nextStep,
 }: {
   email: string;
   name: string;
-  skipCode: boolean;
+  nextStep: NextLoginStep;
 }) {
   const router = useRouter();
   const id = useId();
@@ -66,7 +73,7 @@ function PasswordForm({
 
     setError(null);
     startTransition(async () => {
-      // Si se salta el paso 3, la acción crea la sesión y redirige a `next`.
+      // Si entra sin código, la acción crea la sesión y redirige a `next`.
       // Enviar cuenta como actividad: una hora vieja no cierra la sesión nueva.
       writeLastActivity(new Date());
       const result = await submitPassword({ password });
@@ -74,16 +81,14 @@ function PasswordForm({
         setError({ text: result.error, expired: result.expired === true });
         return;
       }
-      router.push("/login/verify");
+      router.push(result.step === "setup" ? "/login/setup" : "/login/verify");
     });
   }
 
   return (
     <LoginCard step={1} name={name} onSubmit={handleSubmit}>
       <StepHeading title="Ingresa tu contraseña">
-        {skipCode
-          ? "Es el último paso antes de entrar."
-          : "Después te pediremos el código de tu app autenticadora."}
+        {NEXT_STEP_TEXT[nextStep]}
       </StepHeading>
 
       <div className="flex items-center gap-3 rounded-control border border-line bg-surface-muted py-2.5 pr-3 pl-3.5">

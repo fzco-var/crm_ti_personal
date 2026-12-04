@@ -294,7 +294,9 @@ export function parsePendingLogin(
   if (
     !isRecord(value) ||
     typeof value.userId !== "string" ||
-    (value.step !== "password" && value.step !== "code") ||
+    (value.step !== "password" &&
+      value.step !== "code" &&
+      value.step !== "setup") ||
     !isFutureIso(value.expiresAt, now)
   ) {
     return null;
@@ -319,6 +321,7 @@ export interface PendingLoginUser {
   lastName: string;
   email: string;
   twoFactorActive: boolean;
+  twoFactorResetAt: string | null; // ISO 8601; último "Restablecer 2FA"
 }
 
 /**
@@ -340,6 +343,7 @@ export async function getPendingLoginUser(): Promise<{
       email: true,
       active: true,
       two_factor_active: true,
+      two_factor_reset_at: true,
     },
   });
   if (!row?.active) return null;
@@ -351,6 +355,7 @@ export async function getPendingLoginUser(): Promise<{
       lastName: row.last_name,
       email: row.email,
       twoFactorActive: row.two_factor_active,
+      twoFactorResetAt: row.two_factor_reset_at?.toISOString() ?? null,
     },
   };
 }
