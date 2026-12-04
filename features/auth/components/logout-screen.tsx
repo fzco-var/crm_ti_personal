@@ -3,17 +3,26 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { LogoIcon } from "@/components/icons";
+import { signOut } from "@/features/auth/actions";
 
 /**
- * Lleva a `/login`. No borra el correo recordado ni los dispositivos de
- * confianza. El paso 8 del SPEC 21 añade `signOut`, que borra la sesión del
- * servidor. Ocurre en un efecto del navegador, no al renderizar ni al precargar.
+ * Borra la sesión en el servidor (la fila, `crm_session` y `crm_login`) y
+ * lleva a `/login`. No borra el correo recordado ni `crm_trusted`. Ocurre en
+ * un efecto del navegador, no al renderizar ni al precargar.
  */
 export function LogoutScreen() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/login");
+    let active = true;
+    signOut()
+      .catch(() => {})
+      .finally(() => {
+        if (active) router.replace("/login");
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   return (

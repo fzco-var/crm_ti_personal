@@ -1,15 +1,23 @@
 "use server";
 
 import { Prisma } from "@prisma/client";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { LOCK_MINUTES, MAX_FAILED_LOGINS } from "@/features/auth/constants";
+import {
+  LOCK_MINUTES,
+  MAX_FAILED_LOGINS,
+  SESSION_COOKIE,
+  SESSION_TOUCH_INTERVAL_MS,
+} from "@/features/auth/constants";
 import {
   clearPendingLogin,
   createSession,
+  deleteSession,
   getSafeNext,
   isAuthSecretConfigured,
   readPendingLogin,
   readTrustedDevices,
+  requireActionSession,
   trustDevice,
   writePendingLogin,
 } from "@/features/auth/session";
@@ -26,8 +34,8 @@ import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
 
-// Acciones del login (SPEC 21). No llaman a requireActionSession: se usan sin
-// sesión.
+// Acciones del login (SPEC 21). No llaman a requireActionSession, porque se
+// usan sin sesión, salvo touchSession.
 
 const MAX_EMAIL_LENGTH = 255;
 const MAX_PASSWORD_LENGTH = 1024;
@@ -298,4 +306,43 @@ export async function submitCode(input: {
     return { ok: false, error: GENERIC_ERROR };
   }
   redirect(next);
+}
+
+// ── Cierre e inactividad ──────────────────────────────────────────────────
+
+/**
+ * Borra la fila de la sesión, `crm_session` y `crm_login`. No borra
+ * `crm_trusted`. Si la base falla, borra igualmente las cookies.
+ */
+export async function signOut(): Promise<void> {
+  try {
+    await deleteSession();
+  } catch (error) {
+    logError("signOut", error);
+    (await cookies()).delete(SESSION_COOKIE);
+  }
+  await clearPendingLogin();
+}
+
+/**
+ * Renueva `last_seen_at` de la sesión válida, como mucho una vez por minuto
+ * aunque la llamen varias pestañas. Sin sesión, redirige a
+ * `/login?reason=expired&next=<ruta>`.
+ */
+export async function touchSession(): Promise<void> {
+  const session = await requireActionSession();
+  const now = new Date();
+  try {
+    await db.session.updateMany({
+      where: {
+        id_session: session.sessionId,
+        last_seen_at: {
+          lte: new Date(now.getTime() - SESSION_TOUCH_INTERVAL_MS),
+        },
+      },
+      data: { last_seen_at: now },
+    });
+  } catch (error) {
+    logError("touchSession", error);
+  }
 }
