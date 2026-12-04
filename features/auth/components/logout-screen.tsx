@@ -3,19 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { LogoIcon } from "@/components/icons";
-import { clearPendingLogin, clearSession } from "@/features/auth/storage";
 
 /**
- * Borra la sesión y el progreso del flujo y lleva a `/login`. No borra el
- * correo recordado ni los dispositivos de confianza. El borrado ocurre en un
- * efecto del navegador, no al renderizar ni al precargar.
+ * Lleva a `/login`. No borra el correo recordado ni los dispositivos de
+ * confianza. El paso 8 del SPEC 21 añade `signOut`, que borra la sesión del
+ * servidor. Ocurre en un efecto del navegador, no al renderizar ni al precargar.
  */
 export function LogoutScreen() {
   const router = useRouter();
 
   useEffect(() => {
-    clearSession();
-    clearPendingLogin();
     router.replace("/login");
   }, [router]);
 

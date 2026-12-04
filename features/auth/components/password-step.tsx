@@ -10,7 +10,6 @@ import {
   EyeOffIcon,
   UsersIcon,
 } from "@/components/icons";
-import { PASSKEY_USER_IDS } from "@/features/auth/constants";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import {
   StepError,
@@ -18,8 +17,7 @@ import {
   SubmitButton,
 } from "@/features/auth/components/login-parts";
 import { submitPassword } from "@/features/auth/actions";
-import { useAuthDelay } from "@/features/auth/use-auth-delay";
-import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
+import { writeLastActivity } from "@/features/auth/storage";
 
 /**
  * `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás.
@@ -28,7 +26,6 @@ import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
  */
 export function PasswordStep(props: {
   email: string;
-  userId: string;
   name: string;
   skipCode: boolean;
 }) {
@@ -38,12 +35,10 @@ export function PasswordStep(props: {
 
 function PasswordForm({
   email,
-  userId,
   name,
   skipCode,
 }: {
   email: string;
-  userId: string;
   name: string;
   skipCode: boolean;
 }) {
@@ -58,10 +53,7 @@ function PasswordForm({
   } | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const { loadingText: passkeyLoadingText, run } = useAuthDelay();
-  const startPasskeyLogin = usePasskeyLogin(run);
-  const hasPasskey = PASSKEY_USER_IDS.includes(userId);
-  const loadingText = passkeyLoadingText ?? (isPending ? "Comprobando…" : null);
+  const loadingText = isPending ? "Comprobando…" : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,6 +67,8 @@ function PasswordForm({
     setError(null);
     startTransition(async () => {
       // Si se salta el paso 3, la acción crea la sesión y redirige a `next`.
+      // Enviar cuenta como actividad: una hora vieja no cierra la sesión nueva.
+      writeLastActivity(new Date());
       const result = await submitPassword({ password });
       if (!result.ok) {
         setError({ text: result.error, expired: result.expired === true });
@@ -170,16 +164,6 @@ function PasswordForm({
         >
           Olvidé mi contraseña
         </button>
-        {hasPasskey && (
-          <button
-            type="button"
-            className="crm-link crm-hit text-ink-soft hover:text-ink"
-            disabled={loadingText !== null}
-            onClick={startPasskeyLogin}
-          >
-            Usar passkey
-          </button>
-        )}
       </div>
     </LoginCard>
   );

@@ -6,34 +6,31 @@ import {
   ACTIVITY_WRITE_INTERVAL_MS,
   IDLE_CHECK_INTERVAL_MS,
 } from "@/features/auth/constants";
-import {
-  clearSession,
-  readLastActivity,
-  readSession,
-  writeLastActivity,
-} from "@/features/auth/storage";
+import { readLastActivity, writeLastActivity } from "@/features/auth/storage";
 import { isIdleExpired } from "@/features/auth/utils";
 
 const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"];
 
 /**
- * Cierra la sesión simulada tras `idleTimeoutMinutes` sin actividad en
- * ninguna pestaña: la última actividad se comparte en `localStorage`. No pinta
- * nada. Sin sesión al montarse, no hace nada. Al cerrar, borra solo la sesión
- * (como `/logout`) y lleva a `/login?reason=idle`.
+ * Cierra la sesión tras `idleTimeoutMinutes` sin actividad en ninguna pestaña:
+ * la última actividad se comparte en `localStorage`. No pinta nada. Sin sesión
+ * (`hasSession`, que `IdleGuard` lee en el servidor desde el paso 8 del SPEC
+ * 21), no hace nada. Al cerrar, lleva a `/login?reason=idle`.
  *
  * Todo vive en un efecto: cuando Activity oculta la pantalla, React lo limpia,
  * y al volver a mostrarla se monta de nuevo.
  */
 export function IdleLogout({
   idleTimeoutMinutes,
+  hasSession = false,
 }: {
   idleTimeoutMinutes: number;
+  hasSession?: boolean;
 }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (!readSession()) return;
+    if (!hasSession) return;
 
     let closed = false;
     let lastWrite = 0;
@@ -50,7 +47,6 @@ export function IdleLogout({
         return false;
       }
       closed = true;
-      clearSession();
       router.replace("/login?reason=idle");
       return true;
     }
@@ -84,7 +80,7 @@ export function IdleLogout({
       }
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [idleTimeoutMinutes, router]);
+  }, [hasSession, idleTimeoutMinutes, router]);
 
   return null;
 }

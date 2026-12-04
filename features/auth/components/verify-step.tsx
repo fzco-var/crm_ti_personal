@@ -11,6 +11,7 @@ import {
   SubmitButton,
 } from "@/features/auth/components/login-parts";
 import { submitCode } from "@/features/auth/actions";
+import { writeLastActivity } from "@/features/auth/storage";
 import type { CodeMode } from "@/features/auth/types/auth";
 import { getCodeFormatError } from "@/features/auth/utils";
 
@@ -75,7 +76,9 @@ function VerifyForm({ name }: { name: string }) {
 
     setError(null);
     startTransition(async () => {
-      // Si acierta, la acción crea la sesión y redirige a `next`.
+      // Si acierta, la acción crea la sesión y redirige a `next`. Enviar
+      // cuenta como actividad: una hora vieja no cierra la sesión nueva.
+      writeLastActivity(new Date());
       const result = await submitCode({ mode, code, trustDevice: trust });
       if (!result.ok) {
         setError({ text: result.error, expired: result.expired === true });

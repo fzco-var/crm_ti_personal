@@ -1,18 +1,3 @@
-export type LoginMethod = "password" | "passkey";
-
-export interface AuthSession {
-  userId: string; // UUID de data/users.ts
-  method: LoginMethod;
-  startedAt: string; // ISO 8601
-}
-
-// Progreso simulado entre pasos, en sessionStorage. Desaparece en el paso 6
-// del SPEC 21, cuando lo sustituye PendingLogin.
-export interface StoredPendingLogin {
-  email: string; // tal como se escribió, sin espacios al inicio ni al final
-  passwordOk: boolean; // true tras el paso 2
-}
-
 // Progreso entre pasos, en la cookie firmada crm_login.
 export interface PendingLogin {
   userId: string; // UUID de users

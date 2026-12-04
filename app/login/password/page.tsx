@@ -41,7 +41,6 @@ async function PasswordData() {
   return (
     <PasswordStep
       email={user.email}
-      userId={user.id}
       name={getGreetingName(user)}
       skipCode={skipCode}
     />

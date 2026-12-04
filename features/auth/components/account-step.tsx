@@ -22,9 +22,7 @@ import {
   readRememberedEmail,
   writeRememberedEmail,
 } from "@/features/auth/storage";
-import { useAuthDelay } from "@/features/auth/use-auth-delay";
 import { useLoginGate } from "@/features/auth/use-login-gate";
-import { usePasskeyLogin } from "@/features/auth/use-passkey-login";
 import { isValidEmailFormat } from "@/features/auth/utils";
 
 /** `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás. */
@@ -34,14 +32,14 @@ export function AccountStep() {
 }
 
 function AccountGate() {
-  const gate = useLoginGate(0);
-  if (!gate.ready) return <LoginCard step={0} loading />;
+  const ready = useLoginGate();
+  if (!ready) return <LoginCard step={0} loading />;
 
   // Solo en el navegador: la guarda no está lista en el servidor.
   const remembered = readRememberedEmail();
   return (
     <AccountForm
-      initialEmail={gate.pending?.email ?? remembered ?? ""}
+      initialEmail={remembered ?? ""}
       initialRemember={remembered !== null}
     />
   );
@@ -84,11 +82,7 @@ function AccountForm({
   const [remember, setRemember] = useState(initialRemember);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const { loadingText: passkeyLoadingText, run } = useAuthDelay();
-  // No depende del correo escrito.
-  const startPasskeyLogin = usePasskeyLogin(run);
-  const loadingText =
-    passkeyLoadingText ?? (isPending ? "Buscando cuenta…" : null);
+  const loadingText = isPending ? "Buscando cuenta…" : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,18 +161,6 @@ function AccountForm({
       <SubmitButton loadingText={loadingText} icon={<ChevronRightIcon />}>
         Continuar
       </SubmitButton>
-
-      <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-ink-muted">
-        <span>¿Tienes una passkey?</span>
-        <button
-          type="button"
-          className="crm-link crm-hit text-ink-soft hover:text-ink"
-          disabled={loadingText !== null}
-          onClick={startPasskeyLogin}
-        >
-          Entrar sin contraseña
-        </button>
-      </div>
     </LoginCard>
   );
 }
