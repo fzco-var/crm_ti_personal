@@ -15,6 +15,11 @@ export const DEMO_BACKUP_CODES = ["ABCD-1234", "EFGH-5678", "JKLM-9012"];
 
 export const TRUST_DEVICE_DAYS = 30;
 
+// 2FA (SPEC 22): códigos de respaldo por usuario y emisor de la app
+// autenticadora (lib/totp.ts lo repite, porque solo importa de node:crypto).
+export const BACKUP_CODE_COUNT = 10;
+export const TOTP_ISSUER = "CRM TI";
+
 // Cookies httpOnly del servidor: la sesión, el progreso entre pasos y los
 // dispositivos de confianza.
 export const SESSION_COOKIE = "crm_session";
