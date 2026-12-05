@@ -23,7 +23,7 @@ El trabajo se dividió en dos specs:
 
 El SPEC 22 pasó a ser la 2FA real (`specs/22-autenticacion-2fa.md`), y el trabajo del usuario de la sesión, el SPEC 23.
 
-Hasta el SPEC 23, la sesión protege pero no identifica en pantalla: la tarjeta del menú y `CURRENT_USER_ID` siguen siendo de Martín Vidal aunque entre otro usuario.
+En este spec, la sesión protege pero no identifica en pantalla: la tarjeta del menú y `CURRENT_USER_ID` siguen siendo de Martín Vidal aunque entre otro usuario. La tarjeta del menú y el saludo pasaron al usuario de la sesión con `AccountCard`, y el resto (cuenta propia, autor de tickets y panel de sesiones), con el SPEC 23 (`specs/23-usuario-de-la-sesion.md`), que quitó `CURRENT_USER_ID`.
 
 ## Alcance
 
@@ -50,7 +50,7 @@ Hasta el SPEC 23, la sesión protege pero no identifica en pantalla: la tarjeta 
 **Fuera de alcance:**
 
 - Sustituir `CURRENT_USER_ID` por el usuario de la sesión, en cualquier pantalla o acción (SPEC 23).
-- Panel de sesiones en `/users/[id]` y "Cerrar todas las sesiones" (SPEC 23). Sigue `disabled`.
+- Panel de sesiones en `/users/[id]` y "Cerrar todas las sesiones" (SPEC 23). En este spec sigue `disabled`.
 - Permisos por rol: cualquier usuario activo con sesión puede hacer todo.
 - 2FA real (secreto TOTP, QR, códigos de respaldo de un solo uso): el paso 3 sigue aceptando `123456` y los códigos de ejemplo, ahora comprobados en el servidor.
 - WebAuthn y passkeys reales.
@@ -256,7 +256,7 @@ La IP es el primer valor de `x-forwarded-for`, si no `x-real-ip`, y si no `NULL`
 
 - `setUserActive` con `active = false` borra las sesiones del usuario en la misma transacción.
 - `deleteUser` borra sus sesiones antes de borrar el usuario.
-- La protección de la cuenta propia con `CURRENT_USER_ID` no cambia.
+- La protección de la cuenta propia con `CURRENT_USER_ID` no cambia (el SPEC 23 la pasa al usuario de la sesión).
 
 ### Seed
 

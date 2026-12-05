@@ -4,11 +4,14 @@ import type { Prisma } from "@prisma/client";
 import { cache } from "react";
 import { requireSession } from "@/features/auth/session";
 import type { RoleUser } from "@/features/roles/types/role";
+import { getSecurityPolicy } from "@/features/settings/queries";
 import { userIdSchema } from "@/features/users/schemas";
-import type { User } from "@/features/users/types/user";
+import type { User, UserSession } from "@/features/users/types/user";
+import { getDeviceLabel } from "@/features/users/utils";
 import { db } from "@/lib/db";
 
-// Lecturas de `users`. Nunca leen `password`.
+// Lecturas de `users` y de sus sesiones. Nunca leen `password` ni
+// `token_hash`.
 
 export const USER_SELECT = {
   id_user: true,
@@ -85,6 +88,42 @@ export async function listRoleUsers(): Promise<RoleUser[]> {
     username: row.user_name,
     roleId: row.id_rol ?? "",
     active: row.active,
+  }));
+}
+
+/**
+ * Las sesiones vigentes del usuario (no vencidas ni inactivas más allá del
+ * plazo de `/settings`), de la más reciente a la más antigua. `[]` si el `id`
+ * no es un UUID, sin consultar la base. Nunca lee `token_hash`.
+ */
+export async function listUserSessions(userId: string): Promise<UserSession[]> {
+  const session = await requireSession();
+  const parsed = userIdSchema.safeParse(userId);
+  if (!parsed.success) return [];
+  const { idleTimeoutMinutes } = await getSecurityPolicy();
+  const now = Date.now();
+  const rows = await db.session.findMany({
+    where: {
+      id_user: parsed.data,
+      expires_at: { gt: new Date(now) },
+      last_seen_at: { gt: new Date(now - idleTimeoutMinutes * 60_000) },
+    },
+    select: {
+      id_session: true,
+      ip: true,
+      user_agent: true,
+      created_at: true,
+      last_seen_at: true,
+    },
+    orderBy: [{ last_seen_at: "desc" }, { id_session: "asc" }],
+  });
+  return rows.map((row) => ({
+    id: row.id_session,
+    device: getDeviceLabel(row.user_agent),
+    ip: row.ip ?? "",
+    createdAt: row.created_at.toISOString(),
+    lastSeenAt: row.last_seen_at.toISOString(),
+    isCurrent: row.id_session === session.sessionId,
   }));
 }
 

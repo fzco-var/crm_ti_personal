@@ -30,10 +30,13 @@ type Undo =
 export function RolesList({
   roles,
   roleUsers,
+  sessionUserId,
 }: {
   roles: Role[];
   /** Usuarios de la base; se filtran por rol. */
   roleUsers: RoleUser[];
+  /** El usuario de la sesión: lleva el avatar oscuro. */
+  sessionUserId: string;
 }) {
   const searchId = useId();
   const [list, setList] = useState(roles);
@@ -201,6 +204,7 @@ export function RolesList({
                 key={role.id}
                 role={role}
                 users={getRoleUsers(roleUsers, role.id)}
+                sessionUserId={sessionUserId}
                 busy={pending}
                 open={openId === role.id}
                 onToggle={() => setOpenId(openId === role.id ? null : role.id)}

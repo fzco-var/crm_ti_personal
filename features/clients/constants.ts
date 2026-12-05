@@ -29,10 +29,12 @@ export const REGIONS = [
 ] as const;
 
 /**
- * Texto de la entrada `created` del historial. El autor no se guarda: sin
- * sesión real siempre sería Martín Vidal.
+ * Texto de la entrada `created` del historial, con el nombre completo del
+ * usuario de la sesión al crear. El autor no se guarda aparte.
  */
-export const CREATED_ACTIVITY_TEXT = "Contacto creado por Martín Vidal";
+export function getCreatedActivityText(name: string) {
+  return `Contacto creado por ${name}`;
+}
 export const ARCHIVED_ACTIVITY_TEXT = "Archivaste el contacto";
 export const RESTORED_ACTIVITY_TEXT = "Restauraste el contacto";
 

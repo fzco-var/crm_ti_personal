@@ -38,7 +38,7 @@ Ese trabajo pasa a ser el **SPEC 23**. Este spec actualiza las menciones a "SPEC
 
 **Fuera de alcance:**
 
-- Pantalla "Mi cuenta" para activar, desactivar o reconfigurar la 2FA, o regenerar códigos de respaldo sin "Restablecer 2FA" (necesita el usuario de la sesión, SPEC 23).
+- Pantalla "Mi cuenta" para activar, desactivar o reconfigurar la 2FA, o regenerar códigos de respaldo sin "Restablecer 2FA" (necesita el usuario de la sesión del SPEC 23; va en el SPEC 24).
 - Sustituir `CURRENT_USER_ID` por el usuario de la sesión y el panel de sesiones de `/users/[id]` (SPEC 23).
 - WebAuthn, passkeys, SMS o correo como segundo factor.
 - Recuperación de cuenta sin códigos de respaldo: la resuelve un administrador con "Restablecer 2FA".
@@ -218,7 +218,7 @@ El resto de la tabla del SPEC 21 no cambia.
 
 - `resetTwoFactor`, en una transacción: `two_factor_active = false`, `totp_secret = NULL`, `totp_last_step = NULL`, `two_factor_reset_at = now()`, borra sus `user_backup_code` y llama a `deleteUserSessions`.
 - El aviso sigue siendo "2FA restablecida. Tendrá que configurarla de nuevo al entrar.".
-- Restablecer la 2FA de la cuenta con la que se entró cierra también esa sesión: la siguiente navegación lleva a `/login`. Se acepta hasta el SPEC 23.
+- Restablecer la 2FA de la cuenta con la que se entró cierra también esa sesión: la siguiente navegación lleva a `/login`. Se aceptó hasta el SPEC 23, que deshabilita "Restablecer 2FA" en la cuenta propia: lo hace otro administrador.
 - `deleteUser` borra los `user_backup_code` del usuario en su transacción, antes del usuario.
 - `UserSecurity` (`features/users/components/user-security.tsx`), con la 2FA activa, muestra bajo "Usa una app autenticadora (TOTP)." el texto "Quedan N de 10 códigos de respaldo." ("Queda 1 de 10…" con uno; "No quedan códigos de respaldo." con cero, en tono `amber`).
 - `features/users/queries.ts` cuenta los códigos sin usar con `_count` filtrado en su `select`.
@@ -313,7 +313,7 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 | El reloj del servidor o del teléfono se desvía más de 30 s. | La ventana de ±1 intervalo tolera hasta unos 60 s. |
 | Dos pestañas confirman `/login/setup` a la vez y generan dos juegos de códigos. | `confirmTwoFactorSetup` comprueba `two_factor_active` dentro de la transacción y responde `expired` a la segunda. |
 | El usuario recarga en la fase de códigos y los pierde. | El aviso dice que no los volverá a ver. Para tener otros, un administrador usa "Restablecer 2FA". |
-| Restablecer la 2FA propia cierra la sesión con la que se está trabajando. | Se acepta hasta el SPEC 23, que sabrá quién es el usuario de la sesión. |
+| Restablecer la 2FA propia cierra la sesión con la que se está trabajando. | Se aceptó hasta el SPEC 23, que sabe quién es el usuario de la sesión y no deja restablecer la 2FA propia. |
 | La migración desactiva la 2FA de todos y, sin "Exigir 2FA", nadie la configura. | Con "Exigir 2FA" (por defecto), el siguiente login obliga a configurarla. |
 | `next dev` escribe en la terminal los argumentos de las acciones, incluidos los códigos. | Pasa solo en desarrollo, como con la contraseña del SPEC 21. Un TOTP caduca en 30 s y un código de respaldo se gasta. |
 | Probar contra la base principal deja secretos o bloqueos reales. | Usar `.env.ensayo`, comprobando su host. |
@@ -321,7 +321,7 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 
 ## Qué **no** está en este spec
 
-- Pantalla "Mi cuenta" y regenerar códigos de respaldo sin "Restablecer 2FA" (SPEC 23 o posterior).
+- Pantalla "Mi cuenta" y regenerar códigos de respaldo sin "Restablecer 2FA" (SPEC 24).
 - El usuario de la sesión en lugar de `CURRENT_USER_ID` y el panel de sesiones (SPEC 23).
 - WebAuthn, passkeys, SMS o correo como segundo factor.
 - Recuperación de cuenta sin códigos de respaldo.

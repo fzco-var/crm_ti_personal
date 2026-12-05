@@ -5,7 +5,6 @@ import { PencilIcon, ResetIcon } from "@/components/icons";
 import { RoleBadge } from "@/features/roles/components/role-badge";
 import type { Role } from "@/features/roles/types/role";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import type { User } from "@/features/users/types/user";
 import {
   daysSince,
@@ -23,15 +22,20 @@ const COLUMNS = [
   { label: "Rol", className: "" },
 ];
 
-/** `today` sale de `useToday`: los días de la contraseña se calculan en el navegador. */
+/**
+ * `today` sale de `useToday`: los días de la contraseña se calculan en el
+ * navegador. `sessionUserId` marca la cuenta propia ("Tú").
+ */
 export function UsersTable({
   users,
   roles,
+  sessionUserId,
   today,
   onResetPassword,
 }: {
   users: User[];
   roles: Role[];
+  sessionUserId: string;
   today: string;
   onResetPassword: (user: User) => void;
 }) {
@@ -61,6 +65,7 @@ export function UsersTable({
               key={user.id}
               user={user}
               role={getUserRole(roles, user)}
+              isCurrent={user.id === sessionUserId}
               today={today}
               onResetPassword={() => onResetPassword(user)}
             />
@@ -74,16 +79,17 @@ export function UsersTable({
 function UserRow({
   user,
   role,
+  isCurrent,
   today,
   onResetPassword,
 }: {
   user: User;
   role: Role | undefined;
+  isCurrent: boolean;
   today: string;
   onResetPassword: () => void;
 }) {
   const name = getFullName(user);
-  const isCurrent = user.id === CURRENT_USER_ID;
 
   return (
     <tr>

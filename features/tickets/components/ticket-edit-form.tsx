@@ -164,6 +164,8 @@ function EditForm({
 }: TicketEditFormProps & { today: string; now: number }) {
   const [original, setOriginal] = useState(() => toTicketFormValues(ticket));
   const [values, setValues] = useState(original);
+  // El usuario solicitante guardado; "Guardar" lo reemplaza por el devuelto.
+  const [requesterUser, setRequesterUser] = useState(ticket.requesterUser);
   const [tried, setTried] = useState(false);
   // El aviso del alta se cierra al cambiar cualquier campo.
   const [notice, setNotice] = useState(() =>
@@ -232,6 +234,7 @@ function EditForm({
         const saved = toTicketFormValues(result.ticket);
         setOriginal(saved);
         setValues(saved);
+        setRequesterUser(result.ticket.requesterUser);
       }
       const entries = result.entries ?? [];
       setActivity((current) => [...entries, ...current]);
@@ -367,6 +370,7 @@ function EditForm({
               values={values}
               errors={errors}
               original={original}
+              savedRequesterUser={requesterUser}
               projects={projects}
               clients={clients}
               tickets={tickets}
@@ -504,6 +508,7 @@ function DetailSection({
   values,
   errors,
   original,
+  savedRequesterUser,
   projects,
   clients,
   tickets,
@@ -513,6 +518,7 @@ function DetailSection({
   values: TicketFormValues;
   errors: TicketFormErrors;
   original: TicketFormValues;
+  savedRequesterUser: Ticket["requesterUser"];
   projects: Project[];
   clients: Client[];
   tickets: Ticket[];
@@ -568,6 +574,7 @@ function DetailSection({
         values={values}
         errors={errors}
         original={original}
+        savedRequesterUser={savedRequesterUser}
         projects={projects}
         clients={clients}
         tickets={tickets}

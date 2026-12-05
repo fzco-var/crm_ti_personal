@@ -21,7 +21,6 @@ import {
   getModuleSummary,
   toPermissionKey,
 } from "@/features/roles/utils";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import { getInitials } from "@/lib/text";
 
 const MAX_AVATARS = 4;
@@ -39,10 +38,14 @@ function getDeleteTitle(role: Role, userCount: number) {
   return "Eliminar rol";
 }
 
-/** Fila del listado; `busy` desactiva sus acciones mientras otra espera. */
+/**
+ * Fila del listado; `busy` desactiva sus acciones mientras otra espera.
+ * `sessionUserId` marca con el avatar oscuro al usuario de la sesión.
+ */
 export function RoleRow({
   role,
   users,
+  sessionUserId,
   busy,
   open,
   onToggle,
@@ -51,6 +54,7 @@ export function RoleRow({
 }: {
   role: Role;
   users: RoleUser[];
+  sessionUserId: string;
   busy: boolean;
   open: boolean;
   onToggle: () => void;
@@ -112,7 +116,7 @@ export function RoleRow({
                   <span
                     key={user.id}
                     className={`-mr-2 flex size-7 items-center justify-center rounded-full border-2 border-surface font-mono text-[10px] font-medium ${
-                      user.id === CURRENT_USER_ID
+                      user.id === sessionUserId
                         ? "bg-ink text-ink-inverse"
                         : "bg-canvas text-ink-soft"
                     }`}

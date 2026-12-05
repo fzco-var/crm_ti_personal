@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { getSessionUserId } from "@/features/auth/session";
 import { listRoles } from "@/features/roles/queries";
 import { UsersList } from "@/features/users/components/users-list";
 import { listUsers } from "@/features/users/queries";
@@ -26,6 +27,12 @@ export default function UsersPage() {
 /** Lee la base en cada petición, nunca al prerenderizar. */
 async function UsersData() {
   await connection();
-  const [users, roles] = await Promise.all([listUsers(), listRoles()]);
-  return <UsersList users={users} roles={roles} />;
+  const [users, roles, sessionUserId] = await Promise.all([
+    listUsers(),
+    listRoles(),
+    getSessionUserId(),
+  ]);
+  return (
+    <UsersList users={users} roles={roles} sessionUserId={sessionUserId} />
+  );
 }

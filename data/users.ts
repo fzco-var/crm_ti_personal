@@ -5,6 +5,10 @@ const ADMIN_ROLE_ID = "28dd3057-0fda-4407-bce7-8f251136b529";
 const TECH_ROLE_ID = "02b1f04d-a2b8-4934-857f-9883cbae4f00";
 const READ_ROLE_ID = "2b8c8900-5928-44a3-8647-4c7fb40ad3d0";
 
+// Martín Vidal: el autor de las entradas propias de los tickets de ejemplo.
+// Solo lo importa prisma/seed.ts.
+export const SEED_OWNER_USER_ID = "ce85bac2-92e3-40f4-9bbc-adda7d9a93b9";
+
 // Valores comunes de los usuarios de ejemplo sin más datos.
 const DEFAULTS = {
   active: true,
@@ -20,8 +24,7 @@ const DEFAULTS = {
 export const users: SampleUser[] = [
   {
     ...DEFAULTS,
-    // CURRENT_USER_ID
-    id: "ce85bac2-92e3-40f4-9bbc-adda7d9a93b9",
+    id: SEED_OWNER_USER_ID,
     firstName: "Martín",
     lastName: "Vidal",
     username: "admin",

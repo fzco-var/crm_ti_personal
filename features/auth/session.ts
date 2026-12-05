@@ -272,6 +272,14 @@ export async function requireSession(): Promise<ServerSession> {
 }
 
 /**
+ * El id del usuario de la sesión, para las páginas que lo pasan a sus
+ * componentes (la cuenta propia). Sin sesión, `redirect("/login")`.
+ */
+export async function getSessionUserId(): Promise<string> {
+  return (await requireSession()).userId;
+}
+
+/**
  * Para las Server Actions: sin sesión, redirige a
  * `/login?reason=expired&next=<ruta>`, con la ruta del `Referer`.
  */

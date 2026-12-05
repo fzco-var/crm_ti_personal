@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { getSessionUserId } from "@/features/auth/session";
 import { RolesList } from "@/features/roles/components/roles-list";
 import { listRoles } from "@/features/roles/queries";
 import { listRoleUsers } from "@/features/users/queries";
@@ -26,6 +27,16 @@ export default function RolesPage() {
 /** Lee la base en cada petición, nunca al prerenderizar. */
 async function RolesData() {
   await connection();
-  const [roles, roleUsers] = await Promise.all([listRoles(), listRoleUsers()]);
-  return <RolesList roles={roles} roleUsers={roleUsers} />;
+  const [roles, roleUsers, sessionUserId] = await Promise.all([
+    listRoles(),
+    listRoleUsers(),
+    getSessionUserId(),
+  ]);
+  return (
+    <RolesList
+      roles={roles}
+      roleUsers={roleUsers}
+      sessionUserId={sessionUserId}
+    />
+  );
 }

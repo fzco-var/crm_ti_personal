@@ -1,5 +1,6 @@
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
+import { SAVED_USER_REQUESTER } from "@/features/tickets/constants";
 import type {
   Ticket,
   TicketActivity,
@@ -55,14 +56,23 @@ export function findOpening(activity: TicketActivity[]) {
   return activity.findLast(({ kind }) => kind === "opened");
 }
 
-/** `projectId` nulo pasa a `""`; el solicitante es `null` con "Yo" y `""` sin él. */
+/** "Yo" (`null`), el usuario solicitante de otro, el contacto o `""` sin él. */
+function toRequesterValue(
+  ticket: Pick<Ticket, "reportedByMe" | "requesterUser" | "requesterId">,
+) {
+  if (ticket.reportedByMe) return null;
+  if (ticket.requesterUser) return SAVED_USER_REQUESTER;
+  return ticket.requesterId ?? "";
+}
+
+/** `projectId` nulo pasa a `""`; el solicitante, según `toRequesterValue`. */
 export function toTicketFormValues(ticket: Ticket): TicketFormValues {
   return {
     title: ticket.title,
     type: ticket.type,
     description: ticket.description,
     projectId: ticket.projectId ?? "",
-    requesterId: ticket.reportedByMe ? null : (ticket.requesterId ?? ""),
+    requesterId: toRequesterValue(ticket),
     status: ticket.status,
     priority: ticket.priority,
     dueDate: ticket.dueDate,
@@ -162,12 +172,30 @@ export function getUpdateEntries(
   return entries;
 }
 
-/** "Yo", el nombre del contacto o "Sin solicitante" (contacto eliminado). */
+/** "<Nombre>", "<Nombre> (eliminado)" o "Usuario eliminado". */
+export function getRequesterUserName({
+  id,
+  name,
+}: NonNullable<Ticket["requesterUser"]>) {
+  if (id) return name;
+  return name ? `${name} (eliminado)` : "Usuario eliminado";
+}
+
+/**
+ * "Yo" si lo reportó el usuario de la sesión; si el solicitante es otro
+ * usuario, su nombre (o eliminado); si no, el contacto o "Sin solicitante"
+ * (contacto eliminado).
+ */
 export function getRequesterName(
   clients: Pick<Client, "id" | "firstName" | "lastName">[],
-  { requesterId, reportedByMe }: Pick<Ticket, "requesterId" | "reportedByMe">,
+  {
+    requesterId,
+    reportedByMe,
+    requesterUser,
+  }: Pick<Ticket, "requesterId" | "reportedByMe" | "requesterUser">,
 ) {
   if (reportedByMe) return "Yo";
+  if (requesterUser) return getRequesterUserName(requesterUser);
   const client = clients.find(({ id }) => id === requesterId);
   return client ? `${client.firstName} ${client.lastName}` : "Sin solicitante";
 }

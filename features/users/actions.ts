@@ -9,8 +9,11 @@ import {
   requireActionSession,
 } from "@/features/auth/session";
 import { getSecurityPolicy } from "@/features/settings/queries";
-import { CURRENT_USER_ID } from "@/features/users/constants";
-import { USER_SELECT, toUser } from "@/features/users/queries";
+import {
+  USER_SELECT,
+  listUserSessions,
+  toUser,
+} from "@/features/users/queries";
 import {
   getCreateUserSchema,
   getIssueCodes,
@@ -21,6 +24,7 @@ import type {
   UserActionField,
   UserActionResult,
   UserCreateValues,
+  UserSessionsResult,
   UserUpdateValues,
 } from "@/features/users/types/user";
 import { db } from "@/lib/db";
@@ -213,12 +217,12 @@ export async function setUserActive(
   id: string,
   active: boolean,
 ): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   const parsedActive = z.boolean().safeParse(active);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   if (!parsedActive.success) return { ok: false, formError: SAVE_ERROR };
-  if (parsedId.data === CURRENT_USER_ID && !parsedActive.data) {
+  if (parsedId.data === session.userId && !parsedActive.data) {
     return { ok: false, formError: "No puedes desactivar tu propia cuenta." };
   }
   const userId = parsedId.data;
@@ -234,14 +238,17 @@ export async function setUserActive(
  * La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. En una
  * transacción borra el secreto, el último intervalo y los códigos de
  * respaldo, escribe `two_factor_reset_at` (anula los dispositivos de
- * confianza anteriores) y borra sus sesiones. Restablecer la propia cierra
- * también la sesión actual (hasta el SPEC 23).
+ * confianza anteriores) y borra sus sesiones. La propia no se puede
+ * restablecer: lo hace otro administrador.
  */
 export async function resetTwoFactor(id: string): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   const userId = parsedId.data;
+  if (userId === session.userId) {
+    return { ok: false, formError: "No puedes restablecer tu propia 2FA." };
+  }
   return updateFlags(
     "resetTwoFactor",
     userId,
@@ -260,30 +267,42 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
 
 /**
  * Borra al usuario. En una transacción, primero borra sus sesiones y sus
- * códigos de respaldo y deja sin usuario sus tickets asignados y su historial
- * (todas las relaciones son `NoAction`), y así los conserva. La cuenta propia
- * no se puede eliminar.
+ * códigos de respaldo, y deja sin usuario sus tickets asignados, los que
+ * reportó y sus entradas de actividad (todas las relaciones son `NoAction`),
+ * y así los conserva. En los que reportó y en sus entradas guarda antes su
+ * nombre, que se muestra como "<Nombre> (eliminado)". La cuenta propia no se
+ * puede eliminar.
  */
 export async function deleteUser(id: string): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   const userId = parsedId.data;
-  if (userId === CURRENT_USER_ID) {
+  if (userId === session.userId) {
     return { ok: false, formError: "No puedes eliminar tu propia cuenta." };
   }
 
   try {
     await db.$transaction(async (tx) => {
+      const user = await tx.users.findUnique({
+        where: { id_user: userId },
+        select: { first_name: true, last_name: true },
+      });
+      // Sin fila, `delete` responde `P2025` ("Este usuario ya no existe.").
+      const name = user ? `${user.first_name} ${user.last_name}` : "";
       await deleteUserSessions(tx, userId);
       await tx.user_backup_code.deleteMany({ where: { id_user: userId } });
       await tx.tickets.updateMany({
         where: { assignee_id: userId },
         data: { assignee_id: null },
       });
+      await tx.tickets.updateMany({
+        where: { id_user_requester: userId },
+        data: { requester_name: name, id_user_requester: null },
+      });
       await tx.ticket_activity.updateMany({
         where: { id_user: userId },
-        data: { id_user: null },
+        data: { author_name: name, id_user: null },
       });
       await tx.users.delete({ where: { id_user: userId } });
     });
@@ -297,13 +316,76 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
 }
 
 /**
+ * Cierra una sesión del usuario: la borra si es suya. La sesión que se está
+ * usando no se puede cerrar. Una sesión que ya no existe no es un error:
+ * devuelve la lista actual.
+ */
+export async function revokeUserSession(
+  userId: string,
+  sessionId: string,
+): Promise<UserSessionsResult> {
+  const session = await requireActionSession();
+  const parsedUser = userIdSchema.safeParse(userId);
+  const parsedSession = userIdSchema.safeParse(sessionId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+  if (!parsedSession.success) return { ok: false, formError: SAVE_ERROR };
+  if (parsedSession.data === session.sessionId) {
+    return {
+      ok: false,
+      formError: "No puedes cerrar la sesión que estás usando.",
+    };
+  }
+
+  try {
+    await db.session.deleteMany({
+      where: { id_session: parsedSession.data, id_user: parsedUser.data },
+    });
+    const sessions = await listUserSessions(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, sessions };
+  } catch (error) {
+    logError("revokeUserSession", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/**
+ * Cierra todas las sesiones del usuario; en la cuenta propia, todas menos la
+ * que se está usando. Devuelve la lista nueva.
+ */
+export async function revokeUserSessions(
+  userId: string,
+): Promise<UserSessionsResult> {
+  const session = await requireActionSession();
+  const parsedUser = userIdSchema.safeParse(userId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+
+  try {
+    await db.session.deleteMany({
+      where: {
+        id_user: parsedUser.data,
+        ...(parsedUser.data === session.userId && {
+          NOT: { id_session: session.sessionId },
+        }),
+      },
+    });
+    const sessions = await listUserSessions(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, sessions };
+  } catch (error) {
+    logError("revokeUserSessions", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/**
  * Actualiza los campos. Con `temporaryPassword`, cambia la contraseña y la
  * marca como temporal desde ahora. La cuenta propia no puede cambiar su rol.
  */
 export async function updateUser(
   input: UserUpdateValues,
 ): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const schema = getUpdateUserSchema(await getMinPasswordLength());
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
@@ -315,7 +397,7 @@ export async function updateUser(
       select: { id_rol: true },
     });
     if (!stored) return { ok: false, formError: USER_GONE };
-    if (id === CURRENT_USER_ID && values.roleId !== (stored.id_rol ?? "")) {
+    if (id === session.userId && values.roleId !== (stored.id_rol ?? "")) {
       return {
         ok: false,
         formError: "No puedes cambiar el rol de tu propia cuenta.",

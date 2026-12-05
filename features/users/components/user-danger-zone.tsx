@@ -92,8 +92,8 @@ export function UserDangerZone({
           <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
             <span className="text-field font-bold">Eliminar usuario</span>
             <span className="text-sm text-ink-muted">
-              Borra la cuenta para siempre. Sus tickets y notas quedan, a nombre
-              de «usuario eliminado».
+              Borra la cuenta para siempre. Sus tickets y notas quedan, con su
+              nombre marcado como «(eliminado)».
             </span>
           </div>
           <button

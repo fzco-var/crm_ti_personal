@@ -1,12 +1,20 @@
 import Link from "next/link";
 import { ChevronRightIcon } from "@/components/icons";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import { getFullName } from "@/features/users/utils";
 import type { RoleUser } from "@/features/roles/types/role";
 import { getInitials } from "@/lib/text";
 
-/** Usuarios con el rol, enlazados a su edición. */
-export function RoleUsers({ users }: { users: RoleUser[] }) {
+/**
+ * Usuarios con el rol, enlazados a su edición. El usuario de la sesión lleva
+ * el avatar oscuro.
+ */
+export function RoleUsers({
+  users,
+  sessionUserId,
+}: {
+  users: RoleUser[];
+  sessionUserId: string;
+}) {
   return (
     <section aria-label="Usuarios con este rol" className="crm-card gap-3 p-6">
       <div className="flex items-baseline justify-between gap-2">
@@ -35,7 +43,7 @@ export function RoleUsers({ users }: { users: RoleUser[] }) {
                 <span
                   aria-hidden="true"
                   className={`flex size-8 flex-none items-center justify-center rounded-full font-mono text-2xs ${
-                    user.id === CURRENT_USER_ID
+                    user.id === sessionUserId
                       ? "bg-ink text-ink-inverse"
                       : "bg-canvas text-ink-soft"
                   }`}

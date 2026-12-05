@@ -12,6 +12,7 @@ import {
   getProjectCompany,
   getProjectContacts,
 } from "@/features/projects/utils";
+import { SAVED_USER_REQUESTER } from "@/features/tickets/constants";
 import type {
   Ticket,
   TicketFormErrors,
@@ -21,6 +22,7 @@ import {
   findDuplicateTicket,
   formatDays,
   getDaysUntil,
+  getRequesterUserName,
   getTicketsByProject,
 } from "@/features/tickets/utils";
 
@@ -85,6 +87,11 @@ interface ProjectFieldsProps {
   clientId?: string;
   /** Valores guardados. Solo en la edición: marca los cambios. */
   original?: TicketFormValues;
+  /**
+   * Solo en la edición: el usuario solicitante guardado, que el selector
+   * ofrece si es de otro (`SAVED_USER_REQUESTER`).
+   */
+  savedRequesterUser?: Ticket["requesterUser"];
 }
 
 /**
@@ -193,8 +200,9 @@ function NewProjectFields({
 
 /**
  * Un solicitante ajeno a la empresa del nuevo proyecto pasa al principal; "Yo"
- * se conserva. Sin proyecto o sin solicitante guardados, el selector ofrece
- * la opción vacía, que no se puede guardar.
+ * y el usuario solicitante guardado se conservan. Sin proyecto o sin
+ * solicitante guardados, el selector ofrece la opción vacía, que no se puede
+ * guardar.
  */
 function EditProjectFields({
   values,
@@ -202,6 +210,7 @@ function EditProjectFields({
   projects,
   clients,
   original,
+  savedRequesterUser,
   onChange,
 }: ProjectFieldsProps & { original: TicketFormValues }) {
   const id = useId();
@@ -217,6 +226,7 @@ function EditProjectFields({
     if (!newProject) return;
     const keepsRequester =
       values.requesterId === null ||
+      values.requesterId === SAVED_USER_REQUESTER ||
       getRequesterOptions(clients, newProject, original.requesterId).some(
         ({ id: contactId }) => contactId === values.requesterId,
       );
@@ -277,6 +287,11 @@ function EditProjectFields({
           contacts={contacts}
           requesterId={values.requesterId}
           allowEmpty={original.requesterId === ""}
+          savedUser={
+            original.requesterId === SAVED_USER_REQUESTER
+              ? savedRequesterUser
+              : null
+          }
           error={errors.requesterId}
           modified={values.requesterId !== original.requesterId}
           onChange={(requesterId) => onChange({ requesterId })}
@@ -407,11 +422,21 @@ function DuplicateNotice({
   );
 }
 
-/** `allowEmpty`: el solicitante guardado se eliminó; la opción vacía no se puede guardar. */
+/** "<Nombre> (usuario)", "<Nombre> (eliminado)" o "Usuario eliminado". */
+function getSavedUserLabel({ id, name }: NonNullable<Ticket["requesterUser"]>) {
+  return id ? `${name} (usuario)` : getRequesterUserName({ id, name });
+}
+
+/**
+ * `allowEmpty`: el solicitante guardado se eliminó; la opción vacía no se
+ * puede guardar. `savedUser`: el usuario solicitante guardado de otro, que
+ * elegido no cambia nada.
+ */
 function RequesterField({
   contacts,
   requesterId,
   allowEmpty,
+  savedUser,
   error,
   modified,
   onChange,
@@ -419,6 +444,7 @@ function RequesterField({
   contacts: Client[];
   requesterId: string | null;
   allowEmpty?: boolean;
+  savedUser?: Ticket["requesterUser"];
   error?: string;
   modified?: boolean;
   onChange: (requesterId: string | null) => void;
@@ -442,6 +468,11 @@ function RequesterField({
       >
         {(allowEmpty || requesterId === "") && (
           <option value="">Sin solicitante</option>
+        )}
+        {savedUser && (
+          <option value={SAVED_USER_REQUESTER}>
+            {getSavedUserLabel(savedUser)}
+          </option>
         )}
         {contacts.map((contact) => (
           <option key={contact.id} value={contact.id}>
