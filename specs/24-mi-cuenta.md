@@ -1,6 +1,6 @@
 # SPEC 24 — Mi cuenta
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 12, SPEC 15, SPEC 21, SPEC 22, SPEC 23
 > **Fecha:** 2026-12-05
 > **Objetivo:** Que el usuario de la sesión tenga en `/account` su propia contraseña, el cambio de teléfono de su 2FA (con códigos de respaldo nuevos) y sus sesiones abiertas, confirmando cada cambio con su contraseña o su código 2FA actual.
@@ -89,11 +89,12 @@ Resultados de las acciones de `features/account/actions.ts`:
 |---|---|
 | `changePassword` | `{ ok, closedSessions?, sessions?, fieldErrors?, formError? }` |
 | `startTwoFactorChange` | `{ ok, setup?: TwoFactorChangeSetup, fieldErrors?, formError? }` |
-| `confirmTwoFactorChange` | `{ ok, backupCodes?, sessions?, fieldErrors?, formError? }` |
+| `confirmTwoFactorChange` | `{ ok, backupCodes?, closedSessions?, sessions?, fieldErrors?, formError? }` |
 | `cancelTwoFactorChange` | `{ ok, formError? }` |
 | `revokeOwnSession`, `revokeOtherSessions` | `{ ok, sessions?, formError? }` |
 
 - `sessions` es `UserSession[]` (`features/users/types/user.ts`), para repintar la tarjeta "Sesiones" sin recargar.
+- `closedSessions` lo cuenta la base, para "Cerramos N sesiones.": la lista del navegador no incluye las sesiones abiertas después de cargar la página.
 - `formError` y `fieldErrors` van ya en texto.
 
 ### `features/auth/verification.ts` (nuevo)
@@ -215,39 +216,39 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `16_totp_pending_secret` está aplicada en la rama de ensayo de Neon.
-- [ ] Cada acción exportada de `features/account/actions.ts` empieza con `await requireActionSession()`, y `getAccount` con `await requireSession()`.
-- [ ] Sin sesión, `/account` lleva a `/login?next=%2Faccount`.
-- [ ] Pulsar la tarjeta del usuario en el menú lleva a `/account`; ahí la tarjeta tiene `aria-current="page"` y ningún elemento del menú lo tiene.
-- [ ] La cabecera muestra el nombre, el correo y el rol del usuario de la sesión, no los de Martín Vidal si se entró con otra cuenta.
-- [ ] Una contraseña actual errónea muestra "La contraseña actual no es correcta." y suma 1 a `failed_login_count`.
-- [ ] Una contraseña nueva igual a la actual muestra "Elige una contraseña distinta de la actual." y no cambia `password`.
-- [ ] Una contraseña nueva más corta que el mínimo de `/settings` se rechaza en el navegador y, enviada desde DevTools, en el servidor.
-- [ ] Con dos navegadores abiertos, cambiar la contraseña en uno muestra "Contraseña cambiada. Cerramos 1 sesión.", ese sigue navegando y el otro va a `/login` en su siguiente navegación.
-- [ ] Tras cambiarla, `/users` ya no marca "Temporal" esa cuenta y la antigüedad de su contraseña es 0 días; el siguiente login entra con la nueva y no con la anterior.
-- [ ] Con la 2FA "Pendiente", la tarjeta dice "Pendiente. La configurarás la próxima vez que entres." y no tiene botones.
-- [ ] "Cambiar de teléfono" no muestra ningún QR hasta enviar un código actual válido.
-- [ ] Un código TOTP ya usado en el login de los mismos 30 s se rechaza en la fase 1.
-- [ ] Un código de respaldo en la fase 1 se acepta una vez y queda con `used_at`.
-- [ ] Cinco códigos erróneos seguidos en `/account` muestran "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.", la sesión sigue abierta, y el login de otro navegador con esa cuenta también lo muestra.
-- [ ] Tras la fase 1, `users.totp_pending_secret` empieza por `v1.` y `totp_secret` no cambió; el código de la app vieja sigue entrando en otro navegador.
-- [ ] Recargar `/account` en la fase 2 muestra "Tienes un cambio de teléfono sin terminar."; tras un código actual válido, la clave manual es la misma de antes.
-- [ ] En la fase 2, el código de la app vieja se rechaza y el de la app nueva confirma el cambio.
-- [ ] Al confirmar, `totp_pending_secret` queda `NULL`, `totp_secret` cambió, `user_backup_code` tiene 10 filas nuevas sin usar del usuario y ninguna anterior, y se ven 10 códigos `XXXX-XXXX`.
-- [ ] "Listo" está `disabled` hasta marcar "Ya guardé mis códigos de respaldo", y luego la tarjeta muestra "Quedan 10 de 10 códigos de respaldo.".
-- [ ] Tras confirmar, la otra sesión del usuario va a `/login`, y un navegador con "Confiar en este dispositivo" pide el código de la app nueva al entrar.
-- [ ] "Cancelar" en la fase 2 deja `totp_pending_secret` en `NULL` y la 2FA sigue funcionando con la app vieja.
-- [ ] "Restablecer 2FA" desde otra cuenta, con un cambio en curso, deja `totp_pending_secret` en `NULL`.
-- [ ] La tarjeta "Sesiones" marca la actual como "Esta sesión"; "Cerrar" sobre otra muestra "Sesión cerrada." y "Cerrar las otras sesiones" deja solo la actual.
-- [ ] `revokeOwnSession` con la sesión actual, desde DevTools, responde "No puedes cerrar la sesión que estás usando." y no la borra.
-- [ ] Con `TOTP_ENCRYPTION_KEY` sin definir, "Continuar" muestra el error genérico y la terminal muestra `[account] TOTP_ENCRYPTION_KEY no está definida`.
-- [ ] La terminal no muestra contraseñas, códigos ni secretos al usar `/account`.
-- [ ] En `/users/[id]` de la cuenta propia, bajo "Restablecer 2FA" se lee "Para cambiar tu 2FA, ve a Mi cuenta." y el enlace lleva a `/account`.
-- [ ] `/users/[id]` y `/login/setup` se ven igual que antes de extraer `SessionList` y `BackupCodesPanel`, y el login completo (contraseña, código, configuración y bloqueo) funciona igual.
-- [ ] Con Playwright, `/account` en sus estados (2FA pendiente, activa, fases 1, 2 y 3, y varias sesiones) no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `16_totp_pending_secret` está aplicada en la rama de ensayo de Neon.
+- [x] Cada acción exportada de `features/account/actions.ts` empieza con `await requireActionSession()`, y `getAccount` con `await requireSession()`.
+- [x] Sin sesión, `/account` lleva a `/login?next=%2Faccount`.
+- [x] Pulsar la tarjeta del usuario en el menú lleva a `/account`; ahí la tarjeta tiene `aria-current="page"` y ningún elemento del menú lo tiene.
+- [x] La cabecera muestra el nombre, el correo y el rol del usuario de la sesión, no los de Martín Vidal si se entró con otra cuenta.
+- [x] Una contraseña actual errónea muestra "La contraseña actual no es correcta." y suma 1 a `failed_login_count`.
+- [x] Una contraseña nueva igual a la actual muestra "Elige una contraseña distinta de la actual." y no cambia `password`.
+- [x] Una contraseña nueva más corta que el mínimo de `/settings` se rechaza en el navegador y, enviada desde DevTools, en el servidor.
+- [x] Con dos navegadores abiertos, cambiar la contraseña en uno muestra "Contraseña cambiada. Cerramos 1 sesión.", ese sigue navegando y el otro va a `/login` en su siguiente navegación.
+- [x] Tras cambiarla, `/users` ya no marca "Temporal" esa cuenta y la antigüedad de su contraseña es 0 días; el siguiente login entra con la nueva y no con la anterior.
+- [x] Con la 2FA "Pendiente", la tarjeta dice "Pendiente. La configurarás la próxima vez que entres." y no tiene botones.
+- [x] "Cambiar de teléfono" no muestra ningún QR hasta enviar un código actual válido.
+- [x] Un código TOTP ya usado en el login de los mismos 30 s se rechaza en la fase 1.
+- [x] Un código de respaldo en la fase 1 se acepta una vez y queda con `used_at`.
+- [x] Cinco códigos erróneos seguidos en `/account` muestran "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.", la sesión sigue abierta, y el login de otro navegador con esa cuenta también lo muestra.
+- [x] Tras la fase 1, `users.totp_pending_secret` empieza por `v1.` y `totp_secret` no cambió; el código de la app vieja sigue entrando en otro navegador.
+- [x] Recargar `/account` en la fase 2 muestra "Tienes un cambio de teléfono sin terminar."; tras un código actual válido, la clave manual es la misma de antes.
+- [x] En la fase 2, el código de la app vieja se rechaza y el de la app nueva confirma el cambio.
+- [x] Al confirmar, `totp_pending_secret` queda `NULL`, `totp_secret` cambió, `user_backup_code` tiene 10 filas nuevas sin usar del usuario y ninguna anterior, y se ven 10 códigos `XXXX-XXXX`.
+- [x] "Listo" está `disabled` hasta marcar "Ya guardé mis códigos de respaldo", y luego la tarjeta muestra "Quedan 10 de 10 códigos de respaldo.".
+- [x] Tras confirmar, la otra sesión del usuario va a `/login`, y un navegador con "Confiar en este dispositivo" pide el código de la app nueva al entrar.
+- [x] "Cancelar" en la fase 2 deja `totp_pending_secret` en `NULL` y la 2FA sigue funcionando con la app vieja.
+- [x] "Restablecer 2FA" desde otra cuenta, con un cambio en curso, deja `totp_pending_secret` en `NULL`.
+- [x] La tarjeta "Sesiones" marca la actual como "Esta sesión"; "Cerrar" sobre otra muestra "Sesión cerrada." y "Cerrar las otras sesiones" deja solo la actual.
+- [x] `revokeOwnSession` con la sesión actual, desde DevTools, responde "No puedes cerrar la sesión que estás usando." y no la borra.
+- [x] Con `TOTP_ENCRYPTION_KEY` sin definir, "Continuar" muestra el error genérico y la terminal muestra `[account] TOTP_ENCRYPTION_KEY no está definida`.
+- [x] La terminal no muestra contraseñas, códigos ni secretos al usar `/account`.
+- [x] En `/users/[id]` de la cuenta propia, bajo "Restablecer 2FA" se lee "Para cambiar tu 2FA, ve a Mi cuenta." y el enlace lleva a `/account`.
+- [x] `/users/[id]` y `/login/setup` se ven igual que antes de extraer `SessionList` y `BackupCodesPanel`, y el login completo (contraseña, código, configuración y bloqueo) funciona igual.
+- [x] Con Playwright, `/account` en sus estados (2FA pendiente, activa, fases 1, 2 y 3, y varias sesiones) no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
