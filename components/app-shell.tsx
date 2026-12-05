@@ -76,8 +76,9 @@ export function AppShell({
   account,
   children,
 }: {
-  active: NavItemId;
-  /** Nombre y rol del usuario de la sesión, sobre "Cerrar sesión". */
+  /** `"account"` en `/account`: marca la tarjeta del usuario y ningún elemento. */
+  active: NavItemId | "account";
+  /** Nombre y rol del usuario de la sesión, sobre "Cerrar sesión"; enlaza a `/account`. */
   account: ReactNode;
   children: ReactNode;
 }) {
@@ -121,7 +122,14 @@ export function AppShell({
         ))}
 
         <div className="mt-auto flex flex-col gap-2 rounded-control border border-line bg-surface p-2.5">
-          {account}
+          <Link
+            href="/account"
+            className="crm-account-link"
+            aria-current={active === "account" ? "page" : undefined}
+          >
+            <span className="sr-only">Mi cuenta: </span>
+            {account}
+          </Link>
           {/* Sin precarga: `/logout` cierra la sesión al montarse. */}
           <Link
             href="/logout"
