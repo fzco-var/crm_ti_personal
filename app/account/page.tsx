@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AccountView } from "@/features/account/components/account-view";
 import { getAccount } from "@/features/account/queries";
 import { getSessionUserId } from "@/features/auth/session";
+import { getSecurityPolicy } from "@/features/settings/queries";
 import { listUserSessions } from "@/features/users/queries";
 
 export const metadata: Metadata = { title: "Mi cuenta" };
@@ -28,9 +29,16 @@ export default function AccountPage() {
 async function AccountData() {
   await connection();
   const userId = await getSessionUserId();
-  const [account, sessions] = await Promise.all([
+  const [account, sessions, policy] = await Promise.all([
     getAccount(),
     listUserSessions(userId),
+    getSecurityPolicy(),
   ]);
-  return <AccountView account={account} sessions={sessions} />;
+  return (
+    <AccountView
+      account={account}
+      sessions={sessions}
+      minPasswordLength={policy.minPasswordLength}
+    />
+  );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PasswordCard } from "@/features/account/components/password-card";
 import { SessionsCard } from "@/features/account/components/sessions-card";
 import type { Account } from "@/features/account/types/account";
 import type { UserSession } from "@/features/users/types/user";
@@ -15,9 +16,12 @@ import { getInitials } from "@/lib/text";
 export function AccountView({
   account,
   sessions: initialSessions,
+  minPasswordLength,
 }: {
   account: Account;
   sessions: UserSession[];
+  /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
+  minPasswordLength: number;
 }) {
   const [sessions, setSessions] = useState(initialSessions);
   const fullName = getFullName(account);
@@ -43,6 +47,11 @@ export function AccountView({
       </div>
 
       <div className="flex max-w-[760px] flex-col gap-6">
+        <PasswordCard
+          account={account}
+          minPasswordLength={minPasswordLength}
+          onSessionsChange={setSessions}
+        />
         <SessionsCard sessions={sessions} onSessionsChange={setSessions} />
       </div>
     </div>

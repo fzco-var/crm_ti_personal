@@ -7,6 +7,7 @@ import {
   revokeOwnSession,
 } from "@/features/account/actions";
 import type { AccountSessionsResult } from "@/features/account/types/account";
+import { getClosedSessionsText } from "@/features/account/utils";
 import { SessionList } from "@/features/users/components/session-list";
 import type { UserSession } from "@/features/users/types/user";
 
@@ -74,14 +75,9 @@ export function SessionsCard({
           )
         }
         onRevokeAllSessions={() =>
-          run(revokeOtherSessions, (closed) => getClosedSessionsText(closed))
+          run(revokeOtherSessions, getClosedSessionsText)
         }
       />
     </section>
   );
-}
-
-/** "Cerramos 1 sesión." o "Cerramos N sesiones.". */
-export function getClosedSessionsText(closed: number) {
-  return closed === 1 ? "Cerramos 1 sesión." : `Cerramos ${closed} sesiones.`;
 }
