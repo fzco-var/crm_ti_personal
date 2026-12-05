@@ -9,7 +9,11 @@ import {
   requireActionSession,
 } from "@/features/auth/session";
 import { getSecurityPolicy } from "@/features/settings/queries";
-import { USER_SELECT, toUser } from "@/features/users/queries";
+import {
+  USER_SELECT,
+  listUserSessions,
+  toUser,
+} from "@/features/users/queries";
 import {
   getCreateUserSchema,
   getIssueCodes,
@@ -20,6 +24,7 @@ import type {
   UserActionField,
   UserActionResult,
   UserCreateValues,
+  UserSessionsResult,
   UserUpdateValues,
 } from "@/features/users/types/user";
 import { db } from "@/lib/db";
@@ -308,6 +313,69 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
   // ya no encuentra al usuario y sustituye el aviso por "Usuario no encontrado".
   // /users y /roles leen la base en cada petición, así que al volver ya no aparece.
   return { ok: true };
+}
+
+/**
+ * Cierra una sesión del usuario: la borra si es suya. La sesión que se está
+ * usando no se puede cerrar. Una sesión que ya no existe no es un error:
+ * devuelve la lista actual.
+ */
+export async function revokeUserSession(
+  userId: string,
+  sessionId: string,
+): Promise<UserSessionsResult> {
+  const session = await requireActionSession();
+  const parsedUser = userIdSchema.safeParse(userId);
+  const parsedSession = userIdSchema.safeParse(sessionId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+  if (!parsedSession.success) return { ok: false, formError: SAVE_ERROR };
+  if (parsedSession.data === session.sessionId) {
+    return {
+      ok: false,
+      formError: "No puedes cerrar la sesión que estás usando.",
+    };
+  }
+
+  try {
+    await db.session.deleteMany({
+      where: { id_session: parsedSession.data, id_user: parsedUser.data },
+    });
+    const sessions = await listUserSessions(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, sessions };
+  } catch (error) {
+    logError("revokeUserSession", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/**
+ * Cierra todas las sesiones del usuario; en la cuenta propia, todas menos la
+ * que se está usando. Devuelve la lista nueva.
+ */
+export async function revokeUserSessions(
+  userId: string,
+): Promise<UserSessionsResult> {
+  const session = await requireActionSession();
+  const parsedUser = userIdSchema.safeParse(userId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+
+  try {
+    await db.session.deleteMany({
+      where: {
+        id_user: parsedUser.data,
+        ...(parsedUser.data === session.userId && {
+          NOT: { id_session: session.sessionId },
+        }),
+      },
+    });
+    const sessions = await listUserSessions(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, sessions };
+  } catch (error) {
+    logError("revokeUserSessions", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
 }
 
 /**

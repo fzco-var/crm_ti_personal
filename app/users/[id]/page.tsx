@@ -6,7 +6,7 @@ import { getSessionUserId } from "@/features/auth/session";
 import { listRoles } from "@/features/roles/queries";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { UserEditForm } from "@/features/users/components/user-edit-form";
-import { getUserById } from "@/features/users/queries";
+import { getUserById, listUserSessions } from "@/features/users/queries";
 
 // Lee `params` y la base, así que se resuelve en cada petición, junto con la
 // página. `getUserById` usa `cache`: la página no repite la consulta.
@@ -43,11 +43,12 @@ export default function EditUserPage({
 async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
-  const [user, roles, policy, sessionUserId] = await Promise.all([
+  const [user, roles, policy, sessionUserId, sessions] = await Promise.all([
     getUserById(id),
     listRoles(),
     getSecurityPolicy(),
     getSessionUserId(),
+    listUserSessions(id),
   ]);
   if (!user) notFound();
 
@@ -56,6 +57,7 @@ async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
       user={user}
       roles={roles}
       sessionUserId={sessionUserId}
+      sessions={sessions}
       minPasswordLength={policy.minPasswordLength}
       created={created === "1"}
     />

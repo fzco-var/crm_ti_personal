@@ -93,6 +93,45 @@ export function formatLastAccess(today: string, daysAgo: number | null) {
   return daysAgo === null ? "nunca" : formatDaysAgo(today, daysAgo);
 }
 
+// Sesiones
+
+// En este orden: Edge y Opera también dicen "Chrome", y Chrome dice "Safari".
+const BROWSERS: [RegExp, string][] = [
+  [/\bEdg(e|A|iOS)?\//, "Edge"],
+  [/\bOPR\/|\bOpera\b/, "Opera"],
+  [/\bChrome\/|\bCriOS\//, "Chrome"],
+  [/\bFirefox\/|\bFxiOS\//, "Firefox"],
+  [/\bSafari\//, "Safari"],
+];
+
+// iOS dice "like Mac OS X" y Android dice "Linux": macOS solo con
+// "Macintosh", y Android antes que Linux.
+const SYSTEMS: [RegExp, string][] = [
+  [/\bWindows\b/, "Windows"],
+  [/\bMacintosh\b/, "macOS"],
+  [/\biPhone\b|\biPad\b|\biPod\b/, "iOS"],
+  [/\bAndroid\b/, "Android"],
+  [/\bLinux\b/, "Linux"],
+];
+
+/**
+ * Etiqueta orientativa del user agent: "Chrome en Windows", solo el navegador
+ * o solo el sistema si falta el otro, o "Dispositivo desconocido".
+ */
+export function getDeviceLabel(userAgent: string | null) {
+  if (!userAgent) return "Dispositivo desconocido";
+  const browser = BROWSERS.find(([pattern]) => pattern.test(userAgent))?.[1];
+  const system = SYSTEMS.find(([pattern]) => pattern.test(userAgent))?.[1];
+  if (browser && system) return `${browser} en ${system}`;
+  return browser ?? system ?? "Dispositivo desconocido";
+}
+
+/** "Activa ahora" con menos de un minuto; si no, "Activa hace N min". */
+export function formatSessionActivity(lastSeenAt: string, now: number) {
+  const minutes = Math.floor((now - Date.parse(lastSeenAt)) / 60_000);
+  return minutes < 1 ? "Activa ahora" : `Activa hace ${minutes} min`;
+}
+
 // Validación
 
 export type UserField = "firstName" | "lastName" | "username" | "email";

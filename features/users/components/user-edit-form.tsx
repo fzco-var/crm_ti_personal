@@ -18,6 +18,8 @@ import type { Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
 import {
   resetTwoFactor,
+  revokeUserSession,
+  revokeUserSessions,
   setUserActive,
   updateUser,
 } from "@/features/users/actions";
@@ -26,6 +28,8 @@ import type {
   UserActionField,
   UserActionResult,
   UserFormValues,
+  UserSession,
+  UserSessionsResult,
 } from "@/features/users/types/user";
 import {
   type UserField,
@@ -190,6 +194,7 @@ export function UserEditForm({
   user,
   roles,
   sessionUserId,
+  sessions,
   minPasswordLength,
   created = false,
 }: {
@@ -197,6 +202,8 @@ export function UserEditForm({
   roles: Role[];
   /** El usuario de la sesión: marca la cuenta propia. */
   sessionUserId: string;
+  /** Las sesiones vigentes del usuario. */
+  sessions: UserSession[];
   /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
   minPasswordLength: number;
   /** Viene del alta: muestra "Usuario @… creado con el rol …". */
@@ -220,6 +227,7 @@ export function UserEditForm({
       user={user}
       roles={roles}
       sessionUserId={sessionUserId}
+      sessions={sessions}
       minPasswordLength={minPasswordLength}
       today={today}
       created={created}
@@ -231,6 +239,7 @@ function EditForm({
   user,
   roles,
   sessionUserId,
+  sessions: initialSessions,
   minPasswordLength,
   today,
   created,
@@ -238,6 +247,7 @@ function EditForm({
   user: User;
   roles: Role[];
   sessionUserId: string;
+  sessions: UserSession[];
   minPasswordLength: number;
   today: string;
   created: boolean;
@@ -245,6 +255,8 @@ function EditForm({
   const id = useId();
   // El usuario guardado. Las acciones inmediatas lo cambian sin pasar por "Guardar".
   const [account, setAccount] = useState(user);
+  // Las sesiones vigentes; "Cerrar" las reemplaza por la lista devuelta.
+  const [sessions, setSessions] = useState(initialSessions);
   const original = toFormValues(account);
   const [values, setValues] = useState(original);
   const [tempOpen, setTempOpen] = useState(false);
@@ -327,6 +339,8 @@ function EditForm({
   function runImmediate(
     action: () => Promise<UserActionResult>,
     successNotice: string,
+    // Desactivar y restablecer la 2FA también borran sus sesiones.
+    closesSessions = false,
   ) {
     if (pending) return;
     setFormError("");
@@ -337,7 +351,30 @@ function EditForm({
         return;
       }
       if (result.user) setAccount(result.user);
+      if (closesSessions) setSessions([]);
       setNotice(successNotice);
+    });
+  }
+
+  /**
+   * "Cerrar" una sesión o todas: inmediato, sin pasar por "Guardar". Pinta la
+   * lista devuelta y el aviso, que puede depender de cuántas se cerraron.
+   */
+  function runSessions(
+    action: () => Promise<UserSessionsResult>,
+    getNotice: (closed: number) => string,
+  ) {
+    if (pending) return;
+    setFormError("");
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) {
+        setFormError(result.formError);
+        return;
+      }
+      const closed = Math.max(0, sessions.length - result.sessions.length);
+      setSessions(result.sessions);
+      setNotice(getNotice(closed));
     });
   }
 
@@ -617,6 +654,7 @@ function EditForm({
                 account.active
                   ? "Cuenta desactivada y sesiones cerradas."
                   : "Cuenta reactivada.",
+                account.active,
               )
             }
             onDeleteStart={() => setFormError("")}
@@ -631,11 +669,28 @@ function EditForm({
         <UserSecurity
           account={account}
           isCurrentUser={isCurrentUser}
+          sessions={sessions}
           disabled={deleted || pending}
+          onRevokeSession={(sessionId) =>
+            runSessions(
+              () => revokeUserSession(account.id, sessionId),
+              () => "Sesión cerrada.",
+            )
+          }
+          onRevokeAllSessions={() =>
+            runSessions(
+              () => revokeUserSessions(account.id),
+              (closed) =>
+                closed === 1
+                  ? "Cerramos 1 sesión."
+                  : `Cerramos ${closed} sesiones.`,
+            )
+          }
           onResetTwoFactor={() =>
             runImmediate(
               () => resetTwoFactor(account.id),
               "2FA restablecida. Tendrá que configurarla de nuevo al entrar.",
+              true,
             )
           }
         />

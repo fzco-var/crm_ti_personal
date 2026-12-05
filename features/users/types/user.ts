@@ -5,11 +5,27 @@ import type {
   userFieldsSchema,
 } from "@/features/users/schemas";
 
-export interface UserSession {
+// Sesión de data/users.ts; el seed no las crea.
+export interface SampleUserSession {
   device: string; // "Chrome · macOS"
   ip: string;
   lastSeenDaysAgo: number; // 0 es "activa ahora"
 }
+
+// Una sesión vigente de la tabla `session`, para el panel de /users/[id].
+export interface UserSession {
+  id: string; // id_session
+  device: string; // "Chrome en Windows", "Dispositivo desconocido"
+  ip: string; // "" si no se conoce
+  createdAt: string; // ISO 8601
+  lastSeenAt: string; // ISO 8601
+  isCurrent: boolean; // la sesión de esta petición
+}
+
+// Resultado de `revokeUserSession` y `revokeUserSessions`: `sessions` es la
+// lista nueva, para pintarla sin recargar.
+export type UserSessionsResult =
+  { ok: true; sessions: UserSession[] } | { ok: false; formError: string };
 
 export interface UserActivity {
   text: string; // "Inició sesión"
@@ -27,7 +43,7 @@ export interface SampleUser {
   active: boolean;
   passwordTemporary: boolean;
   passwordChangedDaysAgo: number;
-  sessions: UserSession[];
+  sessions: SampleUserSession[];
   activity: UserActivity[]; // de la más reciente a la más antigua
   createdDaysAgo: number;
   lastAccessDaysAgo: number | null; // null es "nunca"
