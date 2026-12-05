@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireActionSession } from "@/features/auth/session";
 import { formatProjectCode } from "@/features/projects/utils";
+import { SAVED_USER_REQUESTER } from "@/features/tickets/constants";
 import {
   TICKET_ACTIVITY_SELECT,
   TICKET_SELECT,
@@ -33,7 +34,6 @@ import type {
   TicketActivity,
 } from "@/features/tickets/types/ticket";
 import { getUpdateEntries, toTicketFormValues } from "@/features/tickets/utils";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import { db } from "@/lib/db";
 
 // Endpoints POST públicos: hasta el spec de autenticación no comprueban la
@@ -99,19 +99,30 @@ function toDate(date: string) {
 }
 
 /**
- * Las columnas de `tickets` desde los campos ya validados. "Yo" es
- * `id_user_requester` con `id_client` nulo; la espera solo se guarda en espera.
+ * Las columnas del solicitante: "Yo" (`null`) es el usuario de la sesión con
+ * `id_client` nulo, y un contacto deja nulo el usuario. `SAVED_USER_REQUESTER`
+ * no toca las columnas: conserva el usuario guardado, vigente o eliminado.
  */
-function toTicketData(values: TicketFields) {
+function toRequesterData(requesterId: string | null, sessionUserId: string) {
+  if (requesterId === SAVED_USER_REQUESTER) return {};
+  return {
+    id_client: requesterId,
+    id_user_requester: requesterId === null ? sessionUserId : null,
+    requester_name: null,
+  };
+}
+
+/**
+ * Las columnas de `tickets` desde los campos ya validados; la espera solo se
+ * guarda en espera.
+ */
+function toTicketData(values: TicketFields, sessionUserId: string) {
   return {
     name_ticket: values.title,
     type_ticket: values.type,
     description: values.description || null,
     id_project: values.projectId,
-    id_client: values.requesterId,
-    // Hasta el paso 3 del SPEC 23, "Yo" sigue siendo `CURRENT_USER_ID`.
-    id_user_requester: values.requesterId === null ? CURRENT_USER_ID : null,
-    requester_name: null,
+    ...toRequesterData(values.requesterId, sessionUserId),
     priority: values.priority,
     state_ticket: values.status,
     due_date: values.dueDate ? toDate(values.dueDate) : null,
@@ -141,14 +152,14 @@ async function checkProject(
 
 /**
  * El solicitante existe y está activo; uno archivado solo se acepta si es el
- * ya guardado. "Yo" (`null`) no se comprueba.
+ * ya guardado. "Yo" (`null`) y el usuario guardado no se comprueban.
  */
 async function checkRequester(
   tx: Prisma.TransactionClient,
   requesterId: string | null,
   savedRequesterId?: string | null,
 ) {
-  if (requesterId === null) return;
+  if (requesterId === null || requesterId === SAVED_USER_REQUESTER) return;
   const client = await tx.client.findUnique({
     where: { id_client: requesterId },
     select: { archived_at: true },
@@ -174,10 +185,14 @@ function revalidateTickets() {
 export async function createTicket(
   input: CreateTicketInput,
 ): Promise<TicketActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsed = createTicketSchema.safeParse(input);
   if (!parsed.success) return invalid(getTicketFieldErrors(parsed.error));
   const { createAnother, ...values } = parsed.data;
+  // Un ticket nuevo no tiene usuario solicitante que conservar.
+  if (values.requesterId === SAVED_USER_REQUESTER) {
+    return invalid({ requesterId: "invalid" });
+  }
 
   let ticket;
   try {
@@ -185,20 +200,20 @@ export async function createTicket(
       await checkProject(tx, values.projectId);
       await checkRequester(tx, values.requesterId);
       const row = await tx.tickets.create({
-        data: toTicketData(values),
+        data: toTicketData(values, session.userId),
         select: TICKET_SELECT,
       });
       await tx.ticket_activity.create({
         data: {
           id_ticket: row.id_ticket,
-          id_user: CURRENT_USER_ID,
+          id_user: session.userId,
           kind: "opened",
           action: "abrió el ticket",
           created_at: row.created_at,
         },
         select: { id_activity: true },
       });
-      return toTicket(row);
+      return toTicket(row, session.userId);
     });
   } catch (error) {
     return handleWriteError("createTicket", error);
@@ -233,7 +248,7 @@ async function findProjectCodes(tx: Prisma.TransactionClient, ids: string[]) {
 export async function updateTicket(
   input: UpdateTicketInput,
 ): Promise<TicketActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -251,8 +266,15 @@ export async function updateTicket(
         select: TICKET_SELECT,
       });
       if (!row) throw new TicketGoneError();
-      const current = toTicket(row);
+      const current = toTicket(row, session.userId);
       const saved = toTicketFormValues(current);
+      // Solo se conserva el usuario solicitante de otro que ya está guardado.
+      if (
+        values.requesterId === SAVED_USER_REQUESTER &&
+        saved.requesterId !== SAVED_USER_REQUESTER
+      ) {
+        throw new FieldErrorsThrown({ requesterId: "invalid" });
+      }
       if (isMissingResolution(values, saved.status)) {
         throw new FieldErrorsThrown({ resolution: "tooShort" });
       }
@@ -274,7 +296,7 @@ export async function updateTicket(
         const entry = await tx.ticket_activity.create({
           data: {
             id_ticket: id,
-            id_user: CURRENT_USER_ID,
+            id_user: session.userId,
             kind: change.kind,
             action: change.action,
             text: change.text || null,
@@ -282,14 +304,14 @@ export async function updateTicket(
           },
           select: TICKET_ACTIVITY_SELECT,
         });
-        entries.push(toTicketActivity(entry));
+        entries.push(toTicketActivity(entry, session.userId));
       }
 
       const closing = values.status === "Cerrado" && saved.status !== "Cerrado";
       const updated = await tx.tickets.update({
         where: { id_ticket: id },
         data: {
-          ...toTicketData(values),
+          ...toTicketData(values, session.userId),
           // La del último cierre; reabrir la borra.
           ...(closing
             ? { resolution: values.resolution }
@@ -297,11 +319,13 @@ export async function updateTicket(
         },
         select: TICKET_SELECT,
       });
+      const ticket = toTicket(updated, session.userId);
 
-      if (closing && values.requesterId) {
+      // Solo si el solicitante es un contacto.
+      if (closing && ticket.requesterId) {
         await tx.client_activity.create({
           data: {
-            id_client: values.requesterId,
+            id_client: ticket.requesterId,
             action: "ticket_closed",
             text: `Se cerró el ticket ${current.code}`,
             created_at: new Date(now),
@@ -309,7 +333,7 @@ export async function updateTicket(
           select: { id_activity: true },
         });
       }
-      return { ticket: toTicket(updated), entries, wrote: true };
+      return { ticket, entries, wrote: true };
     });
   } catch (error) {
     return handleWriteError("updateTicket", error);
@@ -323,7 +347,7 @@ export async function updateTicket(
 export async function addTicketNote(
   input: TicketNoteInput,
 ): Promise<TicketActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -343,7 +367,7 @@ export async function addTicketNote(
       const row = await tx.ticket_activity.create({
         data: {
           id_ticket: id,
-          id_user: CURRENT_USER_ID,
+          id_user: session.userId,
           kind: "note",
           action: "agregó una nota",
           text: note,
@@ -351,7 +375,7 @@ export async function addTicketNote(
         },
         select: TICKET_ACTIVITY_SELECT,
       });
-      return toTicketActivity(row);
+      return toTicketActivity(row, session.userId);
     });
   } catch (error) {
     return handleWriteError("addTicketNote", error);
@@ -370,7 +394,7 @@ export async function addTicketNote(
 export async function updateTicketStatus(
   input: TicketStatusInput,
 ): Promise<TicketActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -387,7 +411,7 @@ export async function updateTicketStatus(
         select: TICKET_SELECT,
       });
       if (!row) throw new TicketGoneError();
-      const current = toTicket(row);
+      const current = toTicket(row, session.userId);
       if (current.status === status) {
         return { ticket: current, entries: [], wrote: false };
       }
@@ -396,7 +420,7 @@ export async function updateTicketStatus(
       const entry = await tx.ticket_activity.create({
         data: {
           id_ticket: id,
-          id_user: CURRENT_USER_ID,
+          id_user: session.userId,
           kind: "status_changed",
           action: `cambió el estado de ${current.status} a ${status}`,
           created_at: now,
@@ -427,8 +451,8 @@ export async function updateTicketStatus(
         });
       }
       return {
-        ticket: toTicket(updated),
-        entries: [toTicketActivity(entry)],
+        ticket: toTicket(updated, session.userId),
+        entries: [toTicketActivity(entry, session.userId)],
         wrote: true,
       };
     });

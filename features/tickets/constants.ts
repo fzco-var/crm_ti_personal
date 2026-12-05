@@ -35,6 +35,11 @@ export const TICKET_MIN_LENGTH = {
   resolution: 10, // solo al cerrar
 } as const;
 
+// `requesterId` que conserva el usuario solicitante guardado, vigente o
+// eliminado. Solo vale en la edición de un ticket cuyo solicitante es un
+// usuario distinto del de la sesión.
+export const SAVED_USER_REQUESTER = "saved-user";
+
 export const TICKET_STATUS_TONES: Record<TicketStatus, Tone> = {
   Abierto: "orange",
   "En curso": "blue",

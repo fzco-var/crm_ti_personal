@@ -19,7 +19,7 @@ export interface TicketActivity {
   kind: TicketActivityKind;
   author: string; // "Martín Vidal", el contacto o "Contacto eliminado"
   initials: string; // "MV", "AV" o "?"
-  isOwn: boolean; // id_user no nulo
+  isOwn: boolean; // id_user es el usuario de la sesión
   action: string; // "cambió la prioridad de Media a Alta"
   text: string; // puede ser ""
   createdAt: string; // ISO 8601
@@ -33,8 +33,13 @@ export interface Ticket {
   type: TicketType;
   description: string; // puede ser ""
   projectId: string | null; // null tras eliminar el proyecto
-  requesterId: string | null; // null con reportedByMe o tras eliminar el contacto
-  reportedByMe: boolean;
+  requesterId: string | null; // contacto; null si no hay contacto
+  reportedByMe: boolean; // id_user_requester = usuario de la sesión; se calcula al leer
+  requesterUser: {
+    // null si el solicitante no es un usuario del CRM
+    id: string | null; // null si el usuario se eliminó
+    name: string; // nombre completo; "" si se eliminó sin nombre conocido
+  } | null;
   status: TicketStatus;
   priority: TicketPriority;
   dueDate: string; // "2026-11-26" o ""
@@ -70,7 +75,9 @@ export interface SampleTicket {
   activity: SampleTicketActivity[]; // de la más reciente a la más antigua
 }
 
-// Valores editables. `requesterId`: UUID, null es "Yo" y "" es sin solicitante.
+// Valores editables. `requesterId`: UUID de un contacto, null es "Yo" (el
+// usuario de la sesión), "" es sin solicitante y `SAVED_USER_REQUESTER`
+// conserva el usuario solicitante guardado.
 export interface TicketFormValues {
   title: string;
   type: TicketType;

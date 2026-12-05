@@ -13,11 +13,13 @@ import type {
   TicketType,
 } from "@/features/tickets/types/ticket";
 import { formatTicketCode } from "@/features/tickets/utils";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import { db } from "@/lib/db";
 import { getInitials } from "@/lib/text";
 
-// Lecturas de `tickets` y `ticket_activity`.
+// Lecturas de `tickets` y `ticket_activity`. "Yo" y las entradas propias se
+// calculan con el usuario de la sesión.
+
+const PERSON_SELECT = { first_name: true, last_name: true } as const;
 
 export const TICKET_SELECT = {
   id_ticket: true,
@@ -28,6 +30,8 @@ export const TICKET_SELECT = {
   id_project: true,
   id_client: true,
   id_user_requester: true,
+  requester_name: true,
+  requester_user: { select: PERSON_SELECT },
   priority: true,
   state_ticket: true,
   due_date: true,
@@ -43,8 +47,6 @@ export const TICKET_SELECT = {
 } satisfies Prisma.ticketsSelect;
 
 type TicketRow = Prisma.ticketsGetPayload<{ select: typeof TICKET_SELECT }>;
-
-const PERSON_SELECT = { first_name: true, last_name: true } as const;
 
 export const TICKET_ACTIVITY_SELECT = {
   id_activity: true,
@@ -63,8 +65,26 @@ type ActivityRow = Prisma.ticket_activityGetPayload<{
 
 const ORDER_BY_NUMBER = { number_ticket: "desc" } as const;
 
-/** Columnas opcionales nulas vuelven como `""`; Zod valida tipo, estado y prioridad al escribir. */
-export function toTicket(row: TicketRow): Ticket {
+/**
+ * El usuario solicitante: el vigente, o el eliminado con su nombre guardado
+ * (`""` si no se conoce). `null` si el solicitante no es un usuario.
+ */
+function toRequesterUser(row: TicketRow): Ticket["requesterUser"] {
+  if (row.id_user_requester && row.requester_user) {
+    const { first_name, last_name } = row.requester_user;
+    return { id: row.id_user_requester, name: `${first_name} ${last_name}` };
+  }
+  if (row.requester_name !== null) {
+    return { id: null, name: row.requester_name };
+  }
+  return null;
+}
+
+/**
+ * Columnas opcionales nulas vuelven como `""`; Zod valida tipo, estado y
+ * prioridad al escribir. `reportedByMe` compara con `sessionUserId`.
+ */
+export function toTicket(row: TicketRow, sessionUserId: string): Ticket {
   return {
     id: row.id_ticket,
     code: formatTicketCode(row.number_ticket),
@@ -73,8 +93,8 @@ export function toTicket(row: TicketRow): Ticket {
     description: row.description ?? "",
     projectId: row.id_project,
     requesterId: row.id_client,
-    // Hasta el paso 3 del SPEC 23, "Yo" sigue siendo `CURRENT_USER_ID`.
-    reportedByMe: row.id_user_requester === CURRENT_USER_ID,
+    reportedByMe: row.id_user_requester === sessionUserId,
+    requesterUser: toRequesterUser(row),
     status: row.state_ticket as TicketStatus,
     priority: row.priority as TicketPriority,
     // Una columna DATE llega a medianoche UTC.
@@ -86,8 +106,14 @@ export function toTicket(row: TicketRow): Ticket {
   };
 }
 
-/** El autor es el usuario del CRM o, si no, el contacto; sin ninguno, se eliminó. */
-export function toTicketActivity(row: ActivityRow): TicketActivity {
+/**
+ * El autor es el usuario del CRM o, si no, el contacto; sin ninguno, se
+ * eliminó. Solo las del usuario de la sesión son propias.
+ */
+export function toTicketActivity(
+  row: ActivityRow,
+  sessionUserId: string,
+): TicketActivity {
   const person = row.users ?? row.client;
   return {
     id: row.id_activity,
@@ -96,55 +122,62 @@ export function toTicketActivity(row: ActivityRow): TicketActivity {
       ? `${person.first_name} ${person.last_name}`
       : "Contacto eliminado",
     initials: person ? getInitials(person.first_name, person.last_name) : "?",
-    isOwn: row.id_user !== null,
+    isOwn: row.id_user !== null && row.id_user === sessionUserId,
     action: row.action,
     text: row.text ?? "",
     createdAt: row.created_at.toISOString(),
   };
 }
 
-async function findTickets(where: Prisma.ticketsWhereInput = {}) {
+async function findTickets(
+  sessionUserId: string,
+  where: Prisma.ticketsWhereInput = {},
+) {
   const rows = await db.tickets.findMany({
     where,
     select: TICKET_SELECT,
     orderBy: ORDER_BY_NUMBER,
   });
-  return rows.map(toTicket);
+  return rows.map((row) => toTicket(row, sessionUserId));
 }
 
 /** Todos, del más nuevo al más antiguo. */
 export async function listTickets(): Promise<Ticket[]> {
-  await requireSession();
-  return findTickets();
+  const session = await requireSession();
+  return findTickets(session.userId);
 }
 
 /** Los que solicitó el contacto; `[]` si el `id` no es un UUID. */
 export async function listTicketsByClient(clientId: string): Promise<Ticket[]> {
-  await requireSession();
+  const session = await requireSession();
   const parsed = ticketIdSchema.safeParse(clientId);
-  return parsed.success ? findTickets({ id_client: parsed.data }) : [];
+  return parsed.success
+    ? findTickets(session.userId, { id_client: parsed.data })
+    : [];
 }
 
 /** Los del proyecto; `[]` si el `id` no es un UUID. */
 export async function listTicketsByProject(
   projectId: string,
 ): Promise<Ticket[]> {
-  await requireSession();
+  const session = await requireSession();
   const parsed = ticketIdSchema.safeParse(projectId);
-  return parsed.success ? findTickets({ id_project: parsed.data }) : [];
+  return parsed.success
+    ? findTickets(session.userId, { id_project: parsed.data })
+    : [];
 }
 
 /** `null` si el `id` no es un UUID, sin consultar la base, o si no existe. */
 export const getTicketById = cache(
   async (id: string): Promise<Ticket | null> => {
-    await requireSession();
+    const session = await requireSession();
     const parsed = ticketIdSchema.safeParse(id);
     if (!parsed.success) return null;
     const row = await db.tickets.findUnique({
       where: { id_ticket: parsed.data },
       select: TICKET_SELECT,
     });
-    return row ? toTicket(row) : null;
+    return row ? toTicket(row, session.userId) : null;
   },
 );
 
@@ -152,7 +185,7 @@ export const getTicketById = cache(
 export async function listTicketActivity(
   id: string,
 ): Promise<TicketActivity[]> {
-  await requireSession();
+  const session = await requireSession();
   const parsed = ticketIdSchema.safeParse(id);
   if (!parsed.success) return [];
   const rows = await db.ticket_activity.findMany({
@@ -160,5 +193,5 @@ export async function listTicketActivity(
     select: TICKET_ACTIVITY_SELECT,
     orderBy: [{ created_at: "desc" }, { id_activity: "desc" }],
   });
-  return rows.map(toTicketActivity);
+  return rows.map((row) => toTicketActivity(row, session.userId));
 }

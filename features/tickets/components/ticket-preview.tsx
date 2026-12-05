@@ -75,6 +75,8 @@ export function TicketPreview({
             ? getRequesterName(clients, {
                 requesterId: values.requesterId,
                 reportedByMe: values.requesterId === null,
+                // El alta no conserva usuarios solicitantes.
+                requesterUser: null,
               })
             : "—"}
         </PreviewItem>

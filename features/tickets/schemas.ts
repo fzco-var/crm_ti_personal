@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   CREATE_TICKET_STATUSES,
+  SAVED_USER_REQUESTER,
   TICKET_MAX_LENGTH,
   TICKET_MIN_LENGTH,
   TICKET_PRIORITIES,
@@ -44,6 +45,24 @@ function requiredId() {
   return z.string("invalid").min(1, "empty").pipe(z.uuid("invalid"));
 }
 
+const uuidSchema = z.uuid();
+
+/**
+ * Un contacto (UUID) o `SAVED_USER_REQUESTER`; null es "Yo" y "" es sin
+ * solicitante. Dónde vale `SAVED_USER_REQUESTER` lo comprueba la acción.
+ */
+function requesterIdSchema() {
+  return z
+    .string("invalid")
+    .min(1, "empty")
+    .refine(
+      (value) =>
+        value === SAVED_USER_REQUESTER || uuidSchema.safeParse(value).success,
+      "invalid",
+    )
+    .nullable();
+}
+
 function getTicketFieldsShape(statuses: TicketStatus[]) {
   return {
     title: z
@@ -55,8 +74,7 @@ function getTicketFieldsShape(statuses: TicketStatus[]) {
     type: z.enum(TYPE_VALUES, "invalid"),
     description: optionalText(TICKET_MAX_LENGTH.description),
     projectId: requiredId(),
-    // null es "Yo (lo detecté yo)"; "" es sin solicitante.
-    requesterId: requiredId().nullable(),
+    requesterId: requesterIdSchema(),
     status: z.enum(statuses as [TicketStatus, ...TicketStatus[]], "invalid"),
     priority: z.enum(PRIORITY_VALUES, "invalid"),
     dueDate: z.union([z.literal(""), z.iso.date("invalid")], "invalid"),
