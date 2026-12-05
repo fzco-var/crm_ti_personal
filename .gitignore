@@ -68,3 +68,7 @@ references/
 
 #impeccable
 .impeccable/
+
+#security audit
+
+security/
