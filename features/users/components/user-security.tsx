@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId } from "react";
 import { TONE_CLASSES } from "@/components/tone";
 import { SessionList } from "@/features/users/components/session-list";
@@ -9,8 +10,8 @@ import { getBackupCodesText } from "@/features/users/utils";
 /**
  * 2FA, sesiones y actividad. "Restablecer 2FA" y los botones de sesiones son
  * inmediatos: no pasan por "Guardar" ni piden confirmación. En la cuenta
- * propia, "Restablecer 2FA" está deshabilitado (lo hace otro administrador) y
- * la sesión actual no se cierra. La base todavía no guarda actividad.
+ * propia, "Restablecer 2FA" está deshabilitado (la 2FA propia se cambia en
+ * `/account`) y la sesión actual no se cierra. La base todavía no guarda actividad.
  */
 export function UserSecurity({
   account,
@@ -74,7 +75,14 @@ export function UserSecurity({
         </button>
         {isCurrentUser && (
           <span className="text-compact leading-[1.45] text-ink-muted">
-            Para restablecer tu 2FA, pídeselo a otro administrador.
+            Para cambiar tu 2FA, ve a{" "}
+            <Link
+              href="/account"
+              className="crm-link crm-hit text-ink-soft hover:text-ink"
+            >
+              Mi cuenta
+            </Link>
+            .
           </span>
         )}
       </div>
