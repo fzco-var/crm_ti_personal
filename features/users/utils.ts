@@ -70,6 +70,17 @@ export function daysSince(today: string, iso: string) {
   return getDaysUntil(today, toLocalDateKey(iso));
 }
 
+const BACKUP_CODE_TOTAL = 10; // BACKUP_CODE_COUNT de features/auth/constants.ts
+
+/** "Quedan N de 10…", "Queda 1 de 10…" o "No quedan códigos de respaldo.". */
+export function getBackupCodesText(remaining: number) {
+  if (remaining === 0) return "No quedan códigos de respaldo.";
+  if (remaining === 1) {
+    return `Queda 1 de ${BACKUP_CODE_TOTAL} códigos de respaldo.`;
+  }
+  return `Quedan ${remaining} de ${BACKUP_CODE_TOTAL} códigos de respaldo.`;
+}
+
 /** "hoy", "hace 12 días", "hace 3 semanas", "hace 2 meses" o "hace 1 año". */
 export function formatPasswordAge(days: number) {
   if (days <= 0) return "hoy";

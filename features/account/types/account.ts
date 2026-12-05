@@ -38,7 +38,12 @@ export type StartTwoFactorChangeResult =
   | { ok: false; fieldErrors?: { code?: string }; formError?: string };
 
 export type ConfirmTwoFactorChangeResult =
-  | { ok: true; backupCodes: string[]; sessions: UserSession[] }
+  | {
+      ok: true;
+      backupCodes: string[];
+      closedSessions: number;
+      sessions: UserSession[];
+    }
   | { ok: false; fieldErrors?: { code?: string }; formError?: string };
 
 export type CancelTwoFactorChangeResult =

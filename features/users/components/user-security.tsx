@@ -4,17 +4,7 @@ import { useId } from "react";
 import { TONE_CLASSES } from "@/components/tone";
 import { SessionList } from "@/features/users/components/session-list";
 import type { User, UserSession } from "@/features/users/types/user";
-
-const BACKUP_CODE_TOTAL = 10; // BACKUP_CODE_COUNT de features/auth/constants.ts
-
-/** "Quedan N de 10…", "Queda 1 de 10…" o "No quedan códigos de respaldo.". */
-function getBackupCodesText(remaining: number) {
-  if (remaining === 0) return "No quedan códigos de respaldo.";
-  if (remaining === 1) {
-    return `Queda 1 de ${BACKUP_CODE_TOTAL} códigos de respaldo.`;
-  }
-  return `Quedan ${remaining} de ${BACKUP_CODE_TOTAL} códigos de respaldo.`;
-}
+import { getBackupCodesText } from "@/features/users/utils";
 
 /**
  * 2FA, sesiones y actividad. "Restablecer 2FA" y los botones de sesiones son

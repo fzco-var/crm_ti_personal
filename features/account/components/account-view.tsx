@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PasswordCard } from "@/features/account/components/password-card";
 import { SessionsCard } from "@/features/account/components/sessions-card";
+import { TwoFactorCard } from "@/features/account/components/two-factor-card";
 import type { Account } from "@/features/account/types/account";
 import type { UserSession } from "@/features/users/types/user";
 import { getFullName } from "@/features/users/utils";
@@ -52,6 +53,7 @@ export function AccountView({
           minPasswordLength={minPasswordLength}
           onSessionsChange={setSessions}
         />
+        <TwoFactorCard account={account} onSessionsChange={setSessions} />
         <SessionsCard sessions={sessions} onSessionsChange={setSessions} />
       </div>
     </div>
