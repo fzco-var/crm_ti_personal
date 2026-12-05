@@ -13,6 +13,7 @@ import type {
   TicketType,
 } from "@/features/tickets/types/ticket";
 import { formatTicketCode } from "@/features/tickets/utils";
+import { CURRENT_USER_ID } from "@/features/users/constants";
 import { db } from "@/lib/db";
 import { getInitials } from "@/lib/text";
 
@@ -26,7 +27,7 @@ export const TICKET_SELECT = {
   description: true,
   id_project: true,
   id_client: true,
-  reported_by_me: true,
+  id_user_requester: true,
   priority: true,
   state_ticket: true,
   due_date: true,
@@ -72,7 +73,8 @@ export function toTicket(row: TicketRow): Ticket {
     description: row.description ?? "",
     projectId: row.id_project,
     requesterId: row.id_client,
-    reportedByMe: row.reported_by_me,
+    // Hasta el paso 3 del SPEC 23, "Yo" sigue siendo `CURRENT_USER_ID`.
+    reportedByMe: row.id_user_requester === CURRENT_USER_ID,
     status: row.state_ticket as TicketStatus,
     priority: row.priority as TicketPriority,
     // Una columna DATE llega a medianoche UTC.

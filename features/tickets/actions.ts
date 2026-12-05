@@ -100,7 +100,7 @@ function toDate(date: string) {
 
 /**
  * Las columnas de `tickets` desde los campos ya validados. "Yo" es
- * `reported_by_me` con `id_client` nulo; la espera solo se guarda en espera.
+ * `id_user_requester` con `id_client` nulo; la espera solo se guarda en espera.
  */
 function toTicketData(values: TicketFields) {
   return {
@@ -109,7 +109,9 @@ function toTicketData(values: TicketFields) {
     description: values.description || null,
     id_project: values.projectId,
     id_client: values.requesterId,
-    reported_by_me: values.requesterId === null,
+    // Hasta el paso 3 del SPEC 23, "Yo" sigue siendo `CURRENT_USER_ID`.
+    id_user_requester: values.requesterId === null ? CURRENT_USER_ID : null,
+    requester_name: null,
     priority: values.priority,
     state_ticket: values.status,
     due_date: values.dueDate ? toDate(values.dueDate) : null,
