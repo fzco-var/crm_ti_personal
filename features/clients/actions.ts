@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   ARCHIVED_ACTIVITY_TEXT,
-  CREATED_ACTIVITY_TEXT,
+  getCreatedActivityText,
   RESTORED_ACTIVITY_TEXT,
 } from "@/features/clients/constants";
 import {
@@ -28,7 +28,7 @@ import type {
   ClientCreateValues,
   ClientUpdateValues,
 } from "@/features/clients/types/client";
-import { requireActionSession } from "@/features/auth/session";
+import { getSessionUser, requireActionSession } from "@/features/auth/session";
 import { getChangedGroups, getUpdateText } from "@/features/clients/utils";
 import { db } from "@/lib/db";
 
@@ -82,7 +82,8 @@ function revalidateClients() {
 }
 
 /**
- * Inserta el cliente y su entrada `created` en una transacción. Con
+ * Inserta el cliente y su entrada `created`, con el nombre del usuario de la
+ * sesión, en una transacción. Si ese usuario ya no existe, no escribe. Con
  * `createAnother`, devuelve el cliente para seguir en el alta; si no,
  * redirige a su edición con `?created=1`.
  */
@@ -96,6 +97,9 @@ export async function createClient(
 
   let client: Client;
   try {
+    const author = await getSessionUser();
+    if (!author) return { ok: false, formError: SAVE_ERROR };
+    const authorName = `${author.firstName} ${author.lastName}`;
     client = await db.$transaction(async (tx) => {
       const row = await tx.client.create({
         data: toClientData(values),
@@ -105,7 +109,7 @@ export async function createClient(
         data: {
           id_client: row.id_client,
           action: "created",
-          text: CREATED_ACTIVITY_TEXT,
+          text: getCreatedActivityText(authorName),
           created_at: row.created_at,
         },
         select: ACTIVITY_SELECT,

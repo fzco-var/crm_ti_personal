@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   ARCHIVED_ACTIVITY_TEXT,
-  CREATED_ACTIVITY_TEXT,
+  getCreatedActivityText,
   RESTORED_ACTIVITY_TEXT,
 } from "@/features/projects/constants";
 import {
@@ -30,7 +30,7 @@ import type {
   ProjectActionResult,
   ProjectActivity,
 } from "@/features/projects/types/project";
-import { requireActionSession } from "@/features/auth/session";
+import { getSessionUser, requireActionSession } from "@/features/auth/session";
 import { getUpdateEntries, hasProjectChanges } from "@/features/projects/utils";
 import { normalizeText } from "@/lib/text";
 import { db } from "@/lib/db";
@@ -176,8 +176,9 @@ function revalidateProjects() {
 }
 
 /**
- * Inserta el proyecto, sus hitos y la entrada `created` en una transacción,
- * y redirige a su edición con `?created=1`.
+ * Inserta el proyecto, sus hitos y la entrada `created`, con el nombre del
+ * usuario de la sesión, en una transacción, y redirige a su edición con
+ * `?created=1`. Si ese usuario ya no existe, no escribe.
  */
 export async function createProject(
   input: CreateProjectInput,
@@ -189,6 +190,9 @@ export async function createProject(
 
   let id: string;
   try {
+    const author = await getSessionUser();
+    if (!author) return { ok: false, formError: SAVE_ERROR };
+    const authorName = `${author.firstName} ${author.lastName}`;
     id = await db.$transaction(async (tx) => {
       await checkClient(tx, values.clientId);
       await checkName(tx, values.name);
@@ -203,7 +207,7 @@ export async function createProject(
         data: {
           id_project: row.id_project,
           action: "created",
-          text: CREATED_ACTIVITY_TEXT,
+          text: getCreatedActivityText(authorName),
           created_at: row.created_at,
         },
         select: PROJECT_ACTIVITY_SELECT,

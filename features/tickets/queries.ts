@@ -55,6 +55,7 @@ export const TICKET_ACTIVITY_SELECT = {
   text: true,
   created_at: true,
   id_user: true,
+  author_name: true,
   users: { select: PERSON_SELECT },
   client: { select: PERSON_SELECT },
 } satisfies Prisma.ticket_activitySelect;
@@ -107,21 +108,39 @@ export function toTicket(row: TicketRow, sessionUserId: string): Ticket {
 }
 
 /**
- * El autor es el usuario del CRM o, si no, el contacto; sin ninguno, se
- * eliminó. Solo las del usuario de la sesión son propias.
+ * El autor y sus iniciales: el usuario del CRM, si no el contacto, si no el
+ * usuario eliminado con su nombre guardado ("Martín Vidal (eliminado)"), y si
+ * no "Contacto eliminado" con "?".
  */
+function getActivityAuthor(row: ActivityRow) {
+  const person = row.users ?? row.client;
+  if (person) {
+    return {
+      author: `${person.first_name} ${person.last_name}`,
+      initials: getInitials(person.first_name, person.last_name),
+    };
+  }
+  if (row.author_name) {
+    // Solo se guarda el nombre completo: primera y última palabra.
+    const words = row.author_name.trim().split(/\s+/);
+    const last = words.length > 1 ? (words.at(-1) ?? "") : "";
+    return {
+      author: `${row.author_name} (eliminado)`,
+      initials: getInitials(words[0] ?? "", last),
+    };
+  }
+  return { author: "Contacto eliminado", initials: "?" };
+}
+
+/** Solo las entradas del usuario de la sesión son propias. */
 export function toTicketActivity(
   row: ActivityRow,
   sessionUserId: string,
 ): TicketActivity {
-  const person = row.users ?? row.client;
   return {
     id: row.id_activity,
     kind: row.kind as TicketActivityKind,
-    author: person
-      ? `${person.first_name} ${person.last_name}`
-      : "Contacto eliminado",
-    initials: person ? getInitials(person.first_name, person.last_name) : "?",
+    ...getActivityAuthor(row),
     isOwn: row.id_user !== null && row.id_user === sessionUserId,
     action: row.action,
     text: row.text ?? "",

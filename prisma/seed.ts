@@ -13,13 +13,12 @@ import { projects } from "@/data/projects";
 import { roles } from "@/data/roles";
 import { services } from "@/data/services";
 import { tickets } from "@/data/tickets";
-import { users } from "@/data/users";
+import { SEED_OWNER_USER_ID, users } from "@/data/users";
 import { DEMO_PASSWORD } from "@/features/auth/constants";
 import type { ProjectActivityAction } from "@/features/projects/types/project";
 import { DEFAULT_SETTINGS, SETTINGS_ID } from "@/features/settings/constants";
 import type { TicketActivityKind } from "@/features/tickets/types/ticket";
 import { formatDate } from "@/features/tickets/utils";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import { hashPassword } from "@/lib/password";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -295,7 +294,7 @@ async function main() {
           db.ticket_activity.createMany({
             data: ticket.activity.map((entry) => ({
               id_ticket: ticket.id,
-              id_user: entry.isOwn ? CURRENT_USER_ID : null,
+              id_user: entry.isOwn ? SEED_OWNER_USER_ID : null,
               id_client: entry.isOwn ? null : ticket.requesterId,
               kind: getSampleTicketKind(entry.action),
               action: entry.action,

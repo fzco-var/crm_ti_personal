@@ -262,9 +262,11 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
 
 /**
  * Borra al usuario. En una transacción, primero borra sus sesiones y sus
- * códigos de respaldo y deja sin usuario sus tickets asignados y su historial
- * (todas las relaciones son `NoAction`), y así los conserva. La cuenta propia
- * no se puede eliminar.
+ * códigos de respaldo, y deja sin usuario sus tickets asignados, los que
+ * reportó y sus entradas de actividad (todas las relaciones son `NoAction`),
+ * y así los conserva. En los que reportó y en sus entradas guarda antes su
+ * nombre, que se muestra como "<Nombre> (eliminado)". La cuenta propia no se
+ * puede eliminar.
  */
 export async function deleteUser(id: string): Promise<UserActionResult> {
   const session = await requireActionSession();
@@ -277,15 +279,25 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
 
   try {
     await db.$transaction(async (tx) => {
+      const user = await tx.users.findUnique({
+        where: { id_user: userId },
+        select: { first_name: true, last_name: true },
+      });
+      // Sin fila, `delete` responde `P2025` ("Este usuario ya no existe.").
+      const name = user ? `${user.first_name} ${user.last_name}` : "";
       await deleteUserSessions(tx, userId);
       await tx.user_backup_code.deleteMany({ where: { id_user: userId } });
       await tx.tickets.updateMany({
         where: { assignee_id: userId },
         data: { assignee_id: null },
       });
+      await tx.tickets.updateMany({
+        where: { id_user_requester: userId },
+        data: { requester_name: name, id_user_requester: null },
+      });
       await tx.ticket_activity.updateMany({
         where: { id_user: userId },
-        data: { id_user: null },
+        data: { author_name: name, id_user: null },
       });
       await tx.users.delete({ where: { id_user: userId } });
     });
