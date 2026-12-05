@@ -2,9 +2,8 @@
 
 import { useId } from "react";
 import { TONE_CLASSES } from "@/components/tone";
-import { useNow } from "@/components/use-today";
+import { SessionList } from "@/features/users/components/session-list";
 import type { User, UserSession } from "@/features/users/types/user";
-import { formatSessionActivity } from "@/features/users/utils";
 
 const BACKUP_CODE_TOTAL = 10; // BACKUP_CODE_COUNT de features/auth/constants.ts
 
@@ -41,10 +40,7 @@ export function UserSecurity({
   onRevokeAllSessions: () => void;
 }) {
   const headingId = useId();
-  const now = useNow();
   const { twoFactorActive, backupCodesRemaining } = account;
-  // En la cuenta propia, la actual no cuenta: "Cerrar las otras sesiones".
-  const closable = sessions.filter(({ isCurrent }) => !isCurrent).length;
 
   return (
     <aside
@@ -93,68 +89,14 @@ export function UserSecurity({
         )}
       </div>
 
-      <div className="flex flex-col gap-2.5 border-t border-line-soft pt-[18px]">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold">Sesiones abiertas</span>
-          <span className="font-mono text-compact">{sessions.length}</span>
-        </div>
-        {sessions.length === 0 ? (
-          <span className="text-compact text-ink-muted">
-            No hay sesiones abiertas.
-          </span>
-        ) : (
-          <ul className="flex flex-col divide-y divide-line-soft">
-            {sessions.map((session) => (
-              <li
-                key={session.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 first:pt-0 last:pb-0"
-              >
-                <span className="flex min-w-0 flex-[1_1_160px] flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold break-words">
-                      {session.device}
-                    </span>
-                    {session.isCurrent && (
-                      <span className={`crm-badge ${TONE_CLASSES.green}`}>
-                        Esta sesión
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-mono text-xs break-all text-ink-muted">
-                    {session.ip || "IP desconocida"}
-                  </span>
-                  {now !== null && (
-                    <span className="text-xs text-ink-muted">
-                      {formatSessionActivity(session.lastSeenAt, now)}
-                    </span>
-                  )}
-                </span>
-                {!session.isCurrent && (
-                  <button
-                    type="button"
-                    className="crm-btn crm-btn-sm crm-btn-secondary"
-                    aria-label={`Cerrar la sesión de ${session.device}`}
-                    disabled={disabled}
-                    onClick={() => onRevokeSession(session.id)}
-                  >
-                    Cerrar
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <button
-          type="button"
-          className="crm-btn crm-btn-sm crm-btn-secondary self-start"
-          disabled={closable === 0 || disabled}
-          onClick={onRevokeAllSessions}
-        >
-          {isCurrentUser
-            ? "Cerrar las otras sesiones"
-            : "Cerrar todas las sesiones"}
-        </button>
-      </div>
+      <SessionList
+        className="border-t border-line-soft pt-[18px]"
+        sessions={sessions}
+        isCurrentUser={isCurrentUser}
+        disabled={disabled}
+        onRevokeSession={onRevokeSession}
+        onRevokeAllSessions={onRevokeAllSessions}
+      />
 
       <div className="flex flex-col gap-2 border-t border-line-soft pt-[18px]">
         <span className="text-sm font-semibold">Actividad reciente</span>

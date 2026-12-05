@@ -2,25 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-  type FormEvent,
-} from "react";
-import { Alert } from "@/components/alert";
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  DownloadIcon,
-} from "@/components/icons";
+import { useId, useState, useTransition, type FormEvent } from "react";
+import { CheckIcon, ChevronRightIcon, CopyIcon } from "@/components/icons";
 import {
   confirmTwoFactorSetup,
   skipTwoFactorSetup,
 } from "@/features/auth/actions";
+import {
+  BackupCodesPanel,
+  useCopied,
+} from "@/features/auth/components/backup-codes-panel";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import {
   StepError,
@@ -29,9 +20,6 @@ import {
 } from "@/features/auth/components/login-parts";
 import { writeLastActivity } from "@/features/auth/storage";
 import { getCodeFormatError } from "@/features/auth/utils";
-
-const COPIED_MS = 2000;
-const BACKUP_FILE_NAME = "crm-ti-codigos-de-respaldo.txt";
 
 /** Lo que necesita la fase 1; `null` cuando la página se vuelve a pintar tras confirmar. */
 export interface SetupData {
@@ -99,26 +87,6 @@ function SetupFlow({
     );
   }
   return <ScanPhase name={name} setup={setup} onConfirmed={setConfirmed} />;
-}
-
-/** "Copiada" o "Copiados" durante 2 s tras copiar al portapapeles. */
-function useCopied() {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      return; // Sin permiso o sin contexto seguro: no hace nada.
-    }
-    setCopied(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
-  }
-
-  return { copied, copy };
 }
 
 // ── Fase 1 — Escanear ─────────────────────────────────────────────────────
@@ -302,32 +270,8 @@ function BackupCodesPhase({
   next: string;
 }) {
   const router = useRouter();
-  const id = useId();
   const [saved, setSaved] = useState(false);
   const [entering, setEntering] = useState(false);
-  const { copied, copy } = useCopied();
-  const text = backupCodes.join("\n");
-
-  function handleDownload() {
-    const content = [
-      "CRM TI · Códigos de respaldo de la verificación en dos pasos",
-      `Cuenta: ${email}`,
-      `Generados: ${new Date().toLocaleString("es-CL")}`,
-      "",
-      "Cada código sirve una sola vez.",
-      "",
-      text,
-      "",
-    ].join("\n");
-    const url = URL.createObjectURL(
-      new Blob([content], { type: "text/plain;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = BACKUP_FILE_NAME;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -342,57 +286,15 @@ function BackupCodesPhase({
         Úsalos para entrar si no tienes tu app autenticadora a mano.
       </StepHeading>
 
-      <Alert variant="warning">
-        Cada código sirve una sola vez. Úsalos si pierdes tu teléfono. No
-        volverás a verlos.
-      </Alert>
-
-      <ol
-        aria-label="Códigos de respaldo"
-        className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-control border border-line bg-surface-muted px-4 py-3.5 text-center font-mono text-field tracking-[0.04em] text-ink"
-      >
-        {backupCodes.map((backupCode) => (
-          <li key={backupCode}>{backupCode}</li>
-        ))}
-      </ol>
-
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          className="crm-btn crm-btn-secondary crm-btn-md"
-          onClick={() => copy(text)}
-        >
-          {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
-          <span aria-live="polite">{copied ? "Copiados" : "Copiar"}</span>
-        </button>
-        <button
-          type="button"
-          className="crm-btn crm-btn-secondary crm-btn-md"
-          onClick={handleDownload}
-        >
-          <DownloadIcon size={16} />
-          Descargar .txt
-        </button>
-      </div>
-
-      <label htmlFor={`${id}-saved`} className="text-ink">
-        <input
-          id={`${id}-saved`}
-          type="checkbox"
-          className="crm-checkbox"
-          checked={saved}
-          onChange={(event) => setSaved(event.target.checked)}
-        />
-        Ya guardé mis códigos de respaldo
-      </label>
-
-      <SubmitButton
+      <BackupCodesPanel
+        email={email}
+        backupCodes={backupCodes}
+        saved={saved}
+        onSavedChange={setSaved}
+        submitLabel="Entrar al CRM"
+        submitIcon={<ChevronRightIcon />}
         loadingText={entering ? "Entrando…" : null}
-        disabled={!saved}
-        icon={<ChevronRightIcon />}
-      >
-        Entrar al CRM
-      </SubmitButton>
+      />
     </LoginCard>
   );
 }
