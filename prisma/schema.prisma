@@ -217,7 +217,8 @@ model users {
   totp_secret         String?            @db.VarChar(255) // secreto cifrado ("v1.<iv>.<tag>.<cifrado>"); NULL sin configurar
   totp_last_step      Int? // último intervalo TOTP aceptado; NULL si ninguno
   two_factor_reset_at DateTime?          @db.Timestamp(6) // último "Restablecer 2FA"; anula confianzas anteriores
-  tickets             tickets[]          @relation("ticket_assignee")
+  totp_pending_secret String?            @db.VarChar(255) // secreto nuevo sin confirmar de "Cambiar de teléfono", cifrado como totp_secret; NULL si no hay cambio en curso
+  tickets          tickets[]          @relation("ticket_assignee")
   requested_tickets   tickets[]          @relation("ticket_requester")
   rol                 rol?               @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
   ticket_activity     ticket_activity[]

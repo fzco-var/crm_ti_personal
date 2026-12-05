@@ -236,10 +236,11 @@ export async function setUserActive(
 
 /**
  * La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. En una
- * transacción borra el secreto, el último intervalo y los códigos de
- * respaldo, escribe `two_factor_reset_at` (anula los dispositivos de
- * confianza anteriores) y borra sus sesiones. La propia no se puede
- * restablecer: lo hace otro administrador.
+ * transacción borra el secreto, el secreto de un cambio de teléfono en curso,
+ * el último intervalo y los códigos de respaldo, escribe
+ * `two_factor_reset_at` (anula los dispositivos de confianza anteriores) y
+ * borra sus sesiones. La propia no se puede restablecer: el usuario cambia
+ * su teléfono desde `/account`.
  */
 export async function resetTwoFactor(id: string): Promise<UserActionResult> {
   const session = await requireActionSession();
@@ -255,6 +256,7 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
     {
       two_factor_active: false,
       totp_secret: null,
+      totp_pending_secret: null,
       totp_last_step: null,
       two_factor_reset_at: new Date(),
     },
