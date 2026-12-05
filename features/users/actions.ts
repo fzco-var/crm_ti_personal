@@ -9,7 +9,6 @@ import {
   requireActionSession,
 } from "@/features/auth/session";
 import { getSecurityPolicy } from "@/features/settings/queries";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import { USER_SELECT, toUser } from "@/features/users/queries";
 import {
   getCreateUserSchema,
@@ -213,12 +212,12 @@ export async function setUserActive(
   id: string,
   active: boolean,
 ): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   const parsedActive = z.boolean().safeParse(active);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   if (!parsedActive.success) return { ok: false, formError: SAVE_ERROR };
-  if (parsedId.data === CURRENT_USER_ID && !parsedActive.data) {
+  if (parsedId.data === session.userId && !parsedActive.data) {
     return { ok: false, formError: "No puedes desactivar tu propia cuenta." };
   }
   const userId = parsedId.data;
@@ -234,14 +233,17 @@ export async function setUserActive(
  * La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. En una
  * transacción borra el secreto, el último intervalo y los códigos de
  * respaldo, escribe `two_factor_reset_at` (anula los dispositivos de
- * confianza anteriores) y borra sus sesiones. Restablecer la propia cierra
- * también la sesión actual (hasta el SPEC 23).
+ * confianza anteriores) y borra sus sesiones. La propia no se puede
+ * restablecer: lo hace otro administrador.
  */
 export async function resetTwoFactor(id: string): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   const userId = parsedId.data;
+  if (userId === session.userId) {
+    return { ok: false, formError: "No puedes restablecer tu propia 2FA." };
+  }
   return updateFlags(
     "resetTwoFactor",
     userId,
@@ -265,11 +267,11 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
  * no se puede eliminar.
  */
 export async function deleteUser(id: string): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   const userId = parsedId.data;
-  if (userId === CURRENT_USER_ID) {
+  if (userId === session.userId) {
     return { ok: false, formError: "No puedes eliminar tu propia cuenta." };
   }
 
@@ -303,7 +305,7 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
 export async function updateUser(
   input: UserUpdateValues,
 ): Promise<UserActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
   const schema = getUpdateUserSchema(await getMinPasswordLength());
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
@@ -315,7 +317,7 @@ export async function updateUser(
       select: { id_rol: true },
     });
     if (!stored) return { ok: false, formError: USER_GONE };
-    if (id === CURRENT_USER_ID && values.roleId !== (stored.id_rol ?? "")) {
+    if (id === session.userId && values.roleId !== (stored.id_rol ?? "")) {
       return {
         ok: false,
         formError: "No puedes cambiar el rol de tu propia cuenta.",

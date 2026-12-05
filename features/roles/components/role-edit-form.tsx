@@ -109,6 +109,7 @@ export function RoleEditForm({
   role,
   roles,
   roleUsers,
+  sessionUserId,
   created = false,
 }: {
   role: Role;
@@ -116,6 +117,8 @@ export function RoleEditForm({
   roles: Role[];
   /** Usuarios de la base; se filtran por este rol. */
   roleUsers: RoleUser[];
+  /** El usuario de la sesión: lleva el avatar oscuro. */
+  sessionUserId: string;
   /** Viene del alta: muestra "Rol … creado con N permisos.". */
   created?: boolean;
 }) {
@@ -137,6 +140,7 @@ export function RoleEditForm({
       role={role}
       roles={roles}
       roleUsers={roleUsers}
+      sessionUserId={sessionUserId}
       today={today}
       created={created}
     />
@@ -147,12 +151,14 @@ function EditForm({
   role,
   roles,
   roleUsers,
+  sessionUserId,
   today,
   created,
 }: {
   role: Role;
   roles: Role[];
   roleUsers: RoleUser[];
+  sessionUserId: string;
   today: string;
   created: boolean;
 }) {
@@ -483,7 +489,7 @@ function EditForm({
             permissions={values.permissions}
             userCount={users.length}
           />
-          <RoleUsers users={users} />
+          <RoleUsers users={users} sessionUserId={sessionUserId} />
         </aside>
       </div>
     </form>

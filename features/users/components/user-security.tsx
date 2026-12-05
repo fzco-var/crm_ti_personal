@@ -17,14 +17,17 @@ function getBackupCodesText(remaining: number) {
 
 /**
  * 2FA, sesiones y actividad. "Restablecer 2FA" es inmediato: no pasa por
- * "Guardar". La base todavía no guarda sesiones ni actividad.
+ * "Guardar". En la cuenta propia está deshabilitado: lo hace otro
+ * administrador. La base todavía no guarda sesiones ni actividad.
  */
 export function UserSecurity({
   account,
+  isCurrentUser,
   disabled,
   onResetTwoFactor,
 }: {
   account: Pick<User, "twoFactorActive" | "backupCodesRemaining">;
+  isCurrentUser: boolean;
   disabled: boolean;
   onResetTwoFactor: () => void;
 }) {
@@ -66,11 +69,16 @@ export function UserSecurity({
         <button
           type="button"
           className="crm-btn crm-btn-sm crm-btn-secondary self-start"
-          disabled={!twoFactorActive || disabled}
+          disabled={!twoFactorActive || isCurrentUser || disabled}
           onClick={onResetTwoFactor}
         >
           Restablecer 2FA
         </button>
+        {isCurrentUser && (
+          <span className="text-compact leading-[1.45] text-ink-muted">
+            Para restablecer tu 2FA, pídeselo a otro administrador.
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col gap-2.5 border-t border-line-soft pt-[18px]">

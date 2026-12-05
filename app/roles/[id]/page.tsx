@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { getSessionUserId } from "@/features/auth/session";
 import { RoleEditForm } from "@/features/roles/components/role-edit-form";
 import { getRoleById, listRoles } from "@/features/roles/queries";
 import { listRoleUsers } from "@/features/users/queries";
@@ -46,12 +47,17 @@ async function RoleData({ params, searchParams }: PageProps<"/roles/[id]">) {
   await connection();
   const role = await getRoleById(id);
   if (!role) notFound();
-  const [roles, roleUsers] = await Promise.all([listRoles(), listRoleUsers()]);
+  const [roles, roleUsers, sessionUserId] = await Promise.all([
+    listRoles(),
+    listRoleUsers(),
+    getSessionUserId(),
+  ]);
   return (
     <RoleEditForm
       role={role}
       roles={roles}
       roleUsers={roleUsers}
+      sessionUserId={sessionUserId}
       created={created === "1"}
     />
   );

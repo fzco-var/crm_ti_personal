@@ -14,7 +14,6 @@ import { UserDangerZone } from "@/features/users/components/user-danger-zone";
 import { UserSecurity } from "@/features/users/components/user-security";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import { UsernameField } from "@/features/users/components/username-field";
-import { CURRENT_USER_ID } from "@/features/users/constants";
 import type { Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
 import {
@@ -190,11 +189,14 @@ function getErrors(
 export function UserEditForm({
   user,
   roles,
+  sessionUserId,
   minPasswordLength,
   created = false,
 }: {
   user: User;
   roles: Role[];
+  /** El usuario de la sesión: marca la cuenta propia. */
+  sessionUserId: string;
   /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
   minPasswordLength: number;
   /** Viene del alta: muestra "Usuario @… creado con el rol …". */
@@ -217,6 +219,7 @@ export function UserEditForm({
       key={bfcacheId}
       user={user}
       roles={roles}
+      sessionUserId={sessionUserId}
       minPasswordLength={minPasswordLength}
       today={today}
       created={created}
@@ -227,12 +230,14 @@ export function UserEditForm({
 function EditForm({
   user,
   roles,
+  sessionUserId,
   minPasswordLength,
   today,
   created,
 }: {
   user: User;
   roles: Role[];
+  sessionUserId: string;
   minPasswordLength: number;
   today: string;
   created: boolean;
@@ -253,7 +258,7 @@ function EditForm({
   const [formError, setFormError] = useState("");
   const [pending, startTransition] = useTransition();
 
-  const isCurrentUser = account.id === CURRENT_USER_ID;
+  const isCurrentUser = account.id === sessionUserId;
   const activeTempPassword = tempOpen ? tempPassword : "";
   const changes = getChanges(
     roles,
@@ -625,6 +630,7 @@ function EditForm({
         </div>
         <UserSecurity
           account={account}
+          isCurrentUser={isCurrentUser}
           disabled={deleted || pending}
           onResetTwoFactor={() =>
             runImmediate(

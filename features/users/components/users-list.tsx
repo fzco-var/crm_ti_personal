@@ -16,7 +16,15 @@ import {
 } from "@/features/users/utils";
 
 /** Activity conserva búsqueda y filtro de rol al volver al listado. */
-export function UsersList({ users, roles }: { users: User[]; roles: Role[] }) {
+export function UsersList({
+  users,
+  roles,
+  sessionUserId,
+}: {
+  users: User[];
+  roles: Role[];
+  sessionUserId: string;
+}) {
   const today = useToday();
   const searchId = useId();
   const [search, setSearch] = useState("");
@@ -118,6 +126,7 @@ export function UsersList({ users, roles }: { users: User[]; roles: Role[] }) {
           <UsersTable
             users={visibleUsers}
             roles={roles}
+            sessionUserId={sessionUserId}
             today={today}
             onResetPassword={(user) =>
               setNotice(
