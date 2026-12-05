@@ -322,6 +322,24 @@
     cursor: not-allowed;
   }
 
+  /* La tarjeta del usuario del menú, que lleva a `/account`. */
+  .crm-account-link {
+    display: block;
+    margin: -5px;
+    padding: 4px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+  }
+
+  .crm-account-link:hover {
+    background: var(--color-nav-hover);
+  }
+
+  .crm-account-link[aria-current="page"] {
+    border-color: var(--color-line);
+    background: var(--color-surface-muted);
+  }
+
   .crm-main {
     flex: 999 1 600px;
     min-width: 0;

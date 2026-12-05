@@ -292,7 +292,7 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 | La migración se aplica por error a la rama principal. | Comprobar el host de `DIRECT_URL` antes de `migrate deploy`. |
 | Un `migrate diff` posterior no conoce el `CHECK` y se pierde de vista. | Está documentado en el modelo de datos y en `CLAUDE.md`. Prisma no lo borra. |
 | El nombre de la relación de `tickets` cambia el cliente generado. | El campo del asignado conserva el nombre `users`; solo se añade `requester_user`. |
-| Un administrador se queda solo y no puede restablecer su propia 2FA. | Se acepta hasta el SPEC 24. En ensayo se arregla con SQL. |
+| Un administrador se queda solo y no puede restablecer su propia 2FA. | Resuelto en el SPEC 24: con su código actual (TOTP o de respaldo), cambia de teléfono en `/account`. Si perdió el teléfono y los códigos de respaldo, sigue haciendo falta otro administrador (en ensayo, SQL). |
 | El user agent miente o es raro. | La etiqueta es orientativa; la IP y la última actividad identifican la sesión. |
 | Probar contra la base principal cierra sesiones reales o reasigna tickets. | Usar `.env.ensayo`, comprobando su host. |
 
