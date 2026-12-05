@@ -1,6 +1,6 @@
 # SPEC 23 — El usuario de la sesión y el panel de sesiones
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 12, SPEC 13, SPEC 16, SPEC 17, SPEC 18, SPEC 21, SPEC 22
 > **Fecha:** 2026-12-05
 > **Objetivo:** Que el CRM use el usuario de la sesión en lugar de `CURRENT_USER_ID` (cuenta propia, autores y solicitante "Yo" de tickets) y que `/users/[id]` muestre y cierre las sesiones reales de cada usuario.
@@ -236,31 +236,31 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `15_session_user` está aplicada en la rama de ensayo de Neon.
-- [ ] Ningún archivo de `features/` ni `app/` contiene `CURRENT_USER_ID`.
-- [ ] Tras la migración, cada ticket que tenía `reported_by_me = true` tiene `id_user_requester` igual al `id_user` de su entrada `opened`, o `requester_name = ''` si no la tenía.
-- [ ] Insertar con SQL un ticket con `id_client` e `id_user_requester` a la vez falla por `tickets_requester_check`.
-- [ ] Entrando como otro usuario que no es Martín Vidal (por ejemplo `ana…@example.com`): `/users` muestra "Tú" en su fila y no en la de Martín, y en su `/users/[id]` el rol, "Desactivar", "Eliminar" y "Restablecer 2FA" están `disabled`.
-- [ ] Con esa misma cuenta, `/users/[id]` de Martín Vidal permite cambiar su rol, desactivarlo y restablecer su 2FA.
-- [ ] Llamar a `resetTwoFactor`, `setUserActive(<propio>, false)` y `deleteUser(<propio>)` desde DevTools con la cuenta propia responde con error y no escribe.
-- [ ] En `/roles` y `/roles/[id]`, el avatar oscuro es el del usuario de la sesión.
-- [ ] Una nota añadida por ese usuario en un ticket muestra su nombre y el avatar oscuro; para Martín Vidal, la misma entrada muestra el avatar claro.
-- [ ] Un ticket creado con solicitante "Yo" se ve como "Yo" para quien lo creó y con su nombre para los demás usuarios.
-- [ ] Editar ese ticket desde otra cuenta muestra "<Nombre> (usuario)" en el selector; guardar sin tocarlo no escribe entradas, y elegir "Yo" lo pasa al usuario de la sesión con "editó solicitante".
-- [ ] Al eliminar un usuario que reportó tickets y escribió notas, sus tickets muestran "<Nombre> (eliminado)" como solicitante y sus entradas "<Nombre> (eliminado)" con sus iniciales.
-- [ ] Un cliente y un proyecto creados por ese usuario muestran "Contacto creado por <su nombre>" y "Proyecto creado por <su nombre>"; los ya existentes no cambian.
-- [ ] Con dos navegadores abiertos con la misma cuenta, `/users/[id]` lista dos sesiones con dispositivo, IP y "Activa hace…", y marca una como "Esta sesión" sin botón.
-- [ ] "Cerrar" sobre la otra sesión la quita de la lista con "Sesión cerrada.", y el otro navegador va a `/login` en su siguiente navegación.
-- [ ] En la cuenta propia, "Cerrar las otras sesiones" cierra todas menos la actual, que sigue navegando.
-- [ ] En otra cuenta, "Cerrar todas las sesiones" borra todas sus filas de `session` con "Cerramos N sesiones.".
-- [ ] `revokeUserSession` con la sesión propia, desde DevTools, responde "No puedes cerrar la sesión que estás usando." y no la borra.
-- [ ] Una sesión vencida o inactiva más allá del plazo de `/settings` no aparece en la lista.
-- [ ] `getDeviceLabel` da "Edge en Windows" para un user agent de Edge (no "Chrome") y "Dispositivo desconocido" para `null`.
-- [ ] `npx prisma db seed` termina sin errores y los 11 tickets de ejemplo se ven igual que antes.
-- [ ] Con Playwright, `/users/[id]` con varias sesiones no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `15_session_user` está aplicada en la rama de ensayo de Neon.
+- [x] Ningún archivo de `features/` ni `app/` contiene `CURRENT_USER_ID`.
+- [x] Tras la migración, cada ticket que tenía `reported_by_me = true` tiene `id_user_requester` igual al `id_user` de su entrada `opened`, o `requester_name = ''` si no la tenía.
+- [x] Insertar con SQL un ticket con `id_client` e `id_user_requester` a la vez falla por `tickets_requester_check`.
+- [x] Entrando como otro usuario que no es Martín Vidal (por ejemplo `ana…@example.com`): `/users` muestra "Tú" en su fila y no en la de Martín, y en su `/users/[id]` el rol, "Desactivar", "Eliminar" y "Restablecer 2FA" están `disabled`.
+- [x] Con esa misma cuenta, `/users/[id]` de Martín Vidal permite cambiar su rol, desactivarlo y restablecer su 2FA.
+- [x] Llamar a `resetTwoFactor`, `setUserActive(<propio>, false)` y `deleteUser(<propio>)` desde DevTools con la cuenta propia responde con error y no escribe.
+- [x] En `/roles` y `/roles/[id]`, el avatar oscuro es el del usuario de la sesión.
+- [x] Una nota añadida por ese usuario en un ticket muestra su nombre y el avatar oscuro; para Martín Vidal, la misma entrada muestra el avatar claro.
+- [x] Un ticket creado con solicitante "Yo" se ve como "Yo" para quien lo creó y con su nombre para los demás usuarios.
+- [x] Editar ese ticket desde otra cuenta muestra "<Nombre> (usuario)" en el selector; guardar sin tocarlo no escribe entradas, y elegir "Yo" lo pasa al usuario de la sesión con "editó solicitante".
+- [x] Al eliminar un usuario que reportó tickets y escribió notas, sus tickets muestran "<Nombre> (eliminado)" como solicitante y sus entradas "<Nombre> (eliminado)" con sus iniciales.
+- [x] Un cliente y un proyecto creados por ese usuario muestran "Contacto creado por <su nombre>" y "Proyecto creado por <su nombre>"; los ya existentes no cambian.
+- [x] Con dos navegadores abiertos con la misma cuenta, `/users/[id]` lista dos sesiones con dispositivo, IP y "Activa hace…", y marca una como "Esta sesión" sin botón.
+- [x] "Cerrar" sobre la otra sesión la quita de la lista con "Sesión cerrada.", y el otro navegador va a `/login` en su siguiente navegación.
+- [x] En la cuenta propia, "Cerrar las otras sesiones" cierra todas menos la actual, que sigue navegando.
+- [x] En otra cuenta, "Cerrar todas las sesiones" borra todas sus filas de `session` con "Cerramos N sesiones.".
+- [x] `revokeUserSession` con la sesión propia, desde DevTools, responde "No puedes cerrar la sesión que estás usando." y no la borra.
+- [x] Una sesión vencida o inactiva más allá del plazo de `/settings` no aparece en la lista.
+- [x] `getDeviceLabel` da "Edge en Windows" para un user agent de Edge (no "Chrome") y "Dispositivo desconocido" para `null`.
+- [x] `npx prisma db seed` termina sin errores y los 11 tickets de ejemplo se ven igual que antes.
+- [x] Con Playwright, `/users/[id]` con varias sesiones no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
