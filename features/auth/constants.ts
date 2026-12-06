@@ -37,3 +37,23 @@ export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 export const LOGIN_STEPS = ["Cuenta", "Contraseña", "Código"] as const;
 
 export const DEMO_HINT = "Datos de ejemplo: contraseña crm-demo-2026";
+
+// Permisos por rol: respuestas de las Server Actions.
+export const FORBIDDEN_ERROR = "No tienes permiso para hacer esto.";
+export const ESCALATION_USER_ERROR =
+  "No puedes cambiar a un usuario con permisos que tú no tienes.";
+export const ESCALATION_ROLE_ASSIGN_ERROR =
+  "No puedes asignar un rol con permisos que tú no tienes.";
+export const ESCALATION_ROLE_ERROR =
+  "No puedes dar ni cambiar permisos que tú no tienes.";
+export const OWN_ROLE_ERROR = "No puedes cambiar tu propio rol.";
+
+// Aviso de las ediciones que el rol de la sesión no puede guardar.
+export const READ_ONLY_TEXT = "Solo lectura: tu rol no permite editar.";
+// Avisos de `/users/[id]` y `/roles/[id]` cuando la regla contra la escalada
+// impide cambiar el registro.
+export const OUTRANKED_USER_TEXT =
+  "Este usuario tiene permisos que tú no tienes: no puedes cambiarlo.";
+export const OUTRANKED_ROLE_TEXT =
+  "Este rol tiene permisos que tú no tienes: no puedes cambiarlo.";
+export const OWN_ROLE_TEXT = "Es tu rol: no puedes cambiarlo.";

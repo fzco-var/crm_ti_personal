@@ -30,6 +30,8 @@ import type {
   ProjectActionResult,
   ProjectActivity,
 } from "@/features/projects/types/project";
+import { FORBIDDEN_ERROR } from "@/features/auth/constants";
+import { hasPermission } from "@/features/auth/permissions";
 import { getSessionUser, requireActionSession } from "@/features/auth/session";
 import { getUpdateEntries, hasProjectChanges } from "@/features/projects/utils";
 import { normalizeText } from "@/lib/text";
@@ -184,6 +186,9 @@ export async function createProject(
   input: CreateProjectInput,
 ): Promise<ProjectActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("proyectos.crear"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsed = createProjectSchema.safeParse(input);
   if (!parsed.success) return invalid(getProjectFieldErrors(parsed.error));
   const values = parsed.data;
@@ -234,6 +239,9 @@ export async function updateProject(
   input: UpdateProjectInput,
 ): Promise<ProjectActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("proyectos.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsedId = projectIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -351,6 +359,9 @@ async function setArchived(
 
 export async function archiveProject(id: string): Promise<ProjectActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("proyectos.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   return setArchived("archiveProject", id, true);
 }
 
@@ -358,6 +369,9 @@ export async function unarchiveProject(
   id: string,
 ): Promise<ProjectActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("proyectos.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   return setArchived("unarchiveProject", id, false);
 }
 
@@ -369,6 +383,9 @@ export async function unarchiveProject(
  */
 export async function deleteProject(id: string): Promise<ProjectActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("proyectos.eliminar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsedId = projectIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: PROJECT_GONE };
   const projectId = parsedId.data;

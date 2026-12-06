@@ -7,6 +7,7 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
+import { can } from "@/features/auth/utils";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
@@ -17,6 +18,7 @@ import {
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketPreview } from "@/features/tickets/components/ticket-preview";
 import { useToday } from "@/components/use-today";
+import type { PermissionKey } from "@/features/roles/types/role";
 import {
   getTicketServerCodes,
   translateTicketErrors,
@@ -68,6 +70,8 @@ interface TicketCreateFormProps {
   clients: Client[];
   /** De `?client=`, ya validado: existe y no está archivado. */
   clientId?: string;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
@@ -81,6 +85,7 @@ function CreateForm({
   projects,
   clients,
   clientId,
+  permissions,
 }: TicketCreateFormProps) {
   const today = useToday();
   const [values, setValues] = useState(EMPTY_VALUES);
@@ -241,6 +246,7 @@ function CreateForm({
             tickets={tickets}
             today={today}
             clientId={clientId}
+            linkProject={can(permissions, "proyectos.ver")}
             onChange={change}
           />
           <StatusFields

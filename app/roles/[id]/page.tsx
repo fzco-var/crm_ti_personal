@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
 import { getSessionUserId } from "@/features/auth/session";
+import { can } from "@/features/auth/utils";
 import { RoleEditForm } from "@/features/roles/components/role-edit-form";
 import { getRoleById, listRoles } from "@/features/roles/queries";
 import { listRoleUsers } from "@/features/users/queries";
@@ -14,6 +20,10 @@ export async function generateMetadata({
 }: PageProps<"/roles/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
+  // Sin permiso no consulta el rol: el título no revela si existe.
+  if (!(await hasPermission("usuarios.ver"))) {
+    return { title: "Roles y permisos" };
+  }
   return {
     title: (await getRoleById(id)) ? "Editar rol" : "Rol no encontrado",
   };
@@ -45,6 +55,8 @@ export default function EditRolePage({
 async function RoleData({ params, searchParams }: PageProps<"/roles/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "usuarios.ver")) return <ForbiddenNotice />;
   const role = await getRoleById(id);
   if (!role) notFound();
   const [roles, roleUsers, sessionUserId] = await Promise.all([
@@ -58,6 +70,7 @@ async function RoleData({ params, searchParams }: PageProps<"/roles/[id]">) {
       roles={roles}
       roleUsers={roleUsers}
       sessionUserId={sessionUserId}
+      permissions={permissions}
       created={created === "1"}
     />
   );

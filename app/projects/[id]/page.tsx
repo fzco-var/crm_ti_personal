@@ -2,6 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { listClients } from "@/features/clients/queries";
 import { ProjectEditForm } from "@/features/projects/components/project-edit-form";
 import {
@@ -18,6 +24,8 @@ export async function generateMetadata({
 }: PageProps<"/projects/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
+  // Sin permiso no consulta el proyecto: el título no revela si existe.
+  if (!(await hasPermission("proyectos.ver"))) return { title: "Proyectos" };
   return {
     title: (await getProjectById(id))
       ? "Editar proyecto"
@@ -51,12 +59,15 @@ async function ProjectData({
 }: PageProps<"/projects/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "proyectos.ver")) return <ForbiddenNotice />;
   const [project, projects, clients, activity, tickets] = await Promise.all([
     getProjectById(id),
     listProjects(),
     listClients(),
     listProjectActivity(id),
-    listTicketsByProject(id),
+    // Sin `tickets.ver` no hay panel de tickets: no se leen.
+    can(permissions, "tickets.ver") ? listTicketsByProject(id) : [],
   ]);
   if (!project) notFound();
 
@@ -67,6 +78,7 @@ async function ProjectData({
       clients={clients}
       activity={activity}
       tickets={tickets}
+      permissions={permissions}
       created={created === "1"}
     />
   );

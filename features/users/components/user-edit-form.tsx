@@ -8,13 +8,15 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { TextField } from "@/components/form-field";
 import { CheckIcon, KeyIcon, MailIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { OUTRANKED_USER_TEXT, READ_ONLY_TEXT } from "@/features/auth/constants";
+import { can, includesAll } from "@/features/auth/utils";
 import { PasswordField } from "@/features/users/components/password-field";
 import { RolePicker } from "@/features/users/components/role-picker";
 import { UserDangerZone } from "@/features/users/components/user-danger-zone";
 import { UserSecurity } from "@/features/users/components/user-security";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import { UsernameField } from "@/features/users/components/username-field";
-import type { Role } from "@/features/roles/types/role";
+import type { PermissionKey, Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
 import {
   resetTwoFactor,
@@ -40,6 +42,7 @@ import {
   getFullName,
   getPasswordError,
   getUserFieldErrors,
+  getUserRole,
   toLocalDateKey,
 } from "@/features/users/utils";
 import { formatDate } from "@/features/tickets/utils";
@@ -197,6 +200,7 @@ export function UserEditForm({
   sessions,
   minPasswordLength,
   created = false,
+  permissions,
 }: {
   user: User;
   roles: Role[];
@@ -208,6 +212,8 @@ export function UserEditForm({
   minPasswordLength: number;
   /** Viene del alta: muestra "Usuario @… creado con el rol …". */
   created?: boolean;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const { bfcacheId } = useRouter();
   const today = useToday();
@@ -231,6 +237,7 @@ export function UserEditForm({
       minPasswordLength={minPasswordLength}
       today={today}
       created={created}
+      permissions={permissions}
     />
   );
 }
@@ -243,6 +250,7 @@ function EditForm({
   minPasswordLength,
   today,
   created,
+  permissions,
 }: {
   user: User;
   roles: Role[];
@@ -251,6 +259,7 @@ function EditForm({
   minPasswordLength: number;
   today: string;
   created: boolean;
+  permissions: PermissionKey[];
 }) {
   const id = useId();
   // El usuario guardado. Las acciones inmediatas lo cambian sin pasar por "Guardar".
@@ -271,6 +280,15 @@ function EditForm({
   const [pending, startTransition] = useTransition();
 
   const isCurrentUser = account.id === sessionUserId;
+  // Regla contra la escalada: su rol guardado tiene permisos que yo no tengo.
+  const outranked = !includesAll(
+    permissions,
+    getUserRole(roles, account)?.permissions ?? [],
+  );
+  const canEdit = can(permissions, "usuarios.editar") && !outranked;
+  let readOnlyText = "";
+  if (!can(permissions, "usuarios.editar")) readOnlyText = READ_ONLY_TEXT;
+  else if (outranked) readOnlyText = OUTRANKED_USER_TEXT;
   const activeTempPassword = tempOpen ? tempPassword : "";
   const changes = getChanges(
     roles,
@@ -432,19 +450,23 @@ function EditForm({
             <Link href="/users" className="crm-btn crm-btn-secondary">
               Volver
             </Link>
-            <button
-              type="submit"
-              className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || deleted || pending}
-            >
-              <CheckIcon />
-              {pending ? "Guardando…" : "Guardar cambios"}
-            </button>
+            {canEdit && (
+              <button
+                type="submit"
+                className="crm-btn crm-btn-primary"
+                disabled={changes.length === 0 || deleted || pending}
+              >
+                <CheckIcon />
+                {pending ? "Guardando…" : "Guardar cambios"}
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {changes.length > 0 && (
+      {readOnlyText && <Alert variant="neutral">{readOnlyText}</Alert>}
+
+      {canEdit && changes.length > 0 && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-3 rounded-control border border-line-strong bg-surface px-4 py-3 text-sm"
@@ -503,144 +525,153 @@ function EditForm({
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
-          <section aria-labelledby={`${id}-data`} className="crm-card gap-5">
-            <h2 id={`${id}-data`} className="crm-heading">
-              Datos y cuenta
-            </h2>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-5">
-              <TextField
-                label="Nombre"
-                value={values.firstName}
-                error={errors.firstName}
-                modified={values.firstName !== original.firstName}
-                disabled={deleted}
-                onChange={(event) => change({ firstName: event.target.value })}
-              />
-              <TextField
-                label="Apellido"
-                value={values.lastName}
-                error={errors.lastName}
-                modified={values.lastName !== original.lastName}
-                disabled={deleted}
-                onChange={(event) => change({ lastName: event.target.value })}
-              />
-              <UsernameField
-                value={values.username}
-                error={errors.username}
-                modified={values.username !== original.username}
-                disabled={deleted}
-                onChange={(username) => change({ username })}
-              >
-                {values.username !== original.username && (
-                  <span className="text-compact text-ink-muted">
-                    Deberá entrar con el nuevo nombre de usuario.
-                  </span>
-                )}
-              </UsernameField>
-              <TextField
-                label="Email"
-                type="email"
-                value={values.email}
-                error={errors.email}
-                modified={values.email !== original.email}
-                disabled={deleted}
-                onChange={(event) =>
-                  change({ email: event.target.value.trim() })
-                }
-              >
-                {values.email !== original.email && (
-                  <span className="text-compact text-ink-muted">
-                    Enviaremos un enlace de confirmación al email nuevo.
-                  </span>
-                )}
-              </TextField>
-            </div>
-          </section>
-
-          <section
-            aria-labelledby={`${id}-password`}
-            className="crm-card gap-4"
+          <fieldset
+            role="presentation"
+            disabled={deleted || !canEdit}
+            className="flex min-w-0 flex-col gap-6"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <h2 id={`${id}-password`} className="crm-heading">
-                  Contraseña
-                </h2>
-                <p className="text-sm text-ink-muted">
-                  {account.passwordTemporary
-                    ? "Temporal, aún sin cambiar."
-                    : `Cambiada ${formatPasswordAge(daysSince(today, account.passwordChangedAt))}. Por seguridad no se puede ver.`}
+            <section aria-labelledby={`${id}-data`} className="crm-card gap-5">
+              <h2 id={`${id}-data`} className="crm-heading">
+                Datos y cuenta
+              </h2>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-5">
+                <TextField
+                  label="Nombre"
+                  value={values.firstName}
+                  error={errors.firstName}
+                  modified={values.firstName !== original.firstName}
+                  disabled={deleted}
+                  onChange={(event) =>
+                    change({ firstName: event.target.value })
+                  }
+                />
+                <TextField
+                  label="Apellido"
+                  value={values.lastName}
+                  error={errors.lastName}
+                  modified={values.lastName !== original.lastName}
+                  disabled={deleted}
+                  onChange={(event) => change({ lastName: event.target.value })}
+                />
+                <UsernameField
+                  value={values.username}
+                  error={errors.username}
+                  modified={values.username !== original.username}
+                  disabled={deleted}
+                  onChange={(username) => change({ username })}
+                >
+                  {values.username !== original.username && (
+                    <span className="text-compact text-ink-muted">
+                      Deberá entrar con el nuevo nombre de usuario.
+                    </span>
+                  )}
+                </UsernameField>
+                <TextField
+                  label="Email"
+                  type="email"
+                  value={values.email}
+                  error={errors.email}
+                  modified={values.email !== original.email}
+                  disabled={deleted}
+                  onChange={(event) =>
+                    change({ email: event.target.value.trim() })
+                  }
+                >
+                  {values.email !== original.email && (
+                    <span className="text-compact text-ink-muted">
+                      Enviaremos un enlace de confirmación al email nuevo.
+                    </span>
+                  )}
+                </TextField>
+              </div>
+            </section>
+
+            <section
+              aria-labelledby={`${id}-password`}
+              className="crm-card gap-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                  <h2 id={`${id}-password`} className="crm-heading">
+                    Contraseña
+                  </h2>
+                  <p className="text-sm text-ink-muted">
+                    {account.passwordTemporary
+                      ? "Temporal, aún sin cambiar."
+                      : `Cambiada ${formatPasswordAge(daysSince(today, account.passwordChangedAt))}. Por seguridad no se puede ver.`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="crm-btn crm-btn-secondary h-10 px-3.5 text-compact"
+                    disabled={!account.active || deleted}
+                    onClick={() =>
+                      setNotice(
+                        `Enviamos un enlace para restablecer la contraseña a ${account.email}.`,
+                      )
+                    }
+                  >
+                    <MailIcon size={15} />
+                    Enviar enlace de restablecimiento
+                  </button>
+                  <button
+                    type="button"
+                    className="crm-btn crm-btn-secondary h-10 px-3.5 text-compact"
+                    aria-expanded={tempOpen}
+                    disabled={deleted}
+                    onClick={() =>
+                      tempOpen ? closeTempPassword() : setTempOpen(true)
+                    }
+                  >
+                    <KeyIcon />
+                    {tempOpen
+                      ? "Cancelar contraseña temporal"
+                      : "Definir contraseña temporal"}
+                  </button>
+                </div>
+              </div>
+              {tempOpen && (
+                <div className="rounded-xl border border-line bg-surface-muted p-4">
+                  <PasswordField
+                    label="Contraseña temporal"
+                    placeholder={`Mínimo ${minPasswordLength} caracteres`}
+                    emptyLabel="Escribe o genera una"
+                    value={tempPassword}
+                    error={errors.tempPassword}
+                    disabled={deleted}
+                    onChange={(password) => {
+                      setTempPassword(password);
+                      setCreatedOpen(false);
+                    }}
+                  >
+                    <span className="text-compact text-ink-muted">
+                      Se le pedirá cambiarla en su próximo inicio de sesión y se
+                      cerrarán sus sesiones abiertas.
+                    </span>
+                  </PasswordField>
+                </div>
+              )}
+            </section>
+
+            <RolePicker
+              roles={roles}
+              permissions={permissions}
+              value={values.roleId}
+              savedRoleId={original.roleId}
+              error={errors.roleId}
+              legend="Rol del usuario"
+              disabled={isCurrentUser || deleted || !canEdit}
+              onChange={(roleId) => change({ roleId })}
+            >
+              {isCurrentUser && (
+                <p className="text-compact text-ink-muted">
+                  Es tu cuenta: no puedes cambiar tu rol, desactivarla ni
+                  eliminarla.
                 </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="crm-btn crm-btn-secondary h-10 px-3.5 text-compact"
-                  disabled={!account.active || deleted}
-                  onClick={() =>
-                    setNotice(
-                      `Enviamos un enlace para restablecer la contraseña a ${account.email}.`,
-                    )
-                  }
-                >
-                  <MailIcon size={15} />
-                  Enviar enlace de restablecimiento
-                </button>
-                <button
-                  type="button"
-                  className="crm-btn crm-btn-secondary h-10 px-3.5 text-compact"
-                  aria-expanded={tempOpen}
-                  disabled={deleted}
-                  onClick={() =>
-                    tempOpen ? closeTempPassword() : setTempOpen(true)
-                  }
-                >
-                  <KeyIcon />
-                  {tempOpen
-                    ? "Cancelar contraseña temporal"
-                    : "Definir contraseña temporal"}
-                </button>
-              </div>
-            </div>
-            {tempOpen && (
-              <div className="rounded-xl border border-line bg-surface-muted p-4">
-                <PasswordField
-                  label="Contraseña temporal"
-                  placeholder={`Mínimo ${minPasswordLength} caracteres`}
-                  emptyLabel="Escribe o genera una"
-                  value={tempPassword}
-                  error={errors.tempPassword}
-                  disabled={deleted}
-                  onChange={(password) => {
-                    setTempPassword(password);
-                    setCreatedOpen(false);
-                  }}
-                >
-                  <span className="text-compact text-ink-muted">
-                    Se le pedirá cambiarla en su próximo inicio de sesión y se
-                    cerrarán sus sesiones abiertas.
-                  </span>
-                </PasswordField>
-              </div>
-            )}
-          </section>
-
-          <RolePicker
-            roles={roles}
-            value={values.roleId}
-            savedRoleId={original.roleId}
-            error={errors.roleId}
-            legend="Rol del usuario"
-            disabled={isCurrentUser || deleted}
-            onChange={(roleId) => change({ roleId })}
-          >
-            {isCurrentUser && (
-              <p className="text-compact text-ink-muted">
-                Es tu cuenta: no puedes cambiar tu rol, desactivarla ni
-                eliminarla.
-              </p>
-            )}
-          </RolePicker>
+              )}
+            </RolePicker>
+          </fieldset>
 
           <UserDangerZone
             userId={account.id}
@@ -648,6 +679,8 @@ function EditForm({
             username={account.username}
             isCurrentUser={isCurrentUser}
             disabled={deleted || pending}
+            canToggleActive={canEdit}
+            canDelete={can(permissions, "usuarios.eliminar") && !outranked}
             onToggleActive={() =>
               runImmediate(
                 () => setUserActive(account.id, !account.active),
@@ -671,6 +704,7 @@ function EditForm({
           isCurrentUser={isCurrentUser}
           sessions={sessions}
           disabled={deleted || pending}
+          canManage={canEdit}
           onRevokeSession={(sessionId) =>
             runSessions(
               () => revokeUserSession(account.id, sessionId),

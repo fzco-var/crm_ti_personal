@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import { getSessionPermissions } from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { listClients } from "@/features/clients/queries";
 import { listProjects } from "@/features/projects/queries";
 import { ServicesList } from "@/features/services/components/services-list";
@@ -27,6 +30,8 @@ export default function ServicesPage() {
 /** Lee la base en cada petición, nunca al prerenderizar. */
 async function ServicesData() {
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "servicios.ver")) return <ForbiddenNotice />;
   const [services, projects, clients] = await Promise.all([
     listServices(),
     listProjects(),
@@ -34,6 +39,11 @@ async function ServicesData() {
   ]);
 
   return (
-    <ServicesList services={services} projects={projects} clients={clients} />
+    <ServicesList
+      services={services}
+      projects={projects}
+      clients={clients}
+      permissions={permissions}
+    />
   );
 }

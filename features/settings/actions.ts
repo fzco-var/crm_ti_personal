@@ -2,6 +2,7 @@
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { hasPermission } from "@/features/auth/permissions";
 import { requireActionSession } from "@/features/auth/session";
 import { SETTINGS_ID } from "@/features/settings/constants";
 import { SETTINGS_SELECT, toStoredSettings } from "@/features/settings/queries";
@@ -38,6 +39,9 @@ export async function updateSettings(
   input: StoredSettings,
 ): Promise<SettingsActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: "forbidden" };
+  }
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) {
     // Solo el largo mínimo se puede equivocar desde el formulario.

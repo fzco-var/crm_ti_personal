@@ -39,12 +39,15 @@ export function ProjectsTable({
   clients,
   sort,
   today,
+  linkClients,
   onSortChange,
 }: {
   projects: Project[];
   clients: Client[];
   sort: ProjectsSort;
   today: string;
+  /** El rol tiene `clientes.ver`: el contacto enlaza a su edición. */
+  linkClients: boolean;
   onSortChange: (sort: ProjectsSort) => void;
 }) {
   return (
@@ -73,6 +76,7 @@ export function ProjectsTable({
               project={project}
               clients={clients}
               today={today}
+              linkClient={linkClients}
             />
           ))}
         </tbody>
@@ -126,10 +130,12 @@ function ProjectRow({
   project,
   clients,
   today,
+  linkClient,
 }: {
   project: Project;
   clients: Client[];
   today: string;
+  linkClient: boolean;
 }) {
   const overdue = isOverdue(project, today);
   const dueSoon = isDueSoon(project, today);
@@ -165,12 +171,18 @@ function ProjectRow({
       <td>
         {clientName ? (
           <span className="flex flex-col gap-0.5">
-            <Link
-              href={`/clients/${project.clientId}`}
-              className="self-start font-semibold text-ink underline-offset-[3px] hover:underline"
-            >
-              {clientName}
-            </Link>
+            {linkClient ? (
+              <Link
+                href={`/clients/${project.clientId}`}
+                className="self-start font-semibold text-ink underline-offset-[3px] hover:underline"
+              >
+                {clientName}
+              </Link>
+            ) : (
+              <span className="self-start font-semibold text-ink">
+                {clientName}
+              </span>
+            )}
             <span className="text-xs text-ink-muted">
               {getProjectCompany(clients, project)}
             </span>

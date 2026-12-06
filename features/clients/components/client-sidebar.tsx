@@ -12,7 +12,8 @@ import { getInitials } from "@/lib/text";
 
 /**
  * `company` es la guardada: cambia al guardar la edición. Tras eliminar el
- * cliente, `deleted` deshabilita "Nuevo ticket para este contacto".
+ * cliente, `deleted` deshabilita "Nuevo ticket para este contacto". Sin
+ * `showTickets` no hay panel de tickets.
  */
 export function ClientSidebar({
   client,
@@ -21,6 +22,8 @@ export function ClientSidebar({
   tickets,
   company,
   deleted,
+  showTickets,
+  canCreateTicket,
 }: {
   client: Client;
   clients: Client[];
@@ -28,10 +31,21 @@ export function ClientSidebar({
   tickets: Ticket[];
   company: string;
   deleted: boolean;
+  /** El rol tiene `tickets.ver`. */
+  showTickets: boolean;
+  /** El rol tiene `tickets.crear`: "Nuevo ticket para este contacto". */
+  canCreateTicket: boolean;
 }) {
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-      <TicketsPanel clientId={client.id} tickets={tickets} deleted={deleted} />
+      {showTickets && (
+        <TicketsPanel
+          clientId={client.id}
+          tickets={tickets}
+          deleted={deleted}
+          canCreate={canCreateTicket}
+        />
+      )}
       <OtherContactsPanel
         contacts={getOtherContacts(clients, { id: client.id, company })}
         company={company}
@@ -74,10 +88,12 @@ function TicketsPanel({
   clientId,
   tickets,
   deleted,
+  canCreate,
 }: {
   clientId: string;
   tickets: Ticket[];
   deleted: boolean;
+  canCreate: boolean;
 }) {
   const newTicketClassName =
     "crm-btn crm-btn-sm crm-btn-secondary gap-1.5 px-0 whitespace-nowrap";
@@ -122,18 +138,19 @@ function TicketsPanel({
       ) : (
         <EmptyText>Sin tickets.</EmptyText>
       )}
-      {deleted ? (
-        <button type="button" className={newTicketClassName} disabled>
-          {newTicketContent}
-        </button>
-      ) : (
-        <Link
-          href={`/tickets/new?client=${clientId}`}
-          className={newTicketClassName}
-        >
-          {newTicketContent}
-        </Link>
-      )}
+      {canCreate &&
+        (deleted ? (
+          <button type="button" className={newTicketClassName} disabled>
+            {newTicketContent}
+          </button>
+        ) : (
+          <Link
+            href={`/tickets/new?client=${clientId}`}
+            className={newTicketClassName}
+          >
+            {newTicketContent}
+          </Link>
+        ))}
     </Panel>
   );
 }

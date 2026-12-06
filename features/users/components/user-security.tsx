@@ -12,12 +12,15 @@ import { getBackupCodesText } from "@/features/users/utils";
  * inmediatos: no pasan por "Guardar" ni piden confirmación. En la cuenta
  * propia, "Restablecer 2FA" está deshabilitado (la 2FA propia se cambia en
  * `/account`) y la sesión actual no se cierra. La base todavía no guarda actividad.
+ * Sin `canManage` (`usuarios.editar` y la regla contra la escalada), no hay
+ * botones.
  */
 export function UserSecurity({
   account,
   isCurrentUser,
   sessions,
   disabled,
+  canManage,
   onResetTwoFactor,
   onRevokeSession,
   onRevokeAllSessions,
@@ -26,6 +29,7 @@ export function UserSecurity({
   isCurrentUser: boolean;
   sessions: UserSession[];
   disabled: boolean;
+  canManage: boolean;
   onResetTwoFactor: () => void;
   onRevokeSession: (sessionId: string) => void;
   onRevokeAllSessions: () => void;
@@ -65,14 +69,16 @@ export function UserSecurity({
             {getBackupCodesText(backupCodesRemaining)}
           </span>
         )}
-        <button
-          type="button"
-          className="crm-btn crm-btn-sm crm-btn-secondary self-start"
-          disabled={!twoFactorActive || isCurrentUser || disabled}
-          onClick={onResetTwoFactor}
-        >
-          Restablecer 2FA
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            className="crm-btn crm-btn-sm crm-btn-secondary self-start"
+            disabled={!twoFactorActive || isCurrentUser || disabled}
+            onClick={onResetTwoFactor}
+          >
+            Restablecer 2FA
+          </button>
+        )}
         {isCurrentUser && (
           <span className="text-compact leading-[1.45] text-ink-muted">
             Para cambiar tu 2FA, ve a{" "}
@@ -92,6 +98,7 @@ export function UserSecurity({
         sessions={sessions}
         isCurrentUser={isCurrentUser}
         disabled={disabled}
+        readOnly={!canManage}
         onRevokeSession={onRevokeSession}
         onRevokeAllSessions={onRevokeAllSessions}
       />

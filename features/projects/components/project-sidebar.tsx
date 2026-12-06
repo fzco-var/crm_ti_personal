@@ -17,13 +17,17 @@ import { TICKET_STATUS_TONES } from "@/features/tickets/constants";
 import type { Ticket } from "@/features/tickets/types/ticket";
 import { getDaysUntil } from "@/features/tickets/utils";
 
-/** Avance, tickets e historial. El avance sigue a los valores del formulario. */
+/**
+ * Avance, tickets e historial. El avance sigue a los valores del formulario.
+ * Sin `showTickets` no hay panel de tickets.
+ */
 export function ProjectSidebar({
   projectId,
   tickets,
   values,
   history,
   today,
+  showTickets,
 }: {
   projectId: string;
   /** Los tickets del proyecto, del más nuevo al más antiguo. */
@@ -32,11 +36,15 @@ export function ProjectSidebar({
   /** De la entrada más reciente a la más antigua. */
   history: ProjectActivity[];
   today: string;
+  /** El rol tiene `tickets.ver`. */
+  showTickets: boolean;
 }) {
   return (
     <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
       <ProgressPanel values={values} today={today} />
-      <TicketsPanel projectId={projectId} projectTickets={tickets} />
+      {showTickets && (
+        <TicketsPanel projectId={projectId} projectTickets={tickets} />
+      )}
       <Panel title="Historial" className="gap-2">
         <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-compact leading-[1.45] text-ink-soft">
           {history.map((entry) => (

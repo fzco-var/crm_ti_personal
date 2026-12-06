@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useNow, useToday } from "@/components/use-today";
+import { can } from "@/features/auth/utils";
 import type { Client } from "@/features/clients/types/client";
 import { ActiveProjects } from "@/features/dashboard/components/active-projects";
 import { AttentionList } from "@/features/dashboard/components/attention-list";
@@ -21,6 +22,7 @@ import {
   getTicketStatusCounts,
 } from "@/features/dashboard/utils";
 import type { Project } from "@/features/projects/types/project";
+import type { PermissionKey } from "@/features/roles/types/role";
 import type { Service } from "@/features/services/types/service";
 import type { Ticket } from "@/features/tickets/types/ticket";
 
@@ -35,6 +37,11 @@ interface DashboardViewProps {
   tickets: Ticket[];
   /** Nombre completo del usuario de la sesión, para el saludo. */
   userName: string;
+  /**
+   * Los permisos del usuario de la sesión. Sin el `ver` de un módulo, su
+   * lista llega vacía y sus bloques no se muestran.
+   */
+  permissions: PermissionKey[];
 }
 
 function Dashboard({
@@ -43,7 +50,12 @@ function Dashboard({
   projects,
   services,
   tickets,
+  permissions,
 }: DashboardViewProps) {
+  const showProjects = can(permissions, "proyectos.ver");
+  const showServices = can(permissions, "servicios.ver");
+  const showTickets = can(permissions, "tickets.ver");
+  const hasData = showProjects || showServices || showTickets;
   const today = useToday();
   const now = useNow();
   const hour = useCurrentHour();
@@ -85,27 +97,51 @@ function Dashboard({
         hour={hour}
         userName={userName}
         pendingCount={pendingCount}
+        hasData={hasData}
+        permissions={permissions}
       />
-      <DashboardKpis
-        kpis={getDashboardKpis(projects, services, tickets, today)}
-      />
-      <AttentionList
-        items={attention.items}
-        moreCount={attention.moreCount}
-        resolvedIds={resolvedIds}
-        onToggle={toggleResolved}
-      />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-6">
-        <ActiveProjects
-          projects={getActiveProjects(clients, projects, today)}
-        />
-        <RevenueByCompany rows={getRevenueByCompany(clients, services).rows} />
-        <OpenTickets
-          statusCounts={getTicketStatusCounts(tickets)}
-          recentTickets={getRecentTickets(projects, tickets, now)}
-        />
-        <RenewalsTimeline clients={clients} services={services} today={today} />
-      </div>
+      {hasData && (
+        <>
+          <DashboardKpis
+            kpis={getDashboardKpis(projects, services, tickets, today)}
+            showServices={showServices}
+            showTickets={showTickets}
+            showProjects={showProjects}
+          />
+          {/* Sin permiso, la lista de su módulo llega vacía: no genera avisos. */}
+          <AttentionList
+            items={attention.items}
+            moreCount={attention.moreCount}
+            resolvedIds={resolvedIds}
+            onToggle={toggleResolved}
+          />
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-6">
+            {showProjects && (
+              <ActiveProjects
+                projects={getActiveProjects(clients, projects, today)}
+              />
+            )}
+            {showServices && (
+              <RevenueByCompany
+                rows={getRevenueByCompany(clients, services).rows}
+              />
+            )}
+            {showTickets && (
+              <OpenTickets
+                statusCounts={getTicketStatusCounts(tickets)}
+                recentTickets={getRecentTickets(projects, tickets, now)}
+              />
+            )}
+            {showServices && (
+              <RenewalsTimeline
+                clients={clients}
+                services={services}
+                today={today}
+              />
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

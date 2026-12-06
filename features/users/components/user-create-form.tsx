@@ -11,7 +11,7 @@ import { PasswordField } from "@/features/users/components/password-field";
 import { RolePicker } from "@/features/users/components/role-picker";
 import { UserPreview } from "@/features/users/components/user-preview";
 import { UsernameField } from "@/features/users/components/username-field";
-import type { Role } from "@/features/roles/types/role";
+import type { PermissionKey, Role } from "@/features/roles/types/role";
 import { createUser } from "@/features/users/actions";
 import type {
   UserActionField,
@@ -29,6 +29,8 @@ interface CreateFormProps {
   roles: Role[];
   /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
   minPasswordLength: number;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
@@ -156,7 +158,11 @@ function getErrors(
   return errors;
 }
 
-function CreateForm({ roles, minPasswordLength }: CreateFormProps) {
+function CreateForm({
+  roles,
+  minPasswordLength,
+  permissions,
+}: CreateFormProps) {
   const id = useId();
   const [values, setValues] = useState(EMPTY_VALUES);
   // El usuario se sugiere a partir del nombre hasta que se edita el campo.
@@ -342,6 +348,7 @@ function CreateForm({ roles, minPasswordLength }: CreateFormProps) {
 
           <RolePicker
             roles={roles}
+            permissions={permissions}
             value={values.roleId}
             error={errors.roleId}
             legend="Elige un rol"

@@ -28,6 +28,8 @@ import type {
   ClientCreateValues,
   ClientUpdateValues,
 } from "@/features/clients/types/client";
+import { FORBIDDEN_ERROR } from "@/features/auth/constants";
+import { hasPermission } from "@/features/auth/permissions";
 import { getSessionUser, requireActionSession } from "@/features/auth/session";
 import { getChangedGroups, getUpdateText } from "@/features/clients/utils";
 import { db } from "@/lib/db";
@@ -91,6 +93,9 @@ export async function createClient(
   input: ClientCreateValues,
 ): Promise<ClientActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("clientes.crear"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsed = createClientSchema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
   const { createAnother, ...values } = parsed.data;
@@ -148,6 +153,9 @@ export async function updateClient(
   input: ClientUpdateValues,
 ): Promise<ClientActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("clientes.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsed = updateClientSchema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
   const { id, ...values } = parsed.data;
@@ -250,6 +258,9 @@ async function setArchived(
  */
 export async function deleteClient(id: string): Promise<ClientActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("clientes.eliminar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsedId = clientIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: CLIENT_GONE };
   const clientId = parsedId.data;
@@ -278,10 +289,16 @@ export async function deleteClient(id: string): Promise<ClientActionResult> {
 
 export async function archiveClient(id: string): Promise<ClientActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("clientes.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   return setArchived("archiveClient", id, true);
 }
 
 export async function unarchiveClient(id: string): Promise<ClientActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("clientes.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   return setArchived("unarchiveClient", id, false);
 }

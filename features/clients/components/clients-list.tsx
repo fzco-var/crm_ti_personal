@@ -14,9 +14,11 @@ import {
   ClientsTable,
   type ClientsSort,
 } from "@/features/clients/components/clients-table";
+import { can } from "@/features/auth/utils";
 import { CLIENT_ROLES } from "@/features/clients/constants";
 import type { Client, ClientRole } from "@/features/clients/types/client";
 import { formatPhone } from "@/features/clients/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { normalizeText } from "@/lib/text";
 
 type RoleFilter = ClientRole | "Todos";
@@ -62,7 +64,14 @@ function isArchived({ archivedAt }: Client) {
  * los archivados. Los chips de rol, la búsqueda, el pie y el orden trabajan
  * sobre la vista actual, pero el resumen cuenta siempre los activos.
  */
-export function ClientsList({ clients }: { clients: Client[] }) {
+export function ClientsList({
+  clients,
+  permissions,
+}: {
+  clients: Client[];
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
+}) {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("Todos");
   const [showArchived, setShowArchived] = useState(false);
@@ -110,10 +119,12 @@ export function ClientsList({ clients }: { clients: Client[] }) {
             <DownloadIcon />
             Exportar CSV
           </button>
-          <Link href="/clients/new" className="crm-btn crm-btn-primary">
-            <PlusIcon />
-            Nuevo cliente
-          </Link>
+          {can(permissions, "clientes.crear") && (
+            <Link href="/clients/new" className="crm-btn crm-btn-primary">
+              <PlusIcon />
+              Nuevo cliente
+            </Link>
+          )}
         </div>
       </div>
 

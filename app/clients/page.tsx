@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import { getSessionPermissions } from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { ClientsList } from "@/features/clients/components/clients-list";
 import { listClients } from "@/features/clients/queries";
 
@@ -25,5 +28,9 @@ export default function ClientsPage() {
 /** Lee la base en cada petición, nunca al prerenderizar. */
 async function ClientsData() {
   await connection();
-  return <ClientsList clients={await listClients()} />;
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "clientes.ver")) return <ForbiddenNotice />;
+  return (
+    <ClientsList clients={await listClients()} permissions={permissions} />
+  );
 }

@@ -680,6 +680,16 @@
     color: var(--color-tone-red-dot);
   }
 
+  .crm-alert-neutral {
+    border-color: var(--color-tone-gray-line);
+    background: var(--color-tone-gray-bg);
+    color: var(--color-tone-gray-fg);
+  }
+
+  .crm-alert-neutral > svg {
+    color: var(--color-tone-gray-dot);
+  }
+
   /* Selección */
   .crm-chip,
   .crm-pill {

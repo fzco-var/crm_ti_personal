@@ -8,6 +8,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
 import { createProject } from "@/features/projects/actions";
+import { can } from "@/features/auth/utils";
 import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
 import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
 import {
@@ -33,12 +34,15 @@ import {
   findProjectByName,
   getNextProjectCode,
 } from "@/features/projects/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 
 interface ProjectCreateFormProps {
   /** Todos los proyectos: el código siguiente y cuántos tiene un contacto. */
   projects: Project[];
   /** Todos los contactos; el selector ofrece los activos. */
   clients: Client[];
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /** El esquema del alta más el nombre repetido, contra la lista. */
@@ -60,6 +64,7 @@ function getClientCodes(
 export function ProjectCreateForm({
   projects,
   clients,
+  permissions,
 }: ProjectCreateFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
@@ -78,6 +83,7 @@ export function ProjectCreateForm({
       key={bfcacheId}
       projects={projects}
       clients={clients}
+      permissions={permissions}
       today={today}
     />
   );
@@ -86,6 +92,7 @@ export function ProjectCreateForm({
 function CreateForm({
   projects,
   clients,
+  permissions,
   today,
 }: ProjectCreateFormProps & { today: string }) {
   // Orientativo: el número real lo asigna la base al guardar.
@@ -194,6 +201,7 @@ function CreateForm({
             projects={projects}
             clients={clients}
             code={nextCode}
+            linkNewClient={can(permissions, "clientes.crear")}
             onChange={change}
           />
           <ProjectStatusFields values={values} onChange={change} />

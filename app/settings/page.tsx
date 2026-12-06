@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Breadcrumb } from "@/components/breadcrumb";
+import { getSessionPermissions } from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { SettingsForm } from "@/features/settings/components/settings-form";
 import { getSettings } from "@/features/settings/queries";
 
@@ -32,9 +34,15 @@ export default function SettingsPage() {
   );
 }
 
-/** Lee la base en cada petición, nunca al prerenderizar. */
+/**
+ * Lee la base en cada petición, nunca al prerenderizar. Regional y Seguridad
+ * solo se leen con `usuarios.ver`; sin él, solo hay Apariencia.
+ */
 async function SettingsData() {
   await connection();
-  const settings = await getSettings();
-  return <SettingsForm initialSettings={settings} />;
+  const permissions = await getSessionPermissions();
+  const settings = can(permissions, "usuarios.ver")
+    ? await getSettings()
+    : null;
+  return <SettingsForm initialSettings={settings} permissions={permissions} />;
 }

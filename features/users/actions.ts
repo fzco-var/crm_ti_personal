@@ -5,9 +5,21 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
+  ESCALATION_ROLE_ASSIGN_ERROR,
+  ESCALATION_USER_ERROR,
+  FORBIDDEN_ERROR,
+} from "@/features/auth/constants";
+import {
+  getRolePermissions,
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
+import {
   deleteUserSessions,
   requireActionSession,
 } from "@/features/auth/session";
+import { includesAll } from "@/features/auth/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import {
   USER_SELECT,
@@ -59,6 +71,33 @@ async function roleExists(roleId: string) {
     select: { id_rol: true },
   });
   return role !== null;
+}
+
+/** Los permisos del rol del usuario: `[]` sin rol o si ya no existe. */
+async function getUserRolePermissions(userId: string) {
+  const row = await db.users.findUnique({
+    where: { id_user: userId },
+    select: { id_rol: true },
+  });
+  return getRolePermissions(row?.id_rol ?? null);
+}
+
+/**
+ * Regla contra la escalada: solo se actúa sobre un usuario cuyos permisos
+ * están en los de la sesión. Devuelve el error, o `null` si se puede.
+ */
+async function checkTargetUser(
+  action: string,
+  mine: PermissionKey[],
+  userId: string,
+): Promise<{ ok: false; formError: string } | null> {
+  try {
+    if (includesAll(mine, await getUserRolePermissions(userId))) return null;
+    return { ok: false, formError: ESCALATION_USER_ERROR };
+  } catch (error) {
+    logError(action, error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
 }
 
 /**
@@ -147,6 +186,10 @@ export async function createUser(
   input: UserCreateValues,
 ): Promise<UserActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("usuarios.crear"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const schema = getCreateUserSchema(await getMinPasswordLength());
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
@@ -156,6 +199,9 @@ export async function createUser(
   try {
     if (!(await roleExists(values.roleId))) {
       return invalid({ roleId: "invalid" });
+    }
+    if (!includesAll(mine, await getRolePermissions(values.roleId))) {
+      return { ok: false, formError: ESCALATION_ROLE_ASSIGN_ERROR };
     }
     const created = await db.users.create({
       data: {
@@ -218,6 +264,10 @@ export async function setUserActive(
   active: boolean,
 ): Promise<UserActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsedId = userIdSchema.safeParse(id);
   const parsedActive = z.boolean().safeParse(active);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
@@ -226,6 +276,8 @@ export async function setUserActive(
     return { ok: false, formError: "No puedes desactivar tu propia cuenta." };
   }
   const userId = parsedId.data;
+  const rejected = await checkTargetUser("setUserActive", mine, userId);
+  if (rejected) return rejected;
   return updateFlags(
     "setUserActive",
     userId,
@@ -244,12 +296,18 @@ export async function setUserActive(
  */
 export async function resetTwoFactor(id: string): Promise<UserActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   const userId = parsedId.data;
   if (userId === session.userId) {
     return { ok: false, formError: "No puedes restablecer tu propia 2FA." };
   }
+  const rejected = await checkTargetUser("resetTwoFactor", mine, userId);
+  if (rejected) return rejected;
   return updateFlags(
     "resetTwoFactor",
     userId,
@@ -277,12 +335,18 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
  */
 export async function deleteUser(id: string): Promise<UserActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("usuarios.eliminar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsedId = userIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: USER_GONE };
   const userId = parsedId.data;
   if (userId === session.userId) {
     return { ok: false, formError: "No puedes eliminar tu propia cuenta." };
   }
+  const rejected = await checkTargetUser("deleteUser", mine, userId);
+  if (rejected) return rejected;
 
   try {
     await db.$transaction(async (tx) => {
@@ -327,6 +391,10 @@ export async function revokeUserSession(
   sessionId: string,
 ): Promise<UserSessionsResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsedUser = userIdSchema.safeParse(userId);
   const parsedSession = userIdSchema.safeParse(sessionId);
   if (!parsedUser.success) return { ok: false, formError: USER_GONE };
@@ -337,6 +405,12 @@ export async function revokeUserSession(
       formError: "No puedes cerrar la sesión que estás usando.",
     };
   }
+  const rejected = await checkTargetUser(
+    "revokeUserSession",
+    mine,
+    parsedUser.data,
+  );
+  if (rejected) return rejected;
 
   try {
     await db.session.deleteMany({
@@ -359,8 +433,18 @@ export async function revokeUserSessions(
   userId: string,
 ): Promise<UserSessionsResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsedUser = userIdSchema.safeParse(userId);
   if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+  const rejected = await checkTargetUser(
+    "revokeUserSessions",
+    mine,
+    parsedUser.data,
+  );
+  if (rejected) return rejected;
 
   try {
     await db.session.deleteMany({
@@ -388,6 +472,10 @@ export async function updateUser(
   input: UserUpdateValues,
 ): Promise<UserActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const schema = getUpdateUserSchema(await getMinPasswordLength());
   const parsed = schema.safeParse(input);
   if (!parsed.success) return invalid(getIssueCodes(parsed.error));
@@ -399,6 +487,10 @@ export async function updateUser(
       select: { id_rol: true },
     });
     if (!stored) return { ok: false, formError: USER_GONE };
+    // También si solo cambia la contraseña temporal.
+    if (!includesAll(mine, await getRolePermissions(stored.id_rol))) {
+      return { ok: false, formError: ESCALATION_USER_ERROR };
+    }
     if (id === session.userId && values.roleId !== (stored.id_rol ?? "")) {
       return {
         ok: false,
@@ -407,6 +499,9 @@ export async function updateUser(
     }
     if (!(await roleExists(values.roleId))) {
       return invalid({ roleId: "invalid" });
+    }
+    if (!includesAll(mine, await getRolePermissions(values.roleId))) {
+      return { ok: false, formError: ESCALATION_ROLE_ASSIGN_ERROR };
     }
 
     const row = await db.users.update({

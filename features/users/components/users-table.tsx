@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { PencilIcon, ResetIcon } from "@/components/icons";
+import { can, includesAll } from "@/features/auth/utils";
 import { RoleBadge } from "@/features/roles/components/role-badge";
-import type { Role } from "@/features/roles/types/role";
+import type { PermissionKey, Role } from "@/features/roles/types/role";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import type { User } from "@/features/users/types/user";
 import {
@@ -24,21 +25,28 @@ const COLUMNS = [
 
 /**
  * `today` sale de `useToday`: los días de la contraseña se calculan en el
- * navegador. `sessionUserId` marca la cuenta propia ("Tú").
+ * navegador. `sessionUserId` marca la cuenta propia ("Tú"). "Restablecer"
+ * exige `usuarios.editar` y que los permisos del rol del usuario estén en
+ * `permissions`.
  */
 export function UsersTable({
   users,
   roles,
   sessionUserId,
+  permissions,
   today,
   onResetPassword,
 }: {
   users: User[];
   roles: Role[];
   sessionUserId: string;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
   today: string;
   onResetPassword: (user: User) => void;
 }) {
+  const canEdit = can(permissions, "usuarios.editar");
+
   return (
     <div className="crm-table-wrap">
       <table className="crm-table min-w-[900px]">
@@ -60,16 +68,22 @@ export function UsersTable({
           </tr>
         </thead>
         <tbody>
-          {users.map((user) => (
-            <UserRow
-              key={user.id}
-              user={user}
-              role={getUserRole(roles, user)}
-              isCurrent={user.id === sessionUserId}
-              today={today}
-              onResetPassword={() => onResetPassword(user)}
-            />
-          ))}
+          {users.map((user) => {
+            const role = getUserRole(roles, user);
+            return (
+              <UserRow
+                key={user.id}
+                user={user}
+                role={role}
+                isCurrent={user.id === sessionUserId}
+                canManage={
+                  canEdit && includesAll(permissions, role?.permissions ?? [])
+                }
+                today={today}
+                onResetPassword={() => onResetPassword(user)}
+              />
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -80,12 +94,15 @@ function UserRow({
   user,
   role,
   isCurrent,
+  canManage,
   today,
   onResetPassword,
 }: {
   user: User;
   role: Role | undefined;
   isCurrent: boolean;
+  /** Sin él, la fila no tiene "Restablecer". */
+  canManage: boolean;
   today: string;
   onResetPassword: () => void;
 }) {
@@ -142,16 +159,18 @@ function UserRow({
                 : `Cambiada ${formatPasswordAge(daysSince(today, user.passwordChangedAt))}`}
             </span>
           </span>
-          <button
-            type="button"
-            className="crm-btn crm-btn-secondary crm-btn-sm ml-auto whitespace-nowrap"
-            aria-label={`Restablecer contraseña de ${name}`}
-            disabled={!user.active}
-            onClick={onResetPassword}
-          >
-            <ResetIcon />
-            Restablecer
-          </button>
+          {canManage && (
+            <button
+              type="button"
+              className="crm-btn crm-btn-secondary crm-btn-sm ml-auto whitespace-nowrap"
+              aria-label={`Restablecer contraseña de ${name}`}
+              disabled={!user.active}
+              onClick={onResetPassword}
+            >
+              <ResetIcon />
+              Restablecer
+            </button>
+          )}
         </span>
       </td>
       <td className="whitespace-nowrap">{role && <RoleBadge role={role} />}</td>

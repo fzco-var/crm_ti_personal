@@ -2,6 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { ClientEditForm } from "@/features/clients/components/client-edit-form";
 import {
   getClientById,
@@ -17,6 +23,8 @@ export async function generateMetadata({
 }: PageProps<"/clients/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
+  // Sin permiso no consulta el cliente: el título no revela si existe.
+  if (!(await hasPermission("clientes.ver"))) return { title: "Clientes" };
   return {
     title: (await getClientById(id))
       ? "Editar cliente"
@@ -50,11 +58,14 @@ async function ClientData({
 }: PageProps<"/clients/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "clientes.ver")) return <ForbiddenNotice />;
   const [client, clients, activity, tickets] = await Promise.all([
     getClientById(id),
     listClients(),
     listClientActivity(id),
-    listTicketsByClient(id),
+    // Sin `tickets.ver` no hay panel de tickets: no se leen.
+    can(permissions, "tickets.ver") ? listTicketsByClient(id) : [],
   ]);
   if (!client) notFound();
 
@@ -64,6 +75,7 @@ async function ClientData({
       clients={clients}
       activity={activity}
       tickets={tickets}
+      permissions={permissions}
       created={created === "1"}
     />
   );

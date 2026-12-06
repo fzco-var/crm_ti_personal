@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronDownIcon, MoreIcon, PencilIcon } from "@/components/icons";
 import type { Project } from "@/features/projects/types/project";
+import { TicketStatusBadge } from "@/features/tickets/components/ticket-status-badge";
 import { TicketStatusSelect } from "@/features/tickets/components/ticket-status-select";
 import { TICKET_STATUSES } from "@/features/tickets/constants";
 import type { Ticket, TicketStatus } from "@/features/tickets/types/ticket";
@@ -68,6 +69,10 @@ type RowProps = {
   getRequesterName: (ticket: Ticket) => string;
   getHoursAgo: (ticket: Ticket) => number;
   isPending: (ticket: Ticket) => boolean;
+  /** Con `tickets.editar`: el selector de estado; sin él, la etiqueta. */
+  canChangeStatus: boolean;
+  /** Con `proyectos.ver`: el proyecto enlaza a su edición. */
+  linkProjects: boolean;
   onStatusChange: (ticket: Ticket, status: TicketStatus) => void;
 };
 
@@ -87,6 +92,8 @@ export function TicketsTable({
   pendingIds,
   view,
   sort,
+  canChangeStatus,
+  linkProjects,
   onSortChange,
   onStatusChange,
 }: {
@@ -99,6 +106,8 @@ export function TicketsTable({
   pendingIds: ReadonlySet<string>;
   view: TicketsView;
   sort: TicketsSort;
+  canChangeStatus: boolean;
+  linkProjects: boolean;
   onSortChange: (sort: TicketsSort) => void;
   onStatusChange: (ticket: Ticket, status: TicketStatus) => void;
 }) {
@@ -114,6 +123,8 @@ export function TicketsTable({
     getHoursAgo: (ticket) =>
       updatedIds.has(ticket.id) ? 0 : getHoursSince(ticket.updatedAt),
     isPending: (ticket) => pendingIds.has(ticket.id),
+    canChangeStatus,
+    linkProjects,
     onStatusChange,
   };
 
@@ -227,12 +238,16 @@ function ProjectGroup({
                 <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-xs font-medium text-ink-inverse">
                   {project.code}
                 </span>
-                <Link
-                  href={`/projects/${project.id}`}
-                  className="font-bold text-ink underline-offset-[3px] hover:underline"
-                >
-                  {project.name}
-                </Link>
+                {rowProps.linkProjects ? (
+                  <Link
+                    href={`/projects/${project.id}`}
+                    className="font-bold text-ink underline-offset-[3px] hover:underline"
+                  >
+                    {project.name}
+                  </Link>
+                ) : (
+                  <span className="font-bold text-ink">{project.name}</span>
+                )}
               </>
             ) : (
               <span className="font-bold text-ink-soft">Sin proyecto</span>
@@ -257,6 +272,8 @@ function TicketRow({
   getRequesterName,
   getHoursAgo,
   isPending,
+  canChangeStatus,
+  linkProjects,
   onStatusChange,
 }: RowProps & { ticket: Ticket }) {
   const project = getProject(ticket);
@@ -292,24 +309,32 @@ function TicketRow({
             <span className="flex-none rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-xs font-medium text-ink-soft">
               {project.code}
             </span>
-            <Link
-              href={`/projects/${project.id}`}
-              className="text-ink underline-offset-[3px] hover:underline"
-            >
-              {project.name}
-            </Link>
+            {linkProjects ? (
+              <Link
+                href={`/projects/${project.id}`}
+                className="text-ink underline-offset-[3px] hover:underline"
+              >
+                {project.name}
+              </Link>
+            ) : (
+              <span className="text-ink">{project.name}</span>
+            )}
           </span>
         ) : (
           <span className="text-ink-muted">Sin proyecto</span>
         )}
       </td>
       <td className="py-1.5 whitespace-nowrap">
-        <TicketStatusSelect
-          code={ticket.code}
-          status={ticket.status}
-          disabled={isPending(ticket)}
-          onChange={(status) => onStatusChange(ticket, status)}
-        />
+        {canChangeStatus ? (
+          <TicketStatusSelect
+            code={ticket.code}
+            status={ticket.status}
+            disabled={isPending(ticket)}
+            onChange={(status) => onStatusChange(ticket, status)}
+          />
+        ) : (
+          <TicketStatusBadge status={ticket.status} />
+        )}
       </td>
       <td className="py-2 pr-5 pl-2">
         <span className="flex justify-end gap-1">

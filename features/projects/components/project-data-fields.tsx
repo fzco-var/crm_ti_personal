@@ -42,6 +42,8 @@ interface ProjectDataFieldsProps {
   code?: string;
   /** Valores guardados. Solo en la edición: marca los cambios. */
   original?: ProjectFormValues;
+  /** Solo en el alta, con `clientes.crear`: "¿No está? Crear un cliente nuevo". */
+  linkNewClient?: boolean;
   disabled?: boolean;
 }
 
@@ -54,6 +56,7 @@ export function ProjectDataFields({
   clients,
   code,
   original,
+  linkNewClient = false,
   disabled,
 }: ProjectDataFieldsProps) {
   const id = useId();
@@ -96,6 +99,7 @@ export function ProjectDataFields({
         clients={clients}
         error={errors.clientId}
         original={original}
+        linkNewClient={linkNewClient}
         disabled={disabled}
         onChange={(clientId) => onChange({ clientId })}
       />
@@ -144,6 +148,7 @@ function ClientField({
   clients,
   error,
   original,
+  linkNewClient,
   disabled,
   onChange,
 }: {
@@ -152,6 +157,7 @@ function ClientField({
   clients: Client[];
   error?: string;
   original?: ProjectFormValues;
+  linkNewClient: boolean;
   disabled?: boolean;
   onChange: (clientId: string) => void;
 }) {
@@ -216,7 +222,7 @@ function ClientField({
           {hint}
         </span>
       )}
-      {!original && (
+      {!original && linkNewClient && (
         <Link
           href="/clients/new"
           className="crm-link self-start text-compact font-bold"
