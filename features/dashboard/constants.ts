@@ -2,6 +2,7 @@ import type {
   AttentionKind,
   RenewalRange,
 } from "@/features/dashboard/types/dashboard";
+import type { PermissionKey } from "@/features/roles/types/role";
 
 // Avisos visibles en "Necesita tu atención".
 export const ATTENTION_LIMIT = 6;
@@ -32,9 +33,31 @@ export const QUICK_ACTIONS: {
   label: string;
   href: string;
   primary: boolean;
+  /** Sin él, el botón no se muestra. */
+  permission: PermissionKey;
 }[] = [
-  { label: "Ticket", href: "/tickets/new", primary: true },
-  { label: "Proyecto", href: "/projects/new", primary: false },
-  { label: "Cliente", href: "/clients/new", primary: false },
-  { label: "Servicio", href: "/services/new", primary: false },
+  {
+    label: "Ticket",
+    href: "/tickets/new",
+    primary: true,
+    permission: "tickets.crear",
+  },
+  {
+    label: "Proyecto",
+    href: "/projects/new",
+    primary: false,
+    permission: "proyectos.crear",
+  },
+  {
+    label: "Cliente",
+    href: "/clients/new",
+    primary: false,
+    permission: "clientes.crear",
+  },
+  {
+    label: "Servicio",
+    href: "/services/new",
+    primary: false,
+    permission: "servicios.crear",
+  },
 ];
