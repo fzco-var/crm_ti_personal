@@ -1,6 +1,6 @@
 # SPEC 25 — Permisos por rol
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 12, SPEC 13, SPEC 14, SPEC 21, SPEC 23
 > **Fecha:** 2026-12-06
 > **Objetivo:** Que cada pantalla, cada Server Action y el menú del CRM apliquen los permisos del rol del usuario de la sesión, sin que nadie pueda dar ni usar permisos que no tiene.
@@ -250,30 +250,30 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] Cada acción exportada de los siete archivos de acciones de dominio llama a `hasPermission` justo después de `await requireActionSession()`, con el permiso de la tabla.
-- [ ] Con Martín Vidal (Administrador), el menú, las pantallas y las acciones funcionan igual que antes de este spec.
-- [ ] Con Valentina (Solo lectura), el menú muestra Dashboard, Clientes, Servicios, Tickets, Proyectos, Usuarios, Roles y permisos y Ajustes, y ninguna pantalla muestra "Nuevo …", "Guardar cambios" ni "Eliminar".
-- [ ] Con Valentina, `/clients/new` muestra "No tienes permiso para ver esta sección." y "Ir al dashboard" lleva a `/dashboard`.
-- [ ] Con Valentina, `/clients/[id]` muestra los campos deshabilitados y "Solo lectura: tu rol no permite editar.".
-- [ ] Con Valentina, `updateUser` sobre Martín Vidal con `temporaryPassword`, llamado desde DevTools, responde "No tienes permiso para hacer esto." y `users.password` no cambia.
-- [ ] Con Valentina, `resetTwoFactor`, `createUser`, `deleteUser`, `updateRole` y `updateSettings` llamados desde DevTools no escriben nada.
-- [ ] Con Camila (Técnico), el menú no muestra Usuarios ni Roles y permisos, y `/users` muestra la página de aviso.
-- [ ] Con un usuario Soporte externo (sin `clientes.ver`), `/tickets/new` guarda un ticket con contacto, y `/tickets/[id]` muestra ese contacto como texto, sin enlace a `/clients/[id]`.
-- [ ] Con un rol sin `tickets.ver`, `/clients/[id]` no muestra el panel de tickets.
-- [ ] Con un rol de prueba con los 6 permisos `ver` más `usuarios.crear` y `usuarios.editar`, `/users/[id]` de Martín Vidal es de solo lectura con "Este usuario tiene permisos que tú no tienes: no puedes cambiarlo.", y `updateUser` desde DevTools responde `ESCALATION_USER_ERROR`.
-- [ ] Con ese rol, el selector de rol de `/users/new` ofrece Solo lectura y no ofrece Administrador ni Técnico, y `createUser` con su UUID desde DevTools responde `ESCALATION_ROLE_ASSIGN_ERROR`.
-- [ ] Con ese rol, `/roles/[id]` del propio rol es de solo lectura con "Es tu rol: no puedes cambiarlo.", y `updateRole` sobre él desde DevTools responde `OWN_ROLE_ERROR`.
-- [ ] Con ese rol, en `/roles/new` las casillas de los permisos que no tiene están `disabled`, y `createRole` con `clientes.eliminar` desde DevTools responde `ESCALATION_ROLE_ERROR`.
-- [ ] Con ese rol, `updateUser` sobre un usuario Solo lectura funciona.
-- [ ] Un usuario "Sin rol" ve en el menú solo Dashboard y Ajustes. En `/dashboard` lee "Tu rol no tiene permisos para ver los datos del dashboard." y en `/settings` solo ve Apariencia, que puede guardar.
-- [ ] Con Camila, `/dashboard` muestra los bloques de servicios, tickets y proyectos. Con el usuario Soporte externo (sin `proyectos.ver`), no muestra el KPI de proyectos ni "Proyectos activos".
-- [ ] Quitarle `clientes.ver` al rol Técnico en `/roles/[id]` oculta Clientes del menú de Camila en su siguiente carga completa, y `/clients` le muestra la página de aviso en la siguiente petición.
-- [ ] Mientras carga, el menú muestra solo Dashboard.
-- [ ] Bajo la matriz de permisos se lee "Exportar y Reportes todavía no tienen funciones en el CRM.".
-- [ ] Con Playwright, la página de aviso, una edición de solo lectura y el menú filtrado no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] Cada acción exportada de los siete archivos de acciones de dominio llama a `hasPermission` justo después de `await requireActionSession()`, con el permiso de la tabla.
+- [x] Con Martín Vidal (Administrador), el menú, las pantallas y las acciones funcionan igual que antes de este spec.
+- [x] Con Valentina (Solo lectura), el menú muestra Dashboard, Clientes, Servicios, Tickets, Proyectos, Usuarios, Roles y permisos y Ajustes, y ninguna pantalla muestra "Nuevo …", "Guardar cambios" ni "Eliminar", salvo "Guardar cambios" en `/settings`, que solo guarda Apariencia.
+- [x] Con Valentina, `/clients/new` muestra "No tienes permiso para ver esta sección." y "Ir al dashboard" lleva a `/dashboard`.
+- [x] Con Valentina, `/clients/[id]` muestra los campos deshabilitados y "Solo lectura: tu rol no permite editar.".
+- [x] Con Valentina, `updateUser` sobre Martín Vidal con `temporaryPassword`, llamado desde DevTools, responde "No tienes permiso para hacer esto." y `users.password` no cambia.
+- [x] Con Valentina, `resetTwoFactor`, `createUser`, `deleteUser`, `updateRole` y `updateSettings` llamados desde DevTools no escriben nada.
+- [x] Con Camila (Técnico), el menú no muestra Usuarios ni Roles y permisos, y `/users` muestra la página de aviso.
+- [x] Con un usuario Soporte externo (sin `clientes.ver`), `/tickets/new` guarda un ticket con contacto, y `/tickets/[id]` muestra ese contacto como texto, sin enlace a `/clients/[id]`.
+- [x] Con un rol sin `tickets.ver`, `/clients/[id]` no muestra el panel de tickets.
+- [x] Con un rol de prueba con los 6 permisos `ver` más `usuarios.crear` y `usuarios.editar`, `/users/[id]` de Martín Vidal es de solo lectura con "Este usuario tiene permisos que tú no tienes: no puedes cambiarlo.", y `updateUser` desde DevTools responde `ESCALATION_USER_ERROR`.
+- [x] Con ese rol, el selector de rol de `/users/new` ofrece Solo lectura y no ofrece Administrador ni Técnico, y `createUser` con su UUID desde DevTools responde `ESCALATION_ROLE_ASSIGN_ERROR`.
+- [x] Con ese rol, `/roles/[id]` del propio rol es de solo lectura con "Es tu rol: no puedes cambiarlo.", y `updateRole` sobre él desde DevTools responde `OWN_ROLE_ERROR`.
+- [x] Con ese rol, en `/roles/new` las casillas de los permisos que no tiene están `disabled`, y `createRole` con `clientes.eliminar` desde DevTools responde `ESCALATION_ROLE_ERROR`.
+- [x] Con ese rol, `updateUser` sobre un usuario Solo lectura funciona.
+- [x] Un usuario "Sin rol" ve en el menú solo Dashboard y Ajustes. En `/dashboard` lee "Tu rol no tiene permisos para ver los datos del dashboard." y en `/settings` solo ve Apariencia, que puede guardar.
+- [x] Con Camila, `/dashboard` muestra los bloques de servicios, tickets y proyectos. Con el usuario Soporte externo (sin `proyectos.ver`), no muestra el KPI de proyectos ni "Proyectos activos".
+- [x] Quitarle `clientes.ver` al rol Técnico en `/roles/[id]` oculta Clientes del menú de Camila en su siguiente carga completa, y `/clients` le muestra la página de aviso en la siguiente petición.
+- [x] Mientras carga, el menú muestra solo Dashboard.
+- [x] Bajo la matriz de permisos se lee "Exportar y Reportes todavía no tienen funciones en el CRM.".
+- [x] Con Playwright, la página de aviso, una edición de solo lectura y el menú filtrado no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
