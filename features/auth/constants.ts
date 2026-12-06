@@ -37,3 +37,13 @@ export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 export const LOGIN_STEPS = ["Cuenta", "Contraseña", "Código"] as const;
 
 export const DEMO_HINT = "Datos de ejemplo: contraseña crm-demo-2026";
+
+// Permisos por rol: respuestas de las Server Actions.
+export const FORBIDDEN_ERROR = "No tienes permiso para hacer esto.";
+export const ESCALATION_USER_ERROR =
+  "No puedes cambiar a un usuario con permisos que tú no tienes.";
+export const ESCALATION_ROLE_ASSIGN_ERROR =
+  "No puedes asignar un rol con permisos que tú no tienes.";
+export const ESCALATION_ROLE_ERROR =
+  "No puedes dar ni cambiar permisos que tú no tienes.";
+export const OWN_ROLE_ERROR = "No puedes cambiar tu propio rol.";

@@ -4,9 +4,23 @@ import type {
   NextLoginStep,
   TrustedDevices,
 } from "@/features/auth/types/auth";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { getFullName } from "@/features/users/utils";
 
 const DAY_MS = 24 * 60 * 60_000;
+
+// ── Permisos ────────────────────────────────────────────────────
+
+/** Para los componentes: ¿la lista incluye el permiso? */
+export function can(permissions: PermissionKey[], key: PermissionKey) {
+  return permissions.includes(key);
+}
+
+/** ¿Están todos los permisos de `target` en `mine`? (regla de subconjunto) */
+export function includesAll(mine: PermissionKey[], target: PermissionKey[]) {
+  const own = new Set(mine);
+  return target.every((key) => own.has(key));
+}
 
 // ── Cuenta ────────────────────────────────────────────────────────────────
 
