@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ForbiddenNotice } from "@/components/forbidden-notice";
-import { getSessionPermissions } from "@/features/auth/permissions";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
 import { can } from "@/features/auth/utils";
 import { ClientEditForm } from "@/features/clients/components/client-edit-form";
 import {
@@ -20,6 +23,8 @@ export async function generateMetadata({
 }: PageProps<"/clients/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
+  // Sin permiso no consulta el cliente: el título no revela si existe.
+  if (!(await hasPermission("clientes.ver"))) return { title: "Clientes" };
   return {
     title: (await getClientById(id))
       ? "Editar cliente"

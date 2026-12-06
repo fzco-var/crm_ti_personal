@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ForbiddenNotice } from "@/components/forbidden-notice";
-import { getSessionPermissions } from "@/features/auth/permissions";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
 import { getSessionUserId } from "@/features/auth/session";
 import { can } from "@/features/auth/utils";
 import { RoleEditForm } from "@/features/roles/components/role-edit-form";
@@ -17,6 +20,10 @@ export async function generateMetadata({
 }: PageProps<"/roles/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
+  // Sin permiso no consulta el rol: el título no revela si existe.
+  if (!(await hasPermission("usuarios.ver"))) {
+    return { title: "Roles y permisos" };
+  }
   return {
     title: (await getRoleById(id)) ? "Editar rol" : "Rol no encontrado",
   };

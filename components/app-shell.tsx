@@ -69,15 +69,65 @@ const NAV_GROUPS = [
   },
 ] as const;
 
-type NavItemId = (typeof NAV_GROUPS)[number]["items"][number]["id"];
+export type NavItemId = (typeof NAV_GROUPS)[number]["items"][number]["id"];
+
+/** `"account"` en `/account`: marca la tarjeta del usuario y ningún elemento. */
+export type ActiveNavItem = NavItemId | "account";
+
+/**
+ * Los elementos del menú que están en `allowed`, en su orden. Un grupo sin
+ * elementos no muestra su título.
+ */
+export function NavMenu({
+  active,
+  allowed,
+}: {
+  active: ActiveNavItem;
+  allowed: NavItemId[];
+}) {
+  return NAV_GROUPS.map((group) => {
+    const items = group.items.filter(({ id }) => allowed.includes(id));
+    if (items.length === 0) return null;
+    return (
+      <div key={group.label} className="crm-nav-group">
+        <span className="crm-nav-label">{group.label}</span>
+        {items.map(({ id, label, Icon, ...item }) =>
+          "href" in item ? (
+            <Link
+              key={id}
+              href={item.href}
+              className="crm-nav-item"
+              aria-current={id === active ? "page" : undefined}
+            >
+              <Icon />
+              {label}
+            </Link>
+          ) : (
+            <a
+              key={id}
+              role="link"
+              aria-disabled="true"
+              className="crm-nav-item"
+            >
+              <Icon />
+              {label}
+            </a>
+          ),
+        )}
+      </div>
+    );
+  });
+}
 
 export function AppShell({
   active,
+  nav,
   account,
   children,
 }: {
-  /** `"account"` en `/account`: marca la tarjeta del usuario y ningún elemento. */
-  active: NavItemId | "account";
+  active: ActiveNavItem;
+  /** Los elementos del menú; normalmente `<NavMenu>` filtrado por permisos. */
+  nav: ReactNode;
   /** Nombre y rol del usuario de la sesión, sobre "Cerrar sesión"; enlaza a `/account`. */
   account: ReactNode;
   children: ReactNode;
@@ -92,34 +142,7 @@ export function AppShell({
           CRM TI
         </span>
 
-        {NAV_GROUPS.map((group) => (
-          <div key={group.label} className="crm-nav-group">
-            <span className="crm-nav-label">{group.label}</span>
-            {group.items.map(({ id, label, Icon, ...item }) =>
-              "href" in item ? (
-                <Link
-                  key={id}
-                  href={item.href}
-                  className="crm-nav-item"
-                  aria-current={id === active ? "page" : undefined}
-                >
-                  <Icon />
-                  {label}
-                </Link>
-              ) : (
-                <a
-                  key={id}
-                  role="link"
-                  aria-disabled="true"
-                  className="crm-nav-item"
-                >
-                  <Icon />
-                  {label}
-                </a>
-              ),
-            )}
-          </div>
-        ))}
+        {nav}
 
         <div className="mt-auto flex flex-col gap-2 rounded-control border border-line bg-surface p-2.5">
           <Link

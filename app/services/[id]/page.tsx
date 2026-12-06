@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ForbiddenNotice } from "@/components/forbidden-notice";
-import { getSessionPermissions } from "@/features/auth/permissions";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
 import { can } from "@/features/auth/utils";
 import { listClients } from "@/features/clients/queries";
 import { listProjects } from "@/features/projects/queries";
@@ -21,6 +24,8 @@ export async function generateMetadata({
 }: PageProps<"/services/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
+  // Sin permiso no consulta el servicio: el título no revela si existe.
+  if (!(await hasPermission("servicios.ver"))) return { title: "Servicios" };
   return {
     title: (await getServiceById(id))
       ? "Editar servicio"

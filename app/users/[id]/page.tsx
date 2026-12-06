@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ForbiddenNotice } from "@/components/forbidden-notice";
-import { getSessionPermissions } from "@/features/auth/permissions";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
 import { getSessionUserId } from "@/features/auth/session";
 import { can } from "@/features/auth/utils";
 import { listRoles } from "@/features/roles/queries";
@@ -18,6 +21,8 @@ export async function generateMetadata({
 }: PageProps<"/users/[id]">): Promise<Metadata> {
   const { id } = await params;
   await connection();
+  // Sin permiso no consulta el usuario: el título no revela si existe.
+  if (!(await hasPermission("usuarios.ver"))) return { title: "Usuarios" };
   return {
     title: (await getUserById(id)) ? "Editar usuario" : "Usuario no encontrado",
   };
