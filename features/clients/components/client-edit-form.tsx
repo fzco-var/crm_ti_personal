@@ -6,6 +6,8 @@ import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, MailIcon, PhoneIcon } from "@/components/icons";
+import { READ_ONLY_TEXT } from "@/features/auth/constants";
+import { can } from "@/features/auth/utils";
 import {
   archiveClient,
   deleteClient,
@@ -120,7 +122,10 @@ function EditForm({
   activity,
   tickets,
   created = false,
+  permissions,
 }: ClientEditFormProps) {
+  const canEdit = can(permissions, "clientes.editar");
+  const canSeeTickets = can(permissions, "tickets.ver");
   const [values, setValues] = useState(() => toFormValues(client));
   // Lo guardado: la referencia de los cambios. Pasa a ser el cliente que
   // devuelve `updateClient`.
@@ -255,11 +260,14 @@ function EditForm({
         initials={getInitials(values.firstName, values.lastName)}
         since={formatSince(client.createdAt)}
         archived={archived}
+        canEdit={canEdit}
         canSave={changes.length > 0 && !deleted && !pending}
         pending={pending}
       />
 
-      {changes.length > 0 && (
+      {!canEdit && <Alert variant="neutral">{READ_ONLY_TEXT}</Alert>}
+
+      {canEdit && changes.length > 0 && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-3 rounded-control border border-line-strong bg-surface px-4 py-3 text-sm"
@@ -328,7 +336,7 @@ function EditForm({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <fieldset
             role="presentation"
-            disabled={deleted}
+            disabled={deleted || !canEdit}
             className="flex min-w-0 flex-col gap-6"
           >
             <ContactFields {...fieldsProps} />
@@ -337,9 +345,11 @@ function EditForm({
             <NotesField {...fieldsProps} />
           </fieldset>
           <ClientDangerZone
-            ticketCount={tickets.length}
+            ticketCount={canSeeTickets ? tickets.length : null}
             archived={archived}
             disabled={deleted}
+            canArchive={canEdit}
+            canDelete={can(permissions, "clientes.eliminar")}
             archivePending={archivePending}
             deletePending={deletePending}
             onToggleArchived={toggleArchived}
@@ -353,6 +363,8 @@ function EditForm({
           tickets={tickets}
           company={original.company}
           deleted={deleted}
+          showTickets={canSeeTickets}
+          canCreateTicket={can(permissions, "tickets.crear")}
         />
       </div>
     </form>
@@ -364,6 +376,7 @@ function EditHeader({
   initials,
   since,
   archived,
+  canEdit,
   canSave,
   pending,
 }: {
@@ -371,6 +384,8 @@ function EditHeader({
   initials: string;
   since: string;
   archived: boolean;
+  /** Sin `clientes.editar` no hay "Guardar cambios". */
+  canEdit: boolean;
   canSave: boolean;
   pending: boolean;
 }) {
@@ -421,14 +436,16 @@ function EditHeader({
             <MailIcon />
             Correo
           </a>
-          <button
-            type="submit"
-            className="crm-btn crm-btn-primary"
-            disabled={!canSave}
-          >
-            <CheckIcon />
-            {pending ? "Guardando…" : "Guardar cambios"}
-          </button>
+          {canEdit && (
+            <button
+              type="submit"
+              className="crm-btn crm-btn-primary"
+              disabled={!canSave}
+            >
+              <CheckIcon />
+              {pending ? "Guardando…" : "Guardar cambios"}
+            </button>
+          )}
         </div>
       </div>
     </div>

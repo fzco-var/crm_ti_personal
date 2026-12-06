@@ -66,7 +66,8 @@ async function ProjectData({
     listProjects(),
     listClients(),
     listProjectActivity(id),
-    listTicketsByProject(id),
+    // Sin `tickets.ver` no hay panel de tickets: no se leen.
+    can(permissions, "tickets.ver") ? listTicketsByProject(id) : [],
   ]);
   if (!project) notFound();
 

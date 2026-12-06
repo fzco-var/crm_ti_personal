@@ -2,31 +2,38 @@
 
 import { useId, useState, type ReactNode } from "react";
 
-function getConfirmText(ticketCount: number) {
+/** Sin `ticketCount` (el rol no ve los tickets), no habla de ellos. */
+function getConfirmText(ticketCount: number | null) {
   const tickets =
     ticketCount === 1
       ? " Su ticket quedará a nombre de «contacto eliminado»."
       : ` Sus ${ticketCount} tickets quedarán a nombre de «contacto eliminado».`;
-  return `¿Seguro? Se borra para siempre.${ticketCount > 0 ? tickets : ""}`;
+  return `¿Seguro? Se borra para siempre.${ticketCount ? tickets : ""}`;
 }
 
 /**
  * `archivePending` y `deletePending` deshabilitan su botón mientras el
  * servidor responde. Si la eliminación falla, la confirmación sigue abierta
- * para reintentar.
+ * para reintentar. `canArchive` y `canDelete` muestran cada fila; sin
+ * ninguna, no hay zona de peligro.
  */
 export function ClientDangerZone({
   ticketCount,
   archived,
   disabled,
+  canArchive,
+  canDelete,
   archivePending = false,
   deletePending = false,
   onToggleArchived,
   onDelete,
 }: {
-  ticketCount: number;
+  /** `null` si el rol no tiene `tickets.ver`. */
+  ticketCount: number | null;
   archived: boolean;
   disabled: boolean;
+  canArchive: boolean;
+  canDelete: boolean;
   archivePending?: boolean;
   deletePending?: boolean;
   onToggleArchived: () => void;
@@ -40,6 +47,8 @@ export function ClientDangerZone({
     else setConfirming(true);
   }
 
+  if (!canArchive && !canDelete) return null;
+
   return (
     <section
       aria-labelledby={headingId}
@@ -48,55 +57,59 @@ export function ClientDangerZone({
       <h2 id={headingId} className="crm-heading px-7 py-5 text-tone-red-fg">
         Zona de peligro
       </h2>
-      <DangerRow
-        title={archived ? "Restaurar contacto" : "Archivar contacto"}
-        text={
-          archived
-            ? "Está archivado: no aparece en el listado ni en las búsquedas. Restáuralo para volver a verlo."
-            : "Lo oculta del listado sin borrar su historial. Útil si ya no trabaja en la empresa."
-        }
-      >
-        <button
-          type="button"
-          className="crm-btn crm-btn-md crm-btn-danger"
-          disabled={disabled || archivePending || deletePending}
-          onClick={onToggleArchived}
+      {canArchive && (
+        <DangerRow
+          title={archived ? "Restaurar contacto" : "Archivar contacto"}
+          text={
+            archived
+              ? "Está archivado: no aparece en el listado ni en las búsquedas. Restáuralo para volver a verlo."
+              : "Lo oculta del listado sin borrar su historial. Útil si ya no trabaja en la empresa."
+          }
         >
-          {archived ? "Restaurar" : "Archivar"}
-        </button>
-      </DangerRow>
-      <DangerRow
-        title="Eliminar contacto"
-        text={
-          confirming
-            ? getConfirmText(ticketCount)
-            : "Borra el contacto para siempre. Si solo dejó la empresa, mejor archívalo."
-        }
-      >
-        {confirming && !disabled && (
           <button
             type="button"
-            className="crm-btn crm-btn-md crm-btn-secondary"
-            disabled={deletePending}
-            onClick={() => setConfirming(false)}
+            className="crm-btn crm-btn-md crm-btn-danger"
+            disabled={disabled || archivePending || deletePending}
+            onClick={onToggleArchived}
           >
-            Cancelar
+            {archived ? "Restaurar" : "Archivar"}
           </button>
-        )}
-        <button
-          key="delete"
-          type="button"
-          className="crm-btn crm-btn-md crm-btn-danger-solid"
-          disabled={disabled || deletePending || archivePending}
-          onClick={handleDelete}
+        </DangerRow>
+      )}
+      {canDelete && (
+        <DangerRow
+          title="Eliminar contacto"
+          text={
+            confirming
+              ? getConfirmText(ticketCount)
+              : "Borra el contacto para siempre. Si solo dejó la empresa, mejor archívalo."
+          }
         >
-          {deletePending
-            ? "Eliminando…"
-            : confirming && !disabled
-              ? "Sí, eliminar definitivamente"
-              : "Eliminar…"}
-        </button>
-      </DangerRow>
+          {confirming && !disabled && (
+            <button
+              type="button"
+              className="crm-btn crm-btn-md crm-btn-secondary"
+              disabled={deletePending}
+              onClick={() => setConfirming(false)}
+            >
+              Cancelar
+            </button>
+          )}
+          <button
+            key="delete"
+            type="button"
+            className="crm-btn crm-btn-md crm-btn-danger-solid"
+            disabled={disabled || deletePending || archivePending}
+            onClick={handleDelete}
+          >
+            {deletePending
+              ? "Eliminando…"
+              : confirming && !disabled
+                ? "Sí, eliminar definitivamente"
+                : "Eliminar…"}
+          </button>
+        </DangerRow>
+      )}
     </section>
   );
 }

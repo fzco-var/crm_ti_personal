@@ -14,6 +14,7 @@ import {
   ClientsTable,
   type ClientsSort,
 } from "@/features/clients/components/clients-table";
+import { can } from "@/features/auth/utils";
 import { CLIENT_ROLES } from "@/features/clients/constants";
 import type { Client, ClientRole } from "@/features/clients/types/client";
 import { formatPhone } from "@/features/clients/utils";
@@ -65,8 +66,10 @@ function isArchived({ archivedAt }: Client) {
  */
 export function ClientsList({
   clients,
+  permissions,
 }: {
   clients: Client[];
+  /** Los permisos del usuario de la sesión. */
   permissions: PermissionKey[];
 }) {
   const [search, setSearch] = useState("");
@@ -116,10 +119,12 @@ export function ClientsList({
             <DownloadIcon />
             Exportar CSV
           </button>
-          <Link href="/clients/new" className="crm-btn crm-btn-primary">
-            <PlusIcon />
-            Nuevo cliente
-          </Link>
+          {can(permissions, "clientes.crear") && (
+            <Link href="/clients/new" className="crm-btn crm-btn-primary">
+              <PlusIcon />
+              Nuevo cliente
+            </Link>
+          )}
         </div>
       </div>
 

@@ -8,6 +8,8 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon, WarningIcon } from "@/components/icons";
 import { TONE_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
+import { READ_ONLY_TEXT } from "@/features/auth/constants";
+import { can } from "@/features/auth/utils";
 import {
   archiveProject,
   deleteProject,
@@ -160,8 +162,11 @@ function EditForm({
   activity,
   tickets,
   created = false,
+  permissions,
   today,
 }: ProjectEditFormProps & { today: string }) {
+  const canEdit = can(permissions, "proyectos.editar");
+  const canSeeTickets = can(permissions, "tickets.ver");
   const [original, setOriginal] = useState(() => toProjectFormValues(project));
   const [values, setValues] = useState(original);
   const [reason, setReason] = useState("");
@@ -187,6 +192,8 @@ function EditForm({
   );
   const isValid = !hasProjectFieldErrors(codes);
   const pending = values.milestones.filter(({ done }) => !done).length;
+  // Los campos no se editan tras eliminar ni sin `proyectos.editar`.
+  const locked = deleted || !canEdit;
 
   function change(patch: Partial<ProjectFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
@@ -323,19 +330,23 @@ function EditForm({
             <Link href="/projects" className="crm-btn crm-btn-secondary">
               Volver
             </Link>
-            <button
-              type="submit"
-              className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || deleted || saving}
-            >
-              <CheckIcon />
-              {saving ? "Guardando…" : "Guardar cambios"}
-            </button>
+            {canEdit && (
+              <button
+                type="submit"
+                className="crm-btn crm-btn-primary"
+                disabled={changes.length === 0 || deleted || saving}
+              >
+                <CheckIcon />
+                {saving ? "Guardando…" : "Guardar cambios"}
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {changes.length > 0 && (
+      {!canEdit && <Alert variant="neutral">{READ_ONLY_TEXT}</Alert>}
+
+      {canEdit && changes.length > 0 && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-3 rounded-control border border-line-strong bg-surface px-4 py-3 text-sm"
@@ -401,63 +412,71 @@ function EditForm({
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
-          <ProjectDataFields
-            values={values}
-            projects={projects}
-            clients={clients}
-            errors={errors}
-            original={original}
-            disabled={deleted}
-            onChange={change}
-          />
-          <ProjectStatusFields
-            values={values}
-            original={original}
-            disabled={deleted}
-            onChange={change}
-            notice={
-              values.status === "Completado" &&
-              pending > 0 && (
-                <PendingNotice
-                  pending={pending}
-                  disabled={deleted}
-                  onCompleteAll={() =>
-                    change({
-                      milestones: values.milestones.map((milestone) => ({
-                        ...milestone,
-                        done: true,
-                      })),
-                    })
-                  }
-                />
-              )
-            }
-          />
-          <ProjectDateFields
-            values={values}
-            errors={errors}
-            today={today}
-            original={original}
-            reason={reason}
-            onReasonChange={setReason}
-            disabled={deleted}
-            onChange={change}
-          />
-          <ProjectMilestones
-            milestones={values.milestones}
-            startDate={values.startDate}
-            endDate={values.endDate}
-            today={today}
-            errors={errors.milestoneErrors}
-            error={errors.milestones}
-            original={original.milestones}
-            disabled={deleted}
-            onChange={(milestones) => change({ milestones })}
-          />
+          <fieldset
+            role="presentation"
+            disabled={locked}
+            className="flex min-w-0 flex-col gap-6"
+          >
+            <ProjectDataFields
+              values={values}
+              projects={projects}
+              clients={clients}
+              errors={errors}
+              original={original}
+              disabled={locked}
+              onChange={change}
+            />
+            <ProjectStatusFields
+              values={values}
+              original={original}
+              disabled={locked}
+              onChange={change}
+              notice={
+                values.status === "Completado" &&
+                pending > 0 && (
+                  <PendingNotice
+                    pending={pending}
+                    disabled={locked}
+                    onCompleteAll={() =>
+                      change({
+                        milestones: values.milestones.map((milestone) => ({
+                          ...milestone,
+                          done: true,
+                        })),
+                      })
+                    }
+                  />
+                )
+              }
+            />
+            <ProjectDateFields
+              values={values}
+              errors={errors}
+              today={today}
+              original={original}
+              reason={reason}
+              onReasonChange={setReason}
+              disabled={locked}
+              onChange={change}
+            />
+            <ProjectMilestones
+              milestones={values.milestones}
+              startDate={values.startDate}
+              endDate={values.endDate}
+              today={today}
+              errors={errors.milestoneErrors}
+              error={errors.milestones}
+              original={original.milestones}
+              disabled={locked}
+              onChange={(milestones) => change({ milestones })}
+            />
+          </fieldset>
           <ProjectDangerZone
             archived={archived}
-            ticketCount={tickets.length}
+            ticketCount={canSeeTickets ? tickets.length : null}
             disabled={deleted}
+            canArchive={canEdit}
+            canDelete={can(permissions, "proyectos.eliminar")}
             archivePending={archivePending}
             deletePending={deletePending}
             onToggleArchive={toggleArchive}
@@ -470,6 +489,7 @@ function EditForm({
           values={values}
           history={history}
           today={today}
+          showTickets={canSeeTickets}
         />
       </div>
     </form>

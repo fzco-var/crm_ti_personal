@@ -6,6 +6,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { PlusIcon, ProjectsIcon, SearchIcon } from "@/components/icons";
 import { TONE_DOT_CLASSES, type Tone } from "@/components/tone";
 import { useToday } from "@/components/use-today";
+import { can } from "@/features/auth/utils";
 import {
   PROJECT_COLUMNS,
   ProjectsTable,
@@ -78,6 +79,7 @@ function getSummary(projects: Project[], total: number) {
 export function ProjectsList({
   projects,
   clients,
+  permissions,
 }: {
   projects: Project[];
   clients: Client[];
@@ -95,7 +97,14 @@ export function ProjectsList({
       </div>
     );
   }
-  return <List projects={projects} clients={clients} today={today} />;
+  return (
+    <List
+      projects={projects}
+      clients={clients}
+      permissions={permissions}
+      today={today}
+    />
+  );
 }
 
 /**
@@ -108,10 +117,12 @@ export function ProjectsList({
 function List({
   projects,
   clients,
+  permissions,
   today,
 }: {
   projects: Project[];
   clients: Client[];
+  permissions: PermissionKey[];
   today: string;
 }) {
   const searchId = useId();
@@ -155,10 +166,12 @@ function List({
             {getSummary(activeProjects, projects.length)}
           </p>
         </div>
-        <Link href="/projects/new" className="crm-btn crm-btn-primary">
-          <PlusIcon />
-          Nuevo proyecto
-        </Link>
+        {can(permissions, "proyectos.crear") && (
+          <Link href="/projects/new" className="crm-btn crm-btn-primary">
+            <PlusIcon />
+            Nuevo proyecto
+          </Link>
+        )}
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
@@ -250,6 +263,7 @@ function List({
             clients={clients}
             sort={sort}
             today={today}
+            linkClients={can(permissions, "clientes.ver")}
             onSortChange={setSort}
           />
         ) : (

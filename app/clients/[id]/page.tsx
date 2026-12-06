@@ -64,7 +64,8 @@ async function ClientData({
     getClientById(id),
     listClients(),
     listClientActivity(id),
-    listTicketsByClient(id),
+    // Sin `tickets.ver` no hay panel de tickets: no se leen.
+    can(permissions, "tickets.ver") ? listTicketsByClient(id) : [],
   ]);
   if (!client) notFound();
 

@@ -47,3 +47,6 @@ export const ESCALATION_ROLE_ASSIGN_ERROR =
 export const ESCALATION_ROLE_ERROR =
   "No puedes dar ni cambiar permisos que tú no tienes.";
 export const OWN_ROLE_ERROR = "No puedes cambiar tu propio rol.";
+
+// Aviso de las ediciones que el rol de la sesión no puede guardar.
+export const READ_ONLY_TEXT = "Solo lectura: tu rol no permite editar.";

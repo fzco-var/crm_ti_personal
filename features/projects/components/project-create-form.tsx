@@ -8,6 +8,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
 import { createProject } from "@/features/projects/actions";
+import { can } from "@/features/auth/utils";
 import { ProjectDataFields } from "@/features/projects/components/project-data-fields";
 import { ProjectDateFields } from "@/features/projects/components/project-date-fields";
 import {
@@ -91,6 +92,7 @@ export function ProjectCreateForm({
 function CreateForm({
   projects,
   clients,
+  permissions,
   today,
 }: ProjectCreateFormProps & { today: string }) {
   // Orientativo: el número real lo asigna la base al guardar.
@@ -199,6 +201,7 @@ function CreateForm({
             projects={projects}
             clients={clients}
             code={nextCode}
+            linkNewClient={can(permissions, "clientes.crear")}
             onChange={change}
           />
           <ProjectStatusFields values={values} onChange={change} />
