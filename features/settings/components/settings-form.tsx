@@ -5,7 +5,9 @@ import { useLayoutEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
-import { FORBIDDEN_ERROR } from "@/features/auth/constants";
+import { FORBIDDEN_ERROR, READ_ONLY_TEXT } from "@/features/auth/constants";
+import { can } from "@/features/auth/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { updateSettings } from "@/features/settings/actions";
 import {
   applyAppearance,
@@ -15,6 +17,7 @@ import {
 import { AppearanceSection } from "@/features/settings/components/appearance-section";
 import { RegionalSection } from "@/features/settings/components/regional-section";
 import { SecuritySection } from "@/features/settings/components/security-section";
+import { DEFAULT_SETTINGS } from "@/features/settings/constants";
 import {
   getSettingsFieldErrors,
   settingsSchema,
@@ -42,12 +45,17 @@ type FailedResult = Extract<SettingsActionResult, { ok: false }>;
 /**
  * `bfcacheId` reinicia la pantalla al entrar por un enlace, no con atrás.
  * "Hoy" y la apariencia guardada solo se conocen en el navegador.
- * `initialSettings` es lo guardado en la base: Regional y Seguridad.
+ * `initialSettings` es lo guardado en la base: Regional y Seguridad, o `null`
+ * sin `usuarios.ver` (solo hay Apariencia). Sin `usuarios.editar`, Regional
+ * y Seguridad son de solo lectura.
  */
 export function SettingsForm({
   initialSettings,
+  permissions,
 }: {
-  initialSettings: StoredSettings;
+  initialSettings: StoredSettings | null;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const { bfcacheId } = useRouter();
   const today = useToday();
@@ -60,21 +68,31 @@ export function SettingsForm({
     );
   }
   return (
-    <Form key={bfcacheId} today={today} initialSettings={initialSettings} />
+    <Form
+      key={bfcacheId}
+      today={today}
+      initialSettings={initialSettings}
+      canEdit={can(permissions, "usuarios.editar")}
+    />
   );
 }
 
 function Form({
   today,
   initialSettings,
+  canEdit,
 }: {
   today: string;
-  initialSettings: StoredSettings;
+  initialSettings: StoredSettings | null;
+  canEdit: boolean;
 }) {
+  // Sin Regional ni Seguridad, sus valores no se muestran ni cambian: con
+  // solo Apariencia, "Guardar cambios" no llama al servidor.
+  const showStored = initialSettings !== null;
   // Solo se monta en el navegador (con `today`), así que puede leer `localStorage`.
   const [saved, setSaved] = useState<SettingsValues>(() => ({
     appearance: readAppearance(),
-    ...initialSettings,
+    ...(initialSettings ?? DEFAULT_SETTINGS),
   }));
   const [values, setValues] = useState(saved);
   const [tried, setTried] = useState(false);
@@ -215,18 +233,27 @@ function Form({
         changes={changes}
         onChange={(appearance) => change({ appearance })}
       />
-      <RegionalSection
-        value={values.regional}
-        today={today}
-        changes={changes}
-        onChange={(regional) => change({ regional })}
-      />
-      <SecuritySection
-        value={values.security}
-        changes={changes}
-        minPasswordLengthError={lengthError}
-        onChange={(security) => change({ security })}
-      />
+      {showStored && (
+        <fieldset
+          role="presentation"
+          disabled={!canEdit}
+          className="flex min-w-0 flex-col gap-6"
+        >
+          {!canEdit && <Alert variant="neutral">{READ_ONLY_TEXT}</Alert>}
+          <RegionalSection
+            value={values.regional}
+            today={today}
+            changes={changes}
+            onChange={(regional) => change({ regional })}
+          />
+          <SecuritySection
+            value={values.security}
+            changes={changes}
+            minPasswordLengthError={lengthError}
+            onChange={(security) => change({ security })}
+          />
+        </fieldset>
+      )}
 
       <div className="flex justify-end">
         <button

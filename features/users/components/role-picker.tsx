@@ -4,17 +4,20 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { Alert } from "@/components/alert";
 import { FieldError } from "@/components/form-field";
+import { can, includesAll } from "@/features/auth/utils";
 import { RoleBadge } from "@/features/roles/components/role-badge";
 import { PERMISSION_TOTAL } from "@/features/roles/constants";
-import type { Role } from "@/features/roles/types/role";
+import type { PermissionKey, Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
 
 /**
  * Sección "Rol" con radios nativos: las flechas del teclado cambian el rol.
- * En la edición, `savedRoleId` marca "actual" y anuncia el cambio.
+ * En la edición, `savedRoleId` marca "actual" y anuncia el cambio. Solo
+ * ofrece los roles con permisos incluidos en `permissions`, más el guardado.
  */
 export function RolePicker({
   roles,
+  permissions,
   value,
   onChange,
   savedRoleId,
@@ -25,6 +28,8 @@ export function RolePicker({
   children,
 }: {
   roles: Role[];
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
   value: string;
   onChange: (roleId: string) => void;
   savedRoleId?: string;
@@ -42,6 +47,10 @@ export function RolePicker({
   const errorId = `${id}-error`;
   const selected = roles.find((role) => role.id === value);
   const changed = Boolean(savedRoleId && value !== savedRoleId);
+  const options = roles.filter(
+    (role) =>
+      role.id === savedRoleId || includesAll(permissions, role.permissions),
+  );
 
   return (
     <section aria-labelledby={headingId} className="crm-card gap-4">
@@ -56,9 +65,11 @@ export function RolePicker({
               : "Define qué podrá ver y hacer."}
           </p>
         </div>
-        <Link href="/roles/new" className="crm-link text-sm font-bold">
-          Crear un rol nuevo
-        </Link>
+        {can(permissions, "usuarios.crear") && (
+          <Link href="/roles/new" className="crm-link text-sm font-bold">
+            Crear un rol nuevo
+          </Link>
+        )}
       </div>
       {/* `radiogroup` admite `aria-invalid`; el rol nativo de `fieldset`, no. */}
       <fieldset
@@ -72,7 +83,7 @@ export function RolePicker({
         <legend id={legendId} className="sr-only">
           {legend}
         </legend>
-        {roles.map((role) => (
+        {options.map((role) => (
           <label
             key={role.id}
             className={`crm-option has-disabled:cursor-not-allowed has-disabled:opacity-60 ${

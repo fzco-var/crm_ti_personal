@@ -158,7 +158,11 @@ function getErrors(
   return errors;
 }
 
-function CreateForm({ roles, minPasswordLength }: CreateFormProps) {
+function CreateForm({
+  roles,
+  minPasswordLength,
+  permissions,
+}: CreateFormProps) {
   const id = useId();
   const [values, setValues] = useState(EMPTY_VALUES);
   // El usuario se sugiere a partir del nombre hasta que se edita el campo.
@@ -344,6 +348,7 @@ function CreateForm({ roles, minPasswordLength }: CreateFormProps) {
 
           <RolePicker
             roles={roles}
+            permissions={permissions}
             value={values.roleId}
             error={errors.roleId}
             legend="Elige un rol"

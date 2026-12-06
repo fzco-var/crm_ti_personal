@@ -8,6 +8,12 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon, LockIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import {
+  OUTRANKED_ROLE_TEXT,
+  OWN_ROLE_TEXT,
+  READ_ONLY_TEXT,
+} from "@/features/auth/constants";
+import { can, includesAll } from "@/features/auth/utils";
 import { deleteRole, updateRole } from "@/features/roles/actions";
 import { PermissionMatrix } from "@/features/roles/components/permission-matrix";
 import { RoleBadge } from "@/features/roles/components/role-badge";
@@ -112,6 +118,7 @@ export function RoleEditForm({
   roleUsers,
   sessionUserId,
   created = false,
+  permissions,
 }: {
   role: Role;
   /** Todos los roles, para validar el nombre repetido. */
@@ -146,6 +153,7 @@ export function RoleEditForm({
       sessionUserId={sessionUserId}
       today={today}
       created={created}
+      permissions={permissions}
     />
   );
 }
@@ -157,6 +165,7 @@ function EditForm({
   sessionUserId,
   today,
   created,
+  permissions,
 }: {
   role: Role;
   roles: Role[];
@@ -164,6 +173,7 @@ function EditForm({
   sessionUserId: string;
   today: string;
   created: boolean;
+  permissions: PermissionKey[];
 }) {
   const id = useId();
   // El rol guardado; "Guardar cambios" lo reemplaza por el que devuelve la base.
@@ -182,6 +192,15 @@ function EditForm({
 
   const locked = isAdminRole(saved);
   const users = getRoleUsers(roleUsers, saved.id);
+  // Regla contra la escalada: el rol propio y los roles con permisos que no
+  // tengo son de solo lectura.
+  const ownRole = users.some(({ id: userId }) => userId === sessionUserId);
+  const outranked = !includesAll(permissions, saved.permissions);
+  const canEdit = can(permissions, "usuarios.editar") && !ownRole && !outranked;
+  let readOnlyText = "";
+  if (!can(permissions, "usuarios.editar")) readOnlyText = READ_ONLY_TEXT;
+  else if (ownRole) readOnlyText = OWN_ROLE_TEXT;
+  else if (outranked) readOnlyText = OUTRANKED_ROLE_TEXT;
   const changes = getRoleFormChanges(original, values);
   const permissionsChanged =
     changes.added.length > 0 || changes.removed.length > 0;
@@ -303,16 +322,20 @@ function EditForm({
           <Link href="/roles" className="crm-btn crm-btn-secondary">
             Volver
           </Link>
-          <button
-            type="submit"
-            className="crm-btn crm-btn-primary"
-            disabled={!dirty || deleted || pending}
-          >
-            <CheckIcon />
-            {pending ? "Guardando…" : "Guardar cambios"}
-          </button>
+          {canEdit && (
+            <button
+              type="submit"
+              className="crm-btn crm-btn-primary"
+              disabled={!dirty || deleted || pending}
+            >
+              <CheckIcon />
+              {pending ? "Guardando…" : "Guardar cambios"}
+            </button>
+          )}
         </div>
       </div>
+
+      {readOnlyText && <Alert variant="neutral">{readOnlyText}</Alert>}
 
       {serverResult?.formError && !pending && (
         <Alert variant="danger">{serverResult.formError}</Alert>
@@ -322,7 +345,7 @@ function EditForm({
         <Alert variant="danger">{serverErrors.permissions}</Alert>
       )}
 
-      {dirty && (
+      {canEdit && dirty && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-3 rounded-control border border-line-strong bg-surface px-4 py-3 text-sm"
@@ -370,121 +393,132 @@ function EditForm({
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
-          <section aria-labelledby={`${id}-data`} className="crm-card">
-            <h2 id={`${id}-data`} className="crm-heading">
-              Datos del rol
-            </h2>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-5">
-              <TextField
-                label="Nombre del rol"
-                value={values.name}
-                error={nameError}
-                modified={changes.name}
-                readOnly={saved.system}
-                disabled={deleted}
-                className={`crm-field ${
-                  saved.system ? "border-line bg-surface-muted" : ""
-                }`}
-                onChange={(event) => change({ name: event.target.value })}
-              >
-                {saved.system && (
-                  <span className="text-compact text-ink-muted">
-                    Los roles del sistema no se pueden renombrar.
-                  </span>
-                )}
-              </TextField>
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <span className="crm-label">Clave interna</span>
-                <span className="flex h-[46px] items-center gap-2 overflow-hidden rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink-soft">
-                  <LockIcon size={14} className="flex-none text-ink-muted" />
-                  <span className="truncate">{saved.key}</span>
-                </span>
-                <span className="text-compact text-ink-muted">
-                  No cambia al renombrar, para no romper el backend.
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <FieldLabel
-                htmlFor={`${id}-description`}
-                modified={changes.description}
-                modifiedText="modificada"
-              >
-                Descripción
-              </FieldLabel>
-              <textarea
-                id={`${id}-description`}
-                rows={2}
-                className="crm-textarea"
-                disabled={deleted}
-                value={values.description}
-                aria-invalid={descriptionError ? true : undefined}
-                aria-describedby={
-                  descriptionError ? `${id}-description-error` : undefined
-                }
-                onChange={(event) =>
-                  change({ description: event.target.value })
-                }
-              />
-              <FieldError id={`${id}-description-error`}>
-                {descriptionError}
-              </FieldError>
-            </div>
-          </section>
-
-          <section
-            aria-labelledby={`${id}-permissions`}
-            className="crm-card gap-4"
+          <fieldset
+            role="presentation"
+            disabled={deleted || !canEdit}
+            className="flex min-w-0 flex-col gap-6"
           >
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="flex flex-col gap-1">
-                <h2 id={`${id}-permissions`} className="crm-heading">
-                  Permisos
-                </h2>
-                <p className="text-sm text-ink-muted">
-                  Las casillas con borde de color cambiaron respecto a lo
-                  guardado.
-                </p>
-              </div>
-              {!locked && (
-                <button
-                  type="button"
-                  className="crm-btn crm-btn-sm crm-btn-secondary"
-                  disabled={!permissionsChanged || deleted}
-                  onClick={() => change({ permissions: original.permissions })}
+            <section aria-labelledby={`${id}-data`} className="crm-card">
+              <h2 id={`${id}-data`} className="crm-heading">
+                Datos del rol
+              </h2>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-5">
+                <TextField
+                  label="Nombre del rol"
+                  value={values.name}
+                  error={nameError}
+                  modified={changes.name}
+                  readOnly={saved.system}
+                  disabled={deleted}
+                  className={`crm-field ${
+                    saved.system ? "border-line bg-surface-muted" : ""
+                  }`}
+                  onChange={(event) => change({ name: event.target.value })}
                 >
-                  Restaurar permisos
-                </button>
-              )}
-            </div>
-            {locked && (
-              <div
-                role="note"
-                className="flex items-start gap-2.5 rounded-control border border-line bg-surface-muted px-3.5 py-3 text-sm leading-[1.45] text-ink-soft"
-              >
-                <LockIcon size={18} className="mt-px flex-none" />
-                <span>
-                  El rol Administrador siempre tiene acceso total, así nunca te
-                  quedas fuera del CRM.
-                </span>
+                  {saved.system && (
+                    <span className="text-compact text-ink-muted">
+                      Los roles del sistema no se pueden renombrar.
+                    </span>
+                  )}
+                </TextField>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="crm-label">Clave interna</span>
+                  <span className="flex h-[46px] items-center gap-2 overflow-hidden rounded-control border border-line bg-surface-muted px-3.5 font-mono text-sm text-ink-soft">
+                    <LockIcon size={14} className="flex-none text-ink-muted" />
+                    <span className="truncate">{saved.key}</span>
+                  </span>
+                  <span className="text-compact text-ink-muted">
+                    No cambia al renombrar, para no romper el backend.
+                  </span>
+                </div>
               </div>
-            )}
-            <PermissionMatrix
-              permissions={values.permissions}
-              savedPermissions={original.permissions}
-              disabled={locked || deleted}
-              onChange={(permissions) => change({ permissions })}
-            />
-          </section>
+              <div className="flex flex-col gap-1.5">
+                <FieldLabel
+                  htmlFor={`${id}-description`}
+                  modified={changes.description}
+                  modifiedText="modificada"
+                >
+                  Descripción
+                </FieldLabel>
+                <textarea
+                  id={`${id}-description`}
+                  rows={2}
+                  className="crm-textarea"
+                  disabled={deleted}
+                  value={values.description}
+                  aria-invalid={descriptionError ? true : undefined}
+                  aria-describedby={
+                    descriptionError ? `${id}-description-error` : undefined
+                  }
+                  onChange={(event) =>
+                    change({ description: event.target.value })
+                  }
+                />
+                <FieldError id={`${id}-description-error`}>
+                  {descriptionError}
+                </FieldError>
+              </div>
+            </section>
 
-          <RoleDangerZone
-            system={saved.system}
-            userCount={users.length}
-            disabled={deleted}
-            pending={pending}
-            deleting={deleting}
-            onDelete={remove}
-          />
+            <section
+              aria-labelledby={`${id}-permissions`}
+              className="crm-card gap-4"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="flex flex-col gap-1">
+                  <h2 id={`${id}-permissions`} className="crm-heading">
+                    Permisos
+                  </h2>
+                  <p className="text-sm text-ink-muted">
+                    Las casillas con borde de color cambiaron respecto a lo
+                    guardado.
+                  </p>
+                </div>
+                {!locked && canEdit && (
+                  <button
+                    type="button"
+                    className="crm-btn crm-btn-sm crm-btn-secondary"
+                    disabled={!permissionsChanged || deleted}
+                    onClick={() =>
+                      change({ permissions: original.permissions })
+                    }
+                  >
+                    Restaurar permisos
+                  </button>
+                )}
+              </div>
+              {locked && (
+                <div
+                  role="note"
+                  className="flex items-start gap-2.5 rounded-control border border-line bg-surface-muted px-3.5 py-3 text-sm leading-[1.45] text-ink-soft"
+                >
+                  <LockIcon size={18} className="mt-px flex-none" />
+                  <span>
+                    El rol Administrador siempre tiene acceso total, así nunca
+                    te quedas fuera del CRM.
+                  </span>
+                </div>
+              )}
+              <PermissionMatrix
+                permissions={values.permissions}
+                allowed={permissions}
+                savedPermissions={original.permissions}
+                disabled={locked || deleted || !canEdit}
+                onChange={(next) => change({ permissions: next })}
+              />
+            </section>
+          </fieldset>
+
+          {can(permissions, "usuarios.eliminar") && !outranked && (
+            <RoleDangerZone
+              system={saved.system}
+              userCount={users.length}
+              disabled={deleted}
+              pending={pending}
+              deleting={deleting}
+              onDelete={remove}
+            />
+          )}
         </div>
         <aside className="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
           <RoleChanges

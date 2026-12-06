@@ -31,12 +31,14 @@ import {
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
 export function RoleCreateForm({
   roles,
+  permissions,
 }: {
   roles: Role[];
+  /** Los permisos del usuario de la sesión. */
   permissions: PermissionKey[];
 }) {
   const { bfcacheId } = useRouter();
-  return <CreateForm key={bfcacheId} roles={roles} />;
+  return <CreateForm key={bfcacheId} roles={roles} allowed={permissions} />;
 }
 
 const EMPTY_VALUES: RoleFormValues = {
@@ -102,7 +104,14 @@ function getServerErrors(result: ServerResult | null, values: RoleFormValues) {
   return errors;
 }
 
-function CreateForm({ roles }: { roles: Role[] }) {
+/** `allowed`: los permisos que este usuario puede dar. */
+function CreateForm({
+  roles,
+  allowed,
+}: {
+  roles: Role[];
+  allowed: PermissionKey[];
+}) {
   const id = useId();
   const [values, setValues] = useState(EMPTY_VALUES);
   // `null` cuando se toca la matriz: ninguna plantilla queda pulsada.
@@ -251,6 +260,7 @@ function CreateForm({ roles }: { roles: Role[] }) {
             </div>
             <PermissionPresets
               value={presetId}
+              allowed={allowed}
               onPick={(preset) => {
                 setPresetId(preset);
                 change({ permissions: getPresetPermissions(preset) });
@@ -258,6 +268,7 @@ function CreateForm({ roles }: { roles: Role[] }) {
             />
             <PermissionMatrix
               permissions={values.permissions}
+              allowed={allowed}
               onChange={(permissions) => {
                 setPresetId(null);
                 change({ permissions });

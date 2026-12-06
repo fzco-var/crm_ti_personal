@@ -6,6 +6,7 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { PlusIcon, SearchIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { can } from "@/features/auth/utils";
 import { UsersTable } from "@/features/users/components/users-table";
 import type { PermissionKey, Role } from "@/features/roles/types/role";
 import type { User } from "@/features/users/types/user";
@@ -20,6 +21,7 @@ export function UsersList({
   users,
   roles,
   sessionUserId,
+  permissions,
 }: {
   users: User[];
   roles: Role[];
@@ -71,10 +73,12 @@ export function UsersList({
           <h1 className="crm-title">Usuarios</h1>
           <p className="text-sm text-ink-muted">{getUsersSummaryText(users)}</p>
         </div>
-        <Link href="/users/new" className="crm-btn crm-btn-primary">
-          <PlusIcon />
-          Nuevo usuario
-        </Link>
+        {can(permissions, "usuarios.crear") && (
+          <Link href="/users/new" className="crm-btn crm-btn-primary">
+            <PlusIcon />
+            Nuevo usuario
+          </Link>
+        )}
       </div>
 
       {notice && (
@@ -129,6 +133,7 @@ export function UsersList({
             users={visibleUsers}
             roles={roles}
             sessionUserId={sessionUserId}
+            permissions={permissions}
             today={today}
             onResetPassword={(user) =>
               setNotice(

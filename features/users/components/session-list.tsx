@@ -10,11 +10,13 @@ import { formatSessionActivity } from "@/features/users/utils";
  * "Activa hace N min", y los botones para cerrarlas. En la cuenta propia, la
  * sesión actual lleva "Esta sesión" sin botón y el botón general cierra "las
  * otras"; en la de otro usuario, "todas". Los usan `/users/[id]` y `/account`.
+ * Con `readOnly` no hay botones.
  */
 export function SessionList({
   sessions,
   isCurrentUser,
   disabled,
+  readOnly = false,
   onRevokeSession,
   onRevokeAllSessions,
   className = "",
@@ -22,6 +24,7 @@ export function SessionList({
   sessions: UserSession[];
   isCurrentUser: boolean;
   disabled: boolean;
+  readOnly?: boolean;
   onRevokeSession: (sessionId: string) => void;
   onRevokeAllSessions: () => void;
   className?: string;
@@ -67,7 +70,7 @@ export function SessionList({
                   </span>
                 )}
               </span>
-              {!session.isCurrent && (
+              {!session.isCurrent && !readOnly && (
                 <button
                   type="button"
                   className="crm-btn crm-btn-sm crm-btn-secondary"
@@ -82,16 +85,18 @@ export function SessionList({
           ))}
         </ul>
       )}
-      <button
-        type="button"
-        className="crm-btn crm-btn-sm crm-btn-secondary self-start"
-        disabled={closable === 0 || disabled}
-        onClick={onRevokeAllSessions}
-      >
-        {isCurrentUser
-          ? "Cerrar las otras sesiones"
-          : "Cerrar todas las sesiones"}
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          className="crm-btn crm-btn-sm crm-btn-secondary self-start"
+          disabled={closable === 0 || disabled}
+          onClick={onRevokeAllSessions}
+        >
+          {isCurrentUser
+            ? "Cerrar las otras sesiones"
+            : "Cerrar todas las sesiones"}
+        </button>
+      )}
     </div>
   );
 }

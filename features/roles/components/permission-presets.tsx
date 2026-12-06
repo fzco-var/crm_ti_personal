@@ -1,14 +1,22 @@
 "use client";
 
+import { includesAll } from "@/features/auth/utils";
 import { PERMISSION_PRESETS } from "@/features/roles/constants";
+import type { PermissionKey } from "@/features/roles/types/role";
 
-/** `value` es el `id` de la plantilla pulsada, o `null` tras tocar la matriz. */
+/**
+ * `value` es el `id` de la plantilla pulsada, o `null` tras tocar la matriz.
+ * Las plantillas con permisos que no están en `allowed` (los del usuario de
+ * la sesión) están deshabilitadas.
+ */
 export function PermissionPresets({
   value,
+  allowed,
   onPick,
   disabled = false,
 }: {
   value: string | null;
+  allowed: PermissionKey[];
   onPick: (presetId: string) => void;
   disabled?: boolean;
 }) {
@@ -23,7 +31,7 @@ export function PermissionPresets({
           key={preset.id}
           type="button"
           aria-pressed={value === preset.id}
-          disabled={disabled}
+          disabled={disabled || !includesAll(allowed, preset.permissions)}
           onClick={() => onPick(preset.id)}
           className="flex min-h-16 cursor-pointer flex-col items-start gap-1 rounded-[10px] border border-line bg-surface px-3.5 py-3 text-left text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 aria-pressed:border-ink aria-pressed:bg-surface-muted"
         >

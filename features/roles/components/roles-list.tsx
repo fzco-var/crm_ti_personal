@@ -10,6 +10,7 @@ import {
   duplicateRole,
   restoreRole,
 } from "@/features/roles/actions";
+import { can, includesAll } from "@/features/auth/utils";
 import { RoleRow } from "@/features/roles/components/role-row";
 import type {
   PermissionKey,
@@ -35,6 +36,7 @@ export function RolesList({
   roles,
   roleUsers,
   sessionUserId,
+  permissions,
 }: {
   roles: Role[];
   /** Usuarios de la base; se filtran por rol. */
@@ -66,6 +68,11 @@ export function RolesList({
   useLayoutEffect(() => () => closeNotice(), []);
 
   const visibleRoles = list.filter((role) => matchesRoleSearch(role, search));
+  const canCreate = can(permissions, "usuarios.crear");
+  const canDelete = can(permissions, "usuarios.eliminar");
+  // "Deshacer" de una copia la elimina: exige `usuarios.eliminar`.
+  const canUndo =
+    undoAction !== null && (undoAction.kind === "deleted" || canDelete);
 
   /** La copia aparece al final, como en `listRoles()`. */
   function duplicate(role: Role) {
@@ -145,10 +152,12 @@ export function RolesList({
           <h1 className="crm-title">Roles y permisos</h1>
           <p className="text-sm text-ink-muted">{getRolesSummaryText(list)}</p>
         </div>
-        <Link href="/roles/new" className="crm-btn crm-btn-primary">
-          <PlusIcon />
-          Nuevo rol
-        </Link>
+        {canCreate && (
+          <Link href="/roles/new" className="crm-btn crm-btn-primary">
+            <PlusIcon />
+            Nuevo rol
+          </Link>
+        )}
       </div>
 
       {error && !pending && (
@@ -162,7 +171,7 @@ export function RolesList({
           variant="success"
           onClose={closeNotice}
           action={
-            undoAction && (
+            canUndo && (
               <button
                 type="button"
                 className="crm-btn crm-btn-sm crm-btn-secondary border-tone-green-line text-tone-green-fg"
@@ -212,6 +221,13 @@ export function RolesList({
                 users={getRoleUsers(roleUsers, role.id)}
                 sessionUserId={sessionUserId}
                 busy={pending}
+                // Regla contra la escalada: solo roles con permisos que tengo.
+                canDuplicate={
+                  canCreate && includesAll(permissions, role.permissions)
+                }
+                canDelete={
+                  canDelete && includesAll(permissions, role.permissions)
+                }
                 open={openId === role.id}
                 onToggle={() => setOpenId(openId === role.id ? null : role.id)}
                 onDuplicate={() => duplicate(role)}

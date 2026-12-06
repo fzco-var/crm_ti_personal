@@ -40,13 +40,16 @@ function getDeleteTitle(role: Role, userCount: number) {
 
 /**
  * Fila del listado; `busy` desactiva sus acciones mientras otra espera.
- * `sessionUserId` marca con el avatar oscuro al usuario de la sesión.
+ * `sessionUserId` marca con el avatar oscuro al usuario de la sesión. Sin
+ * `canDuplicate` o `canDelete` no se muestran "Duplicar" ni "Eliminar".
  */
 export function RoleRow({
   role,
   users,
   sessionUserId,
   busy,
+  canDuplicate,
+  canDelete,
   open,
   onToggle,
   onDuplicate,
@@ -56,6 +59,8 @@ export function RoleRow({
   users: RoleUser[];
   sessionUserId: string;
   busy: boolean;
+  canDuplicate: boolean;
+  canDelete: boolean;
   open: boolean;
   onToggle: () => void;
   onDuplicate: () => void;
@@ -154,25 +159,29 @@ export function RoleRow({
           >
             <PencilIcon size={18} />
           </Link>
-          <button
-            type="button"
-            className="crm-icon-btn"
-            aria-label={`Duplicar rol ${role.name}`}
-            disabled={busy}
-            onClick={onDuplicate}
-          >
-            <CopyIcon size={18} />
-          </button>
-          <button
-            type="button"
-            className="crm-icon-btn enabled:text-danger"
-            aria-label={`Eliminar rol ${role.name}`}
-            title={getDeleteTitle(role, users.length)}
-            disabled={!deletable || busy}
-            onClick={onDelete}
-          >
-            <TrashIcon size={18} />
-          </button>
+          {canDuplicate && (
+            <button
+              type="button"
+              className="crm-icon-btn"
+              aria-label={`Duplicar rol ${role.name}`}
+              disabled={busy}
+              onClick={onDuplicate}
+            >
+              <CopyIcon size={18} />
+            </button>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              className="crm-icon-btn enabled:text-danger"
+              aria-label={`Eliminar rol ${role.name}`}
+              title={getDeleteTitle(role, users.length)}
+              disabled={!deletable || busy}
+              onClick={onDelete}
+            >
+              <TrashIcon size={18} />
+            </button>
+          )}
         </div>
       </div>
 

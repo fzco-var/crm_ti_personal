@@ -50,3 +50,10 @@ export const OWN_ROLE_ERROR = "No puedes cambiar tu propio rol.";
 
 // Aviso de las ediciones que el rol de la sesión no puede guardar.
 export const READ_ONLY_TEXT = "Solo lectura: tu rol no permite editar.";
+// Avisos de `/users/[id]` y `/roles/[id]` cuando la regla contra la escalada
+// impide cambiar el registro.
+export const OUTRANKED_USER_TEXT =
+  "Este usuario tiene permisos que tú no tienes: no puedes cambiarlo.";
+export const OUTRANKED_ROLE_TEXT =
+  "Este rol tiene permisos que tú no tienes: no puedes cambiarlo.";
+export const OWN_ROLE_TEXT = "Es tu rol: no puedes cambiarlo.";
