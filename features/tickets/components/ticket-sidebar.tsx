@@ -36,6 +36,7 @@ export function TicketSidebar({
   clients,
   tickets,
   now,
+  linkProject,
 }: {
   ticket: Ticket;
   values: TicketFormValues;
@@ -46,6 +47,8 @@ export function TicketSidebar({
   clients: Client[];
   tickets: Ticket[];
   now: number;
+  /** El rol tiene `proyectos.ver`: el código del proyecto enlaza a él. */
+  linkProject: boolean;
 }) {
   const project = findProject(projects, values.projectId);
   const lastActivityAt = activity[0]?.createdAt ?? ticket.updatedAt;
@@ -79,6 +82,7 @@ export function TicketSidebar({
           ticketId={ticket.id}
           projectId={project.id}
           projectCode={project.code}
+          linkProject={linkProject}
         />
       )}
     </aside>
@@ -120,11 +124,13 @@ function RelatedPanel({
   ticketId,
   projectId,
   projectCode,
+  linkProject,
 }: {
   tickets: Ticket[];
   ticketId: string;
   projectId: string;
   projectCode: string;
+  linkProject: boolean;
 }) {
   const related = getTicketsByProject(tickets, projectId).filter(
     ({ id }) => id !== ticketId,
@@ -135,9 +141,16 @@ function RelatedPanel({
       title={
         <>
           Otros tickets de{" "}
-          <Link href={`/projects/${projectId}`} className="crm-link font-bold">
-            {projectCode}
-          </Link>
+          {linkProject ? (
+            <Link
+              href={`/projects/${projectId}`}
+              className="crm-link font-bold"
+            >
+              {projectCode}
+            </Link>
+          ) : (
+            projectCode
+          )}
         </>
       }
     >

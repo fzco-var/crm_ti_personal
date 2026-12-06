@@ -6,6 +6,7 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { PlusIcon, SearchIcon, ServicesIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { can } from "@/features/auth/utils";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import type { PermissionKey } from "@/features/roles/types/role";
@@ -38,6 +39,7 @@ export function ServicesList({
   services,
   projects,
   clients,
+  permissions,
 }: {
   services: Service[];
   projects: Project[];
@@ -168,10 +170,12 @@ export function ServicesList({
             con sus renovaciones.
           </p>
         </div>
-        <Link href="/services/new" className="crm-btn crm-btn-primary">
-          <PlusIcon />
-          Nuevo servicio
-        </Link>
+        {can(permissions, "servicios.crear") && (
+          <Link href="/services/new" className="crm-btn crm-btn-primary">
+            <PlusIcon />
+            Nuevo servicio
+          </Link>
+        )}
       </div>
 
       <ServicesSummary services={list} clients={clients} today={today} />
@@ -209,7 +213,7 @@ export function ServicesList({
         today={today}
         pendingId={pending ? pendingId : ""}
         disabled={pending}
-        onRenew={renew}
+        onRenew={can(permissions, "servicios.editar") ? renew : undefined}
       />
 
       <section
@@ -289,6 +293,8 @@ export function ServicesList({
             clients={clients}
             sort={sort}
             today={today}
+            linkClients={can(permissions, "clientes.ver")}
+            linkProjects={can(permissions, "proyectos.ver")}
             onSortChange={setSort}
           />
         ) : (

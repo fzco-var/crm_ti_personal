@@ -24,13 +24,15 @@ export interface TicketChange {
 
 /**
  * "Agregar nota" guarda al instante con `addTicketNote`, sin guardar el
- * formulario. Si falla, la nota escrita se conserva.
+ * formulario. Si falla, la nota escrita se conserva. Sin `canAddNote`
+ * (`tickets.editar`), solo se lee la actividad.
  */
 export function TicketActivity({
   ticketId,
   activity,
   now,
   disabled,
+  canAddNote,
   onAdd,
 }: {
   ticketId: string;
@@ -38,6 +40,7 @@ export function TicketActivity({
   /** La hora del navegador, en milisegundos: da "· hace N horas". */
   now: number;
   disabled?: boolean;
+  canAddNote: boolean;
   onAdd: (entry: ActivityEntry) => void;
 }) {
   const id = useId();
@@ -73,33 +76,35 @@ export function TicketActivity({
       <h2 id={`${id}-heading`} className="crm-heading">
         Actividad
       </h2>
-      <div className="flex flex-col gap-2">
-        <label htmlFor={`${id}-note`} className="crm-label">
-          Agregar nota
-        </label>
-        <textarea
-          id={`${id}-note`}
-          rows={2}
-          className="crm-textarea text-sm"
-          placeholder="Lo que probaste, lo que te dijo el cliente, próximos pasos…"
-          value={note}
-          maxLength={TICKET_MAX_LENGTH.note}
-          disabled={disabled || pending}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-note-error` : undefined}
-          onChange={(event) => setNote(event.target.value)}
-        />
-        <FieldError id={`${id}-note-error`}>{error}</FieldError>
-        {formError && !pending && <Alert variant="danger">{formError}</Alert>}
-        <button
-          type="button"
-          className="crm-btn crm-btn-md crm-btn-secondary self-end"
-          disabled={disabled || pending || hasTicketFieldErrors(codes)}
-          onClick={addNote}
-        >
-          Agregar nota
-        </button>
-      </div>
+      {canAddNote && (
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`${id}-note`} className="crm-label">
+            Agregar nota
+          </label>
+          <textarea
+            id={`${id}-note`}
+            rows={2}
+            className="crm-textarea text-sm"
+            placeholder="Lo que probaste, lo que te dijo el cliente, próximos pasos…"
+            value={note}
+            maxLength={TICKET_MAX_LENGTH.note}
+            disabled={disabled || pending}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-note-error` : undefined}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <FieldError id={`${id}-note-error`}>{error}</FieldError>
+          {formError && !pending && <Alert variant="danger">{formError}</Alert>}
+          <button
+            type="button"
+            className="crm-btn crm-btn-md crm-btn-secondary self-end"
+            disabled={disabled || pending || hasTicketFieldErrors(codes)}
+            onClick={addNote}
+          >
+            Agregar nota
+          </button>
+        </div>
+      )}
       <ol className="flex flex-col">
         {activity.map((entry) => (
           <ActivityItem key={entry.id} entry={entry} now={now} />

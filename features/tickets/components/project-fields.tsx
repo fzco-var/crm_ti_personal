@@ -92,6 +92,8 @@ interface ProjectFieldsProps {
    * ofrece si es de otro (`SAVED_USER_REQUESTER`).
    */
   savedRequesterUser?: Ticket["requesterUser"];
+  /** El rol tiene `proyectos.ver`: muestra "Ver proyecto …". */
+  linkProject: boolean;
 }
 
 /**
@@ -115,6 +117,7 @@ function NewProjectFields({
   tickets,
   today,
   clientId,
+  linkProject,
   onChange,
 }: ProjectFieldsProps) {
   const id = useId();
@@ -171,7 +174,7 @@ function NewProjectFields({
           )}
         </select>
         <FieldError id={`${id}-error`}>{errors.projectId}</FieldError>
-        {project && <ProjectLink project={project} />}
+        {project && linkProject && <ProjectLink project={project} />}
       </div>
 
       {project && (
@@ -211,6 +214,7 @@ function EditProjectFields({
   clients,
   original,
   savedRequesterUser,
+  linkProject,
   onChange,
 }: ProjectFieldsProps & { original: TicketFormValues }) {
   const id = useId();
@@ -280,7 +284,7 @@ function EditProjectFields({
             {getMoveText()}
           </span>
         )}
-        {project && <ProjectLink project={project} />}
+        {project && linkProject && <ProjectLink project={project} />}
       </div>
       {project && (
         <RequesterField

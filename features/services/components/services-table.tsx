@@ -57,6 +57,8 @@ export function ServicesTable({
   clients,
   sort,
   today,
+  linkClients,
+  linkProjects,
   onSortChange,
 }: {
   services: Service[];
@@ -64,6 +66,10 @@ export function ServicesTable({
   clients: Client[];
   sort: ServicesSort;
   today: string | null;
+  /** El rol tiene `clientes.ver`: la empresa enlaza al contacto. */
+  linkClients: boolean;
+  /** El rol tiene `proyectos.ver`: el código enlaza al proyecto. */
+  linkProjects: boolean;
   onSortChange: (sort: ServicesSort) => void;
 }) {
   return (
@@ -93,6 +99,8 @@ export function ServicesTable({
               company={getServiceCompany(clients, service)}
               project={getServiceProject(projects, service)}
               today={today}
+              linkClient={linkClients}
+              linkProject={linkProjects}
             />
           ))}
         </tbody>
@@ -148,11 +156,15 @@ function ServiceRow({
   company,
   project,
   today,
+  linkClient,
+  linkProject,
 }: {
   service: Service;
   company: string;
   project: Project | undefined;
   today: string | null;
+  linkClient: boolean;
+  linkProject: boolean;
 }) {
   const TypeIcon = TYPE_ICONS[service.type];
   const cancelled = service.status === "Cancelado";
@@ -189,23 +201,32 @@ function ServiceRow({
       </th>
       <td>
         <span className="flex flex-col gap-1">
-          {company ? (
+          {company && linkClient && (
             <Link
               href={`/clients/${service.clientId}`}
               className="self-start font-semibold text-ink underline-offset-[3px] hover:underline"
             >
               {company}
             </Link>
-          ) : (
+          )}
+          {company && !linkClient && (
+            <span className="self-start font-semibold text-ink">{company}</span>
+          )}
+          {!company && (
             <span className="font-semibold text-ink-muted">Sin contacto</span>
           )}
-          {project && (
+          {project && linkProject && (
             <Link
               href={`/projects/${project.id}`}
               className="self-start rounded-md border border-line bg-surface-muted px-2 py-px font-mono text-xs font-medium text-ink-soft underline-offset-[3px] hover:underline"
             >
               {project.code}
             </Link>
+          )}
+          {project && !linkProject && (
+            <span className="self-start rounded-md border border-line bg-surface-muted px-2 py-px font-mono text-xs font-medium text-ink-soft">
+              {project.code}
+            </span>
           )}
         </span>
       </td>

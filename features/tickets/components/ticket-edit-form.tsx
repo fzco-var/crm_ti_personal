@@ -24,6 +24,8 @@ import {
 import { TicketDangerZone } from "@/features/tickets/components/ticket-danger-zone";
 import { TicketSidebar } from "@/features/tickets/components/ticket-sidebar";
 import { useNow, useToday } from "@/components/use-today";
+import { READ_ONLY_TEXT } from "@/features/auth/constants";
+import { can } from "@/features/auth/utils";
 import type { PermissionKey } from "@/features/roles/types/role";
 import {
   TICKET_MAX_LENGTH,
@@ -162,9 +164,12 @@ function EditForm({
   projects,
   clients,
   created = false,
+  permissions,
   today,
   now,
 }: TicketEditFormProps & { today: string; now: number }) {
+  const canEdit = can(permissions, "tickets.editar");
+  const linkProject = can(permissions, "proyectos.ver");
   const [original, setOriginal] = useState(() => toTicketFormValues(ticket));
   const [values, setValues] = useState(original);
   // El usuario solicitante guardado; "Guardar" lo reemplaza por el devuelto.
@@ -290,13 +295,16 @@ function EditForm({
         openedText={getOpenedText(opening, now)}
         original={original}
         status={values.status}
+        canEdit={canEdit}
         canSave={changes.length > 0 && !deleted && !busy}
         pending={pending}
         disabled={deleted || busy}
         onStatusChange={(status) => change({ status })}
       />
 
-      {changes.length > 0 && (
+      {!canEdit && <Alert variant="neutral">{READ_ONLY_TEXT}</Alert>}
+
+      {canEdit && changes.length > 0 && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-3 rounded-control border border-line-strong bg-surface px-4 py-3 text-sm"
@@ -358,7 +366,7 @@ function EditForm({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
           <fieldset
             role="presentation"
-            disabled={deleted || busy}
+            disabled={deleted || busy || !canEdit}
             className="flex min-w-0 flex-col gap-6"
           >
             <StatusFields
@@ -378,6 +386,7 @@ function EditForm({
               clients={clients}
               tickets={tickets}
               today={today}
+              linkProject={linkProject}
               onChange={change}
             />
           </fieldset>
@@ -386,13 +395,16 @@ function EditForm({
             activity={activity}
             now={now}
             disabled={deleted}
+            canAddNote={canEdit}
             onAdd={(entry) => setActivity((current) => [entry, ...current])}
           />
-          <TicketDangerZone
-            disabled={deleted || pending}
-            pending={deletePending}
-            onDelete={removeTicket}
-          />
+          {can(permissions, "tickets.eliminar") && (
+            <TicketDangerZone
+              disabled={deleted || pending}
+              pending={deletePending}
+              onDelete={removeTicket}
+            />
+          )}
         </div>
         <TicketSidebar
           ticket={ticket}
@@ -404,6 +416,7 @@ function EditForm({
           clients={clients}
           tickets={tickets}
           now={now}
+          linkProject={linkProject}
         />
       </div>
     </form>
@@ -416,6 +429,7 @@ function EditHeader({
   openedText,
   original,
   status,
+  canEdit,
   canSave,
   pending,
   disabled,
@@ -427,6 +441,8 @@ function EditHeader({
   openedText: string;
   original: TicketFormValues;
   status: TicketStatus;
+  /** Sin `tickets.editar` no hay acciones rápidas ni "Guardar cambios". */
+  canEdit: boolean;
   canSave: boolean;
   /** Mientras guarda: "Guardando…". */
   pending: boolean;
@@ -478,30 +494,32 @@ function EditHeader({
             </span>
           </span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {QUICK_ACTIONS[status].map((target) => (
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            {QUICK_ACTIONS[status].map((target) => (
+              <button
+                key={target}
+                type="button"
+                className="crm-btn crm-btn-secondary"
+                disabled={disabled}
+                onClick={() => onStatusChange(target)}
+              >
+                <span
+                  className={`size-2 rounded-full ${TONE_DOT_CLASSES[TICKET_STATUS_TONES[target]]}`}
+                />
+                {QUICK_LABELS[target]}
+              </button>
+            ))}
             <button
-              key={target}
-              type="button"
-              className="crm-btn crm-btn-secondary"
-              disabled={disabled}
-              onClick={() => onStatusChange(target)}
+              type="submit"
+              className="crm-btn crm-btn-primary"
+              disabled={!canSave}
             >
-              <span
-                className={`size-2 rounded-full ${TONE_DOT_CLASSES[TICKET_STATUS_TONES[target]]}`}
-              />
-              {QUICK_LABELS[target]}
+              <CheckIcon />
+              {pending ? "Guardando…" : "Guardar cambios"}
             </button>
-          ))}
-          <button
-            type="submit"
-            className="crm-btn crm-btn-primary"
-            disabled={!canSave}
-          >
-            <CheckIcon />
-            {pending ? "Guardando…" : "Guardar cambios"}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -516,6 +534,7 @@ function DetailSection({
   clients,
   tickets,
   today,
+  linkProject,
   onChange,
 }: {
   values: TicketFormValues;
@@ -526,6 +545,7 @@ function DetailSection({
   clients: Client[];
   tickets: Ticket[];
   today: string;
+  linkProject: boolean;
   onChange: (patch: Partial<TicketFormValues>) => void;
 }) {
   const id = useId();
@@ -582,6 +602,7 @@ function DetailSection({
         clients={clients}
         tickets={tickets}
         today={today}
+        linkProject={linkProject}
         onChange={onChange}
       />
     </section>

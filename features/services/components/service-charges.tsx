@@ -41,12 +41,13 @@ export interface ChargeUpdateResult {
  * Cobros del más reciente al más antiguo. "Marcar pagado", "Desmarcar" y
  * "Editar" guardan al instante y no cuentan como cambio del formulario.
  * "Desmarcar" pide confirmación en la misma fila, y solo una fila se edita a
- * la vez.
+ * la vez. Con `readOnly` (sin `servicios.editar`), no hay botones.
  */
 export function ServiceCharges({
   charges,
   paidToday,
   disabled,
+  readOnly = false,
   onMarkPaid,
   onUnmarkPaid,
   onUpdateCharge,
@@ -55,6 +56,7 @@ export function ServiceCharges({
   /** `id` de los cobros marcados como pagados en esta visita. */
   paidToday: string[];
   disabled?: boolean;
+  readOnly?: boolean;
   onMarkPaid: (charge: ServiceCharge) => void;
   onUnmarkPaid: (charge: ServiceCharge) => void;
   onUpdateCharge: (
@@ -277,39 +279,45 @@ export function ServiceCharges({
                                   ? "Pagado hoy"
                                   : `Pagado el día ${Number(charge.paidAt?.slice(8))}`}
                               </span>
+                              {!readOnly && (
+                                <button
+                                  type="button"
+                                  className="crm-btn crm-btn-sm crm-btn-secondary whitespace-nowrap"
+                                  aria-label={`Desmarcar el cobro de ${period}`}
+                                  disabled={locked}
+                                  onClick={() => {
+                                    setDraft(null);
+                                    setConfirmingId(charge.id);
+                                  }}
+                                >
+                                  Desmarcar
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            !readOnly && (
                               <button
                                 type="button"
                                 className="crm-btn crm-btn-sm crm-btn-secondary whitespace-nowrap"
-                                aria-label={`Desmarcar el cobro de ${period}`}
+                                aria-label={`Marcar como pagado el cobro de ${period}`}
                                 disabled={locked}
-                                onClick={() => {
-                                  setDraft(null);
-                                  setConfirmingId(charge.id);
-                                }}
+                                onClick={() => onMarkPaid(charge)}
                               >
-                                Desmarcar
+                                Marcar pagado
                               </button>
-                            </>
-                          ) : (
+                            )
+                          )}
+                          {!readOnly && (
                             <button
                               type="button"
                               className="crm-btn crm-btn-sm crm-btn-secondary whitespace-nowrap"
-                              aria-label={`Marcar como pagado el cobro de ${period}`}
-                              disabled={locked}
-                              onClick={() => onMarkPaid(charge)}
+                              aria-label={`Editar el cobro de ${period}`}
+                              disabled={locked || draft !== null}
+                              onClick={() => startEdit(charge)}
                             >
-                              Marcar pagado
+                              Editar
                             </button>
                           )}
-                          <button
-                            type="button"
-                            className="crm-btn crm-btn-sm crm-btn-secondary whitespace-nowrap"
-                            aria-label={`Editar el cobro de ${period}`}
-                            disabled={locked || draft !== null}
-                            onClick={() => startEdit(charge)}
-                          >
-                            Editar
-                          </button>
                         </span>
                       )}
                     </td>

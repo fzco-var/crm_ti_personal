@@ -7,6 +7,7 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FieldError, FieldLabel, TextField } from "@/components/form-field";
 import { CheckIcon } from "@/components/icons";
+import { can } from "@/features/auth/utils";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import { PillRadioGroup } from "@/components/pill-radio-group";
@@ -84,6 +85,7 @@ function CreateForm({
   projects,
   clients,
   clientId,
+  permissions,
 }: TicketCreateFormProps) {
   const today = useToday();
   const [values, setValues] = useState(EMPTY_VALUES);
@@ -244,6 +246,7 @@ function CreateForm({
             tickets={tickets}
             today={today}
             clientId={clientId}
+            linkProject={can(permissions, "proyectos.ver")}
             onChange={change}
           />
           <StatusFields

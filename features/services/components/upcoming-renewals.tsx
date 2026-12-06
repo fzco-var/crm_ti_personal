@@ -12,7 +12,8 @@ import {
 /**
  * Activos que renuevan en 30 días; se oculta si no hay ninguno. Mientras se
  * guarda una renovación, los botones quedan deshabilitados y el del servicio
- * `pendingId` dice "Guardando…".
+ * `pendingId` dice "Guardando…". Sin `onRenew` (el rol no tiene
+ * `servicios.editar`), no hay "Registrar renovación".
  */
 export function UpcomingRenewals({
   services,
@@ -27,7 +28,7 @@ export function UpcomingRenewals({
   today: string;
   pendingId?: string;
   disabled?: boolean;
-  onRenew: (service: Service) => void;
+  onRenew?: (service: Service) => void;
 }) {
   const upcoming = getUpcomingRenewals(services, today);
   if (upcoming.length === 0) return null;
@@ -73,17 +74,19 @@ export function UpcomingRenewals({
                   Automática
                 </span>
               ) : (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onRenew(service)}
-                  aria-label={`Registrar renovación de ${service.name}`}
-                  className="crm-btn crm-btn-sm flex-none border-tone-amber-line bg-surface px-2.5 text-xs text-tone-amber-fg hover:bg-tone-amber-bg"
-                >
-                  {pendingId === service.id
-                    ? "Guardando…"
-                    : "Registrar renovación"}
-                </button>
+                onRenew && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onRenew(service)}
+                    aria-label={`Registrar renovación de ${service.name}`}
+                    className="crm-btn crm-btn-sm flex-none border-tone-amber-line bg-surface px-2.5 text-xs text-tone-amber-fg hover:bg-tone-amber-bg"
+                  >
+                    {pendingId === service.id
+                      ? "Guardando…"
+                      : "Registrar renovación"}
+                  </button>
+                )
               )}
             </li>
           );

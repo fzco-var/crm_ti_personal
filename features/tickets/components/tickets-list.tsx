@@ -13,6 +13,7 @@ import {
 } from "@/components/icons";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { useNow, useToday } from "@/components/use-today";
+import { can } from "@/features/auth/utils";
 import { updateTicketStatus } from "@/features/tickets/actions";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
@@ -159,6 +160,7 @@ function List({
   projects,
   clients,
   projectId: initialProjectId,
+  permissions,
   now,
 }: TicketsListProps & { now: number }) {
   const [list, setList] = useState<ListState>({
@@ -283,10 +285,12 @@ function List({
           <h1 className="crm-title">Tickets</h1>
           <p className="text-sm text-ink-muted">{getSummary(allTickets)}</p>
         </div>
-        <Link href="/tickets/new" className="crm-btn crm-btn-primary">
-          <PlusIcon />
-          Nuevo ticket
-        </Link>
+        {can(permissions, "tickets.crear") && (
+          <Link href="/tickets/new" className="crm-btn crm-btn-primary">
+            <PlusIcon />
+            Nuevo ticket
+          </Link>
+        )}
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
@@ -425,6 +429,8 @@ function List({
             pendingIds={pendingIds}
             view={view}
             sort={sort}
+            canChangeStatus={can(permissions, "tickets.editar")}
+            linkProjects={can(permissions, "proyectos.ver")}
             onSortChange={changeSort}
             onStatusChange={changeStatus}
           />

@@ -10,6 +10,8 @@ import { CheckIcon } from "@/components/icons";
 import { PillRadioGroup } from "@/components/pill-radio-group";
 import { TONE_DOT_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
+import { READ_ONLY_TEXT } from "@/features/auth/constants";
+import { can } from "@/features/auth/utils";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
 import type { PermissionKey } from "@/features/roles/types/role";
@@ -178,8 +180,10 @@ function EditForm({
   projects,
   clients,
   created = false,
+  permissions,
   today,
 }: EditFormProps & { today: string }) {
+  const canEdit = can(permissions, "servicios.editar");
   // Lo guardado: pasa a ser el servicio devuelto por cada guardado.
   const [service, setService] = useState(initialService);
   const [services, setServices] = useState(initialServices);
@@ -209,6 +213,8 @@ function EditForm({
   const [deleteError, setDeleteError] = useState("");
   const [deletePending, startDelete] = useTransition();
   const busy = pending || deletePending || deleted;
+  // Los campos no se editan tras eliminar ni sin `servicios.editar`.
+  const locked = deleted || !canEdit;
 
   const changes = getChanges(clients, values, original);
   const company = getServiceCompany(clients, service);
@@ -400,7 +406,7 @@ function EditForm({
             </div>
             <span className="text-sm text-ink-muted">
               {original.name} · {original.provider} ·{" "}
-              {company ? (
+              {company && can(permissions, "clientes.ver") ? (
                 <Link
                   href={`/clients/${service.clientId}`}
                   className="font-semibold"
@@ -408,39 +414,45 @@ function EditForm({
                   {company}
                 </Link>
               ) : (
-                <span className="font-semibold">Sin contacto</span>
+                <span className="font-semibold">
+                  {company || "Sin contacto"}
+                </span>
               )}{" "}
               · {getSinceText(service.createdAt)}
             </span>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {QUICK_ACTIONS[values.status].map(({ label, status }) => (
+          {canEdit && (
+            <div className="flex flex-wrap gap-2">
+              {QUICK_ACTIONS[values.status].map(({ label, status }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="crm-btn crm-btn-secondary px-3.5"
+                  disabled={busy}
+                  onClick={() => changeStatus(status)}
+                >
+                  <span
+                    className={`size-2 rounded-full ${TONE_DOT_CLASSES[SERVICE_STATUS_TONES[status]]}`}
+                  />
+                  {label}
+                </button>
+              ))}
               <button
-                key={label}
-                type="button"
-                className="crm-btn crm-btn-secondary px-3.5"
-                disabled={busy}
-                onClick={() => changeStatus(status)}
+                type="submit"
+                className="crm-btn crm-btn-primary"
+                disabled={changes.length === 0 || busy}
               >
-                <span
-                  className={`size-2 rounded-full ${TONE_DOT_CLASSES[SERVICE_STATUS_TONES[status]]}`}
-                />
-                {label}
+                <CheckIcon />
+                {pending ? "Guardando…" : "Guardar cambios"}
               </button>
-            ))}
-            <button
-              type="submit"
-              className="crm-btn crm-btn-primary"
-              disabled={changes.length === 0 || busy}
-            >
-              <CheckIcon />
-              {pending ? "Guardando…" : "Guardar cambios"}
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {changes.length > 0 && (
+      {!canEdit && <Alert variant="neutral">{READ_ONLY_TEXT}</Alert>}
+
+      {canEdit && changes.length > 0 && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-3 rounded-control border border-line-strong bg-surface px-4 py-3 text-sm"
@@ -506,65 +518,74 @@ function EditForm({
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
-          <StatusSection
-            values={values}
-            errors={errors}
-            original={original}
-            disabled={deleted}
-            onStatusChange={changeStatus}
-            onChange={change}
-          />
-          <ServiceTypeFields
-            values={values}
-            original={original}
-            disabled={deleted}
-            onChange={change}
-          />
-          <ServiceDataFields
-            values={values}
-            clients={clients}
-            projects={projects}
-            errors={errors}
-            original={original}
-            disabled={deleted}
-            onChange={change}
-          />
-          <ServiceChargeFields
-            values={values}
-            clients={clients}
-            errors={errors}
-            original={original}
-            disabled={deleted}
-            onChange={change}
-          />
-          <ServiceRenewalFields
-            values={values}
-            errors={errors}
-            today={today}
-            original={original}
-            disabled={deleted}
-            onChange={change}
-          />
-          <ServiceNotesField
-            notes={values.notes}
-            error={errors.notes}
-            original={original.notes}
-            disabled={deleted}
-            onChange={(notes) => change({ notes })}
-          />
+          <fieldset
+            role="presentation"
+            disabled={locked}
+            className="flex min-w-0 flex-col gap-6"
+          >
+            <StatusSection
+              values={values}
+              errors={errors}
+              original={original}
+              disabled={locked}
+              onStatusChange={changeStatus}
+              onChange={change}
+            />
+            <ServiceTypeFields
+              values={values}
+              original={original}
+              disabled={locked}
+              onChange={change}
+            />
+            <ServiceDataFields
+              values={values}
+              clients={clients}
+              projects={projects}
+              errors={errors}
+              original={original}
+              disabled={locked}
+              onChange={change}
+            />
+            <ServiceChargeFields
+              values={values}
+              clients={clients}
+              errors={errors}
+              original={original}
+              disabled={locked}
+              onChange={change}
+            />
+            <ServiceRenewalFields
+              values={values}
+              errors={errors}
+              today={today}
+              original={original}
+              disabled={locked}
+              onChange={change}
+            />
+            <ServiceNotesField
+              notes={values.notes}
+              error={errors.notes}
+              original={original.notes}
+              disabled={locked}
+              onChange={(notes) => change({ notes })}
+            />
+          </fieldset>
           <ServiceCharges
             charges={charges}
             paidToday={paidToday}
             disabled={deleted || deletePending || chargePending}
+            readOnly={!canEdit}
             onMarkPaid={markPaid}
             onUnmarkPaid={unmarkPaid}
             onUpdateCharge={editCharge}
           />
-          <ServiceDangerZone
-            disabled={deleted || pending}
-            pending={deletePending}
-            onDelete={removeService}
-          />
+          {can(permissions, "servicios.eliminar") && (
+            <ServiceDangerZone
+              disabled={deleted || pending}
+              pending={deletePending}
+              onDelete={removeService}
+            />
+          )}
         </div>
         <ServiceSidebar
           service={service}
