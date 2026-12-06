@@ -40,8 +40,9 @@ export type SecurityPolicy = {
   idleTimeoutMinutes: IdleTimeout;
 };
 
-// "invalid": una entrada manipulada; "server": falló la base.
-export type SettingsFormError = "invalid" | "server";
+// "invalid": una entrada manipulada; "server": falló la base; "forbidden": el
+// rol de la sesión no tiene `usuarios.editar`.
+export type SettingsFormError = "invalid" | "server" | "forbidden";
 
 export type SettingsActionResult =
   | { ok: true; settings: StoredSettings }

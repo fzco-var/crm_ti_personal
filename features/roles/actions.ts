@@ -3,7 +3,18 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import {
+  ESCALATION_ROLE_ERROR,
+  FORBIDDEN_ERROR,
+  OWN_ROLE_ERROR,
+} from "@/features/auth/constants";
+import {
+  getRolePermissions,
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
 import { requireActionSession } from "@/features/auth/session";
+import { includesAll } from "@/features/auth/utils";
 import { ADMIN_ROLE_KEY, PERMISSION_TOTAL } from "@/features/roles/constants";
 import { ROLE_SELECT, toRole } from "@/features/roles/queries";
 import {
@@ -90,9 +101,16 @@ export async function createRole(
   input: RoleFormValues,
 ): Promise<RoleActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("usuarios.crear"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsed = createRoleSchema.safeParse(input);
   if (!parsed.success) return invalid(getRoleFieldErrors(parsed));
   const values = parsed.data;
+  if (!includesAll(mine, values.permissions)) {
+    return { ok: false, formError: ESCALATION_ROLE_ERROR };
+  }
   const key = generateRoleKey(values.name);
 
   let id: string;
@@ -139,7 +157,11 @@ export async function createRole(
 export async function updateRole(
   input: RoleFormValues & { id: string },
 ): Promise<RoleActionResult> {
-  await requireActionSession();
+  const session = await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsed = updateRoleSchema.safeParse(input);
   if (!parsed.success) {
     const fieldErrors = getRoleFieldErrors(parsed);
@@ -151,6 +173,19 @@ export async function updateRole(
   const { id, ...values } = parsed.data;
 
   try {
+    // El rol propio no se edita, aunque solo cambien el nombre o la descripción.
+    const own = await db.users.findUnique({
+      where: { id_user: session.userId },
+      select: { id_rol: true },
+    });
+    if (own?.id_rol === id) return { ok: false, formError: OWN_ROLE_ERROR };
+    if (
+      !includesAll(mine, values.permissions) ||
+      !includesAll(mine, await getRolePermissions(id))
+    ) {
+      return { ok: false, formError: ESCALATION_ROLE_ERROR };
+    }
+
     const row = await db.$transaction(async (tx) => {
       const stored = await tx.rol.findUnique({
         where: { id_rol: id },
@@ -223,12 +258,20 @@ export async function updateRole(
  */
 export async function duplicateRole(id: string): Promise<RoleActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("usuarios.crear"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsedId = roleIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: ROLE_GONE };
   const roleId = parsedId.data;
 
   let copyKey = "";
   try {
+    // Un rol que ya no existe no tiene permisos: la transacción da ROLE_GONE.
+    if (!includesAll(mine, await getRolePermissions(roleId))) {
+      return { ok: false, formError: ESCALATION_ROLE_ERROR };
+    }
     const row = await db.$transaction(async (tx) => {
       const original = await tx.rol.findUnique({
         where: { id_rol: roleId },
@@ -287,11 +330,18 @@ function getReassignText(userCount: number) {
  */
 export async function deleteRole(id: string): Promise<RoleActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("usuarios.eliminar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsedId = roleIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: ROLE_GONE };
   const roleId = parsedId.data;
 
   try {
+    if (!includesAll(mine, await getRolePermissions(roleId))) {
+      return { ok: false, formError: ESCALATION_ROLE_ERROR };
+    }
     await db.$transaction(async (tx) => {
       const stored = await tx.rol.findUnique({
         where: { id_rol: roleId },
@@ -348,9 +398,16 @@ export async function restoreRole(input: {
   createdAt: string;
 }): Promise<RoleActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("usuarios.eliminar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
   const parsed = restoreRoleSchema.safeParse(input);
   if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
   const values = parsed.data;
+  if (!includesAll(mine, values.permissions)) {
+    return { ok: false, formError: ESCALATION_ROLE_ERROR };
+  }
 
   try {
     const row = await db.$transaction(async (tx) => {

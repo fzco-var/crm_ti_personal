@@ -5,6 +5,7 @@ import { useLayoutEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
+import { FORBIDDEN_ERROR } from "@/features/auth/constants";
 import { updateSettings } from "@/features/settings/actions";
 import {
   applyAppearance,
@@ -33,6 +34,7 @@ import {
 const FORM_ERRORS: Record<SettingsFormError, string> = {
   invalid: "Algún ajuste no es válido. Recarga la página e inténtalo de nuevo.",
   server: "No pudimos guardar los ajustes. Inténtalo de nuevo.",
+  forbidden: FORBIDDEN_ERROR,
 };
 
 type FailedResult = Extract<SettingsActionResult, { ok: false }>;
