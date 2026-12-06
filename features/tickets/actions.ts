@@ -3,6 +3,8 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { FORBIDDEN_ERROR } from "@/features/auth/constants";
+import { hasPermission } from "@/features/auth/permissions";
 import { requireActionSession } from "@/features/auth/session";
 import { formatProjectCode } from "@/features/projects/utils";
 import { SAVED_USER_REQUESTER } from "@/features/tickets/constants";
@@ -186,6 +188,9 @@ export async function createTicket(
   input: CreateTicketInput,
 ): Promise<TicketActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("tickets.crear"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsed = createTicketSchema.safeParse(input);
   if (!parsed.success) return invalid(getTicketFieldErrors(parsed.error));
   const { createAnother, ...values } = parsed.data;
@@ -249,6 +254,9 @@ export async function updateTicket(
   input: UpdateTicketInput,
 ): Promise<TicketActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("tickets.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -348,6 +356,9 @@ export async function addTicketNote(
   input: TicketNoteInput,
 ): Promise<TicketActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("tickets.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -395,6 +406,9 @@ export async function updateTicketStatus(
   input: TicketStatusInput,
 ): Promise<TicketActionResult> {
   const session = await requireActionSession();
+  if (!(await hasPermission("tickets.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsedId = ticketIdSchema.safeParse(
     (input as { id?: unknown } | null)?.id,
   );
@@ -472,6 +486,9 @@ export async function updateTicketStatus(
  */
 export async function deleteTicket(id: string): Promise<TicketActionResult> {
   await requireActionSession();
+  if (!(await hasPermission("tickets.eliminar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
   const parsedId = ticketIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, formError: TICKET_GONE };
   const ticketId = parsedId.data;
