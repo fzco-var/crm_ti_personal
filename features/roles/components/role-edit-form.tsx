@@ -16,6 +16,7 @@ import { RoleDangerZone } from "@/features/roles/components/role-danger-zone";
 import { RoleUsers } from "@/features/roles/components/role-users";
 import { getRoleFieldErrors, roleFieldsSchema } from "@/features/roles/schemas";
 import type {
+  PermissionKey,
   Role,
   RoleActionField,
   RoleFormValues,
@@ -121,6 +122,8 @@ export function RoleEditForm({
   sessionUserId: string;
   /** Viene del alta: muestra "Rol … creado con N permisos.". */
   created?: boolean;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const { bfcacheId } = useRouter();
   const today = useToday();

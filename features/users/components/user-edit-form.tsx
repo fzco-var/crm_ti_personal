@@ -14,7 +14,7 @@ import { UserDangerZone } from "@/features/users/components/user-danger-zone";
 import { UserSecurity } from "@/features/users/components/user-security";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import { UsernameField } from "@/features/users/components/username-field";
-import type { Role } from "@/features/roles/types/role";
+import type { PermissionKey, Role } from "@/features/roles/types/role";
 import { getRoleName } from "@/features/roles/utils";
 import {
   resetTwoFactor,
@@ -208,6 +208,8 @@ export function UserEditForm({
   minPasswordLength: number;
   /** Viene del alta: muestra "Usuario @… creado con el rol …". */
   created?: boolean;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const { bfcacheId } = useRouter();
   const today = useToday();

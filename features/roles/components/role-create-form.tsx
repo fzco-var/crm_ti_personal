@@ -13,6 +13,7 @@ import { PermissionPresets } from "@/features/roles/components/permission-preset
 import { RoleSummary } from "@/features/roles/components/role-summary";
 import { getRoleFieldErrors, roleFieldsSchema } from "@/features/roles/schemas";
 import type {
+  PermissionKey,
   Role,
   RoleActionField,
   RoleFormValues,
@@ -28,7 +29,12 @@ import {
 } from "@/features/roles/utils";
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
-export function RoleCreateForm({ roles }: { roles: Role[] }) {
+export function RoleCreateForm({
+  roles,
+}: {
+  roles: Role[];
+  permissions: PermissionKey[];
+}) {
   const { bfcacheId } = useRouter();
   return <CreateForm key={bfcacheId} roles={roles} />;
 }

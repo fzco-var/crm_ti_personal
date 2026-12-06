@@ -12,6 +12,7 @@ import { TONE_DOT_CLASSES } from "@/components/tone";
 import { useToday } from "@/components/use-today";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
 import {
   deleteService,
@@ -150,6 +151,8 @@ interface EditFormProps {
   clients: Client[];
   /** Viene del alta (`?created=1`): muestra "Servicio «…» creado.". */
   created?: boolean;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 export function ServiceEditForm(props: EditFormProps) {

@@ -43,6 +43,7 @@ import {
   getPhoneDigits,
   getPhoneLengthError,
 } from "@/features/clients/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 import type { Ticket } from "@/features/tickets/types/ticket";
 import { getInitials } from "@/lib/text";
 
@@ -103,6 +104,8 @@ interface ClientEditFormProps {
   tickets: Ticket[];
   /** Viene del alta (`?created=1`): muestra "… quedó guardado en …". */
   created?: boolean;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /** `bfcacheId` reinicia la edición al entrar por un enlace, no con atrás. */

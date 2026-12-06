@@ -17,6 +17,7 @@ import {
 import { CLIENT_ROLES } from "@/features/clients/constants";
 import type { Client, ClientRole } from "@/features/clients/types/client";
 import { formatPhone } from "@/features/clients/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { normalizeText } from "@/lib/text";
 
 type RoleFilter = ClientRole | "Todos";
@@ -62,7 +63,12 @@ function isArchived({ archivedAt }: Client) {
  * los archivados. Los chips de rol, la búsqueda, el pie y el orden trabajan
  * sobre la vista actual, pero el resumen cuenta siempre los activos.
  */
-export function ClientsList({ clients }: { clients: Client[] }) {
+export function ClientsList({
+  clients,
+}: {
+  clients: Client[];
+  permissions: PermissionKey[];
+}) {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("Todos");
   const [showArchived, setShowArchived] = useState(false);

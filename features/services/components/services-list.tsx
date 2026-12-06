@@ -8,6 +8,7 @@ import { PlusIcon, SearchIcon, ServicesIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { renewService, setServiceRenewal } from "@/features/services/actions";
 import { ServicesSummary } from "@/features/services/components/services-summary";
 import { ServicesTable } from "@/features/services/components/services-table";
@@ -41,6 +42,8 @@ export function ServicesList({
   services: Service[];
   projects: Project[];
   clients: Client[];
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const today = useToday();
   const searchId = useId();

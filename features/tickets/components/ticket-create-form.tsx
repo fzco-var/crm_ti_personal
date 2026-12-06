@@ -17,6 +17,7 @@ import {
 import { StatusFields } from "@/features/tickets/components/status-fields";
 import { TicketPreview } from "@/features/tickets/components/ticket-preview";
 import { useToday } from "@/components/use-today";
+import type { PermissionKey } from "@/features/roles/types/role";
 import {
   getTicketServerCodes,
   translateTicketErrors,
@@ -68,6 +69,8 @@ interface TicketCreateFormProps {
   clients: Client[];
   /** De `?client=`, ya validado: existe y no está archivado. */
   clientId?: string;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */

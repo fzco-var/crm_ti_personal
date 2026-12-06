@@ -26,6 +26,7 @@ import {
 } from "@/features/clients/schemas";
 import type { Client, ClientFormValues } from "@/features/clients/types/client";
 import { findCompany, getPhoneLengthError } from "@/features/clients/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 
 const EMPTY_VALUES: ClientFormValues = {
   firstName: "",
@@ -72,7 +73,12 @@ function getErrors(values: ClientFormValues): ClientFormErrors {
 type SaveMode = "save" | "another";
 
 /** `bfcacheId` reinicia el alta al entrar por un enlace, no con atrás. */
-export function ClientCreateForm({ clients }: { clients: Client[] }) {
+export function ClientCreateForm({
+  clients,
+}: {
+  clients: Client[];
+  permissions: PermissionKey[];
+}) {
   const { bfcacheId } = useRouter();
   return <CreateForm key={bfcacheId} clients={clients} />;
 }

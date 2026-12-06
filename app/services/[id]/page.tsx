@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import { getSessionPermissions } from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { listClients } from "@/features/clients/queries";
 import { listProjects } from "@/features/projects/queries";
 import { ServiceEditForm } from "@/features/services/components/service-edit-form";
@@ -51,6 +54,8 @@ async function ServiceData({
 }: PageProps<"/services/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "servicios.ver")) return <ForbiddenNotice />;
   const [service, activity, services, projects, clients] = await Promise.all([
     getServiceById(id),
     listServiceActivity(id),
@@ -67,6 +72,7 @@ async function ServiceData({
       services={services}
       projects={projects}
       clients={clients}
+      permissions={permissions}
       created={created === "1"}
     />
   );

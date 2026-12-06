@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import { getSessionPermissions } from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { listClients } from "@/features/clients/queries";
 import { listProjects } from "@/features/projects/queries";
 import { TicketEditForm } from "@/features/tickets/components/ticket-edit-form";
@@ -49,6 +52,8 @@ async function TicketData({
 }: PageProps<"/tickets/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "tickets.ver")) return <ForbiddenNotice />;
   const [ticket, activity, tickets, projects, clients] = await Promise.all([
     getTicketById(id),
     listTicketActivity(id),
@@ -65,6 +70,7 @@ async function TicketData({
       tickets={tickets}
       projects={projects}
       clients={clients}
+      permissions={permissions}
       created={created === "1"}
     />
   );

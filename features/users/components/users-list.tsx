@@ -7,7 +7,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { PlusIcon, SearchIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
 import { UsersTable } from "@/features/users/components/users-table";
-import type { Role } from "@/features/roles/types/role";
+import type { PermissionKey, Role } from "@/features/roles/types/role";
 import type { User } from "@/features/users/types/user";
 import {
   countUsersByRole,
@@ -24,6 +24,8 @@ export function UsersList({
   users: User[];
   roles: Role[];
   sessionUserId: string;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const today = useToday();
   const searchId = useId();

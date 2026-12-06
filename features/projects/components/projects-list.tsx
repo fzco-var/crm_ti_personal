@@ -20,6 +20,7 @@ import {
   isOverdue,
   matchesProjectSearch,
 } from "@/features/projects/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 
 type StatusFilter = ProjectStatus | "Todos";
 
@@ -80,6 +81,8 @@ export function ProjectsList({
 }: {
   projects: Project[];
   clients: Client[];
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const today = useToday();
 

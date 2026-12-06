@@ -44,6 +44,7 @@ import {
   findProjectClient,
   toProjectFormValues,
 } from "@/features/projects/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 import type { Ticket } from "@/features/tickets/types/ticket";
 import { formatDate } from "@/features/tickets/utils";
 
@@ -119,6 +120,8 @@ interface ProjectEditFormProps {
   tickets: Ticket[];
   /** Viene del alta (`?created=1`): muestra "Proyecto … creado para …". */
   created?: boolean;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /** "Proyecto PRJ-026 «Migración a la nube» creado para Andrea Valdés (…)". */

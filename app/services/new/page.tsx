@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import { getSessionPermissions } from "@/features/auth/permissions";
+import { can } from "@/features/auth/utils";
 import { listClients } from "@/features/clients/queries";
 import { listProjects } from "@/features/projects/queries";
 import { ServiceCreateForm } from "@/features/services/components/service-create-form";
@@ -27,6 +30,8 @@ export default function NewServicePage() {
 /** Los servicios dan el ingreso mensual de la vista previa. */
 async function NewServiceData() {
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "servicios.crear")) return <ForbiddenNotice />;
   const [services, projects, clients] = await Promise.all([
     listServices(),
     listProjects(),
@@ -38,6 +43,7 @@ async function NewServiceData() {
       services={services}
       projects={projects}
       clients={clients}
+      permissions={permissions}
     />
   );
 }

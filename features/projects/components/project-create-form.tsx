@@ -33,12 +33,15 @@ import {
   findProjectByName,
   getNextProjectCode,
 } from "@/features/projects/utils";
+import type { PermissionKey } from "@/features/roles/types/role";
 
 interface ProjectCreateFormProps {
   /** Todos los proyectos: el código siguiente y cuántos tiene un contacto. */
   projects: Project[];
   /** Todos los contactos; el selector ofrece los activos. */
   clients: Client[];
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /** El esquema del alta más el nombre repetido, contra la lista. */
@@ -60,6 +63,7 @@ function getClientCodes(
 export function ProjectCreateForm({
   projects,
   clients,
+  permissions,
 }: ProjectCreateFormProps) {
   const { bfcacheId } = useRouter();
   const today = useToday();
@@ -78,6 +82,7 @@ export function ProjectCreateForm({
       key={bfcacheId}
       projects={projects}
       clients={clients}
+      permissions={permissions}
       today={today}
     />
   );

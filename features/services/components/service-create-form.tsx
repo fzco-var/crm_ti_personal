@@ -9,6 +9,7 @@ import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
+import type { PermissionKey } from "@/features/roles/types/role";
 import { ServiceChargeFields } from "@/features/services/components/service-charge-fields";
 import { createService } from "@/features/services/actions";
 import { ServiceDataFields } from "@/features/services/components/service-data-fields";
@@ -44,6 +45,8 @@ interface CreateFormProps {
   services: Service[];
   projects: Project[];
   clients: Client[];
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /**

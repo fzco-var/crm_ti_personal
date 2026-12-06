@@ -11,7 +11,11 @@ import {
   restoreRole,
 } from "@/features/roles/actions";
 import { RoleRow } from "@/features/roles/components/role-row";
-import type { Role, RoleUser } from "@/features/roles/types/role";
+import type {
+  PermissionKey,
+  Role,
+  RoleUser,
+} from "@/features/roles/types/role";
 import {
   getRoleUsers,
   getRolesSummaryText,
@@ -37,6 +41,8 @@ export function RolesList({
   roleUsers: RoleUser[];
   /** El usuario de la sesión: lleva el avatar oscuro. */
   sessionUserId: string;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }) {
   const searchId = useId();
   const [list, setList] = useState(roles);

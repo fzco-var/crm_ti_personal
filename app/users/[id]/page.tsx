@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForbiddenNotice } from "@/components/forbidden-notice";
+import { getSessionPermissions } from "@/features/auth/permissions";
 import { getSessionUserId } from "@/features/auth/session";
+import { can } from "@/features/auth/utils";
 import { listRoles } from "@/features/roles/queries";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { UserEditForm } from "@/features/users/components/user-edit-form";
@@ -43,6 +46,8 @@ export default function EditUserPage({
 async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
   await connection();
+  const permissions = await getSessionPermissions();
+  if (!can(permissions, "usuarios.ver")) return <ForbiddenNotice />;
   const [user, roles, policy, sessionUserId, sessions] = await Promise.all([
     getUserById(id),
     listRoles(),
@@ -59,6 +64,7 @@ async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
       sessionUserId={sessionUserId}
       sessions={sessions}
       minPasswordLength={policy.minPasswordLength}
+      permissions={permissions}
       created={created === "1"}
     />
   );

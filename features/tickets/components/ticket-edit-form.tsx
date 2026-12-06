@@ -24,6 +24,7 @@ import {
 import { TicketDangerZone } from "@/features/tickets/components/ticket-danger-zone";
 import { TicketSidebar } from "@/features/tickets/components/ticket-sidebar";
 import { useNow, useToday } from "@/components/use-today";
+import type { PermissionKey } from "@/features/roles/types/role";
 import {
   TICKET_MAX_LENGTH,
   TICKET_PRIORITIES,
@@ -112,6 +113,8 @@ interface TicketEditFormProps {
   clients: Client[];
   /** Viene del alta (`?created=1`): muestra "Ticket #T-1052 creado.". */
   created?: boolean;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 /**

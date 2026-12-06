@@ -16,6 +16,7 @@ import { useNow, useToday } from "@/components/use-today";
 import { updateTicketStatus } from "@/features/tickets/actions";
 import type { Client } from "@/features/clients/types/client";
 import type { Project } from "@/features/projects/types/project";
+import type { PermissionKey } from "@/features/roles/types/role";
 import {
   TicketsTable,
   type TicketsSort,
@@ -74,6 +75,8 @@ interface TicketsListProps {
   projects: Project[];
   clients: Client[];
   projectId?: string;
+  /** Los permisos del usuario de la sesión. */
+  permissions: PermissionKey[];
 }
 
 function filterByStatus(tickets: Ticket[], filter: StatusFilter) {
