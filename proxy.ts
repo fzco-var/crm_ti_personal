@@ -98,6 +98,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Todo salvo los estáticos de Next, el favicon y los archivos con extensión.
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|.*\\.[^/]+$).*)"],
+  // Todo salvo los estáticos de Next, el favicon y los archivos estáticos por extensión.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpe?g|gif|webp|avif|ico|txt|xml|webmanifest|woff2?|map)$).*)",
+  ],
 };
