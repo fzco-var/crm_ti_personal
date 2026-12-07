@@ -1,6 +1,6 @@
 # SPEC 27 — Endurecer las contraseñas
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 12, SPEC 21, SPEC 22, SPEC 24, SPEC 25, SPEC 26
 > **Fecha:** 2026-12-07
 > **Objetivo:** Que la contraseña propia solo se cambie desde "Mi cuenta", que una contraseña temporal obligue a cambiarla antes de entrar, que cambiar la contraseña anule los dispositivos de confianza y que scrypt use los parámetros recomendados.
@@ -171,8 +171,8 @@ El paso va después de la 2FA, para que la contraseña temporal sola no permita 
 
 ### Arquitectura
 
-- `features/auth/components/change-password-step.tsx` importa `PasswordField` (`features/users/components/password-field.tsx`) y `getPasswordError` (`features/users/schemas.ts`), como `features/account`. Es una excepción nueva a "`features/auth` solo importa de otro dominio `features/users/utils`".
-- `features/auth/actions.ts` importa `getPasswordSchema` de `features/users/schemas.ts` y `deleteUserSessions` de `features/auth/session.ts`.
+- `features/auth/components/change-password-step.tsx` importa `PasswordField` (`features/users/components/password-field.tsx`), como `features/account`. Es una excepción nueva a "`features/auth` solo importa de otro dominio `features/users/utils`".
+- `getPasswordError` está en `features/users/utils.ts` (no en `schemas.ts`): `features/auth/utils.ts` lo usa en `getNewPasswordErrorText`, que comparten `ChangePasswordStep` y `changeTemporaryPassword`. Por eso `features/auth/actions.ts` no importa `getPasswordSchema` (lo usa `getPasswordError` por dentro); sí importa `deleteUserSessions` de `features/auth/session.ts`.
 - Ningún archivo nuevo importa `lib/db`.
 
 ## Plan de implementación
@@ -190,31 +190,31 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `18_trust_reset_at` está aplicada en la rama de ensayo.
-- [ ] En `/users/[id]` de la cuenta propia, "Definir contraseña temporal" está `disabled` y se lee "Para cambiar tu contraseña, ve a Mi cuenta." con un enlace a `/account`.
-- [ ] Llamar a `updateUser` con el `id` de la sesión y `temporaryPassword` responde "No puedes cambiar tu propia contraseña aquí." y no cambia `users.password`.
-- [ ] Al definir una contraseña temporal a otro usuario con sesión abierta en otro navegador, `session` queda sin filas de ese usuario, su `trust_reset_at` tiene la hora del cambio y ese navegador va a `/login` en su siguiente petición.
-- [ ] Un usuario con contraseña temporal y 2FA activa, tras la contraseña y el código, llega a `/login/change-password` sin fila en `session`.
-- [ ] Un usuario con contraseña temporal y dispositivo de confianza vigente llega a `/login/change-password` justo tras la contraseña.
-- [ ] Un usuario con contraseña temporal y 2FA "Pendiente" configura la 2FA, ve sus 10 códigos de respaldo y "Entrar al CRM" lo lleva a `/login/change-password`.
-- [ ] Con "Exigir 2FA" desactivada, "Ahora no" en `/login/setup` lleva a `/login/change-password` a un usuario con contraseña temporal.
-- [ ] `/login/change-password` muestra el saludo con nombre, "Elige una contraseña nueva", "Tu contraseña es temporal. Elige una nueva para entrar al CRM." y marca el paso "Contraseña".
-- [ ] En `/login/change-password`, la contraseña temporal responde "Elige una contraseña distinta de la temporal." y no cambia `failed_login_count`.
-- [ ] Una contraseña más corta que el mínimo de la política se rechaza en el navegador y también en `changeTemporaryPassword`.
-- [ ] Una contraseña nueva válida crea la sesión, lleva a `next` (o a `/dashboard`) y deja `password_temporary = false` y `password_changed_at` con la hora del cambio.
-- [ ] Sin `crm_login`, o con `crm_login` en otro paso, abrir `/login/change-password` lleva a `/login` o al paso de su progreso.
-- [ ] Con `crm_login` en `step: "change"`, abrir `/login/password`, `/login/verify` o `/login/setup` lleva a `/login/change-password`.
-- [ ] Un usuario sin contraseña temporal entra como antes, sin pasar por `/login/change-password`.
-- [ ] Tras cambiar la contraseña en `/account`, `trust_reset_at` tiene la hora del cambio y el siguiente login en un navegador de confianza pide el código.
-- [ ] Un dispositivo marcado como de confianza en `submitCode` durante el cambio obligatorio sigue siendo de confianza en el siguiente login.
-- [ ] Un hash nuevo de `hashPassword` empieza por `scrypt$131072$8$1$`.
-- [ ] Un usuario con un hash `scrypt$16384$…` entra con su contraseña, y después su `users.password` empieza por `scrypt$131072$` sin que cambie `password_changed_at`.
-- [ ] En la máquina de desarrollo, `hashPassword` tarda menos de 1 segundo (script `tsx`).
-- [ ] `npx prisma db seed` termina sin errores y las 6 cuentas de ejemplo entran con `crm-demo-2026`.
-- [ ] Con Playwright, `/login/change-password` y `/users/[id]` de la cuenta propia no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `18_trust_reset_at` está aplicada en la rama de ensayo.
+- [x] En `/users/[id]` de la cuenta propia, "Definir contraseña temporal" está `disabled` y se lee "Para cambiar tu contraseña, ve a Mi cuenta." con un enlace a `/account`.
+- [x] Llamar a `updateUser` con el `id` de la sesión y `temporaryPassword` responde "No puedes cambiar tu propia contraseña aquí." y no cambia `users.password`.
+- [x] Al definir una contraseña temporal a otro usuario con sesión abierta en otro navegador, `session` queda sin filas de ese usuario, su `trust_reset_at` tiene la hora del cambio y ese navegador va a `/login` en su siguiente petición.
+- [x] Un usuario con contraseña temporal y 2FA activa, tras la contraseña y el código, llega a `/login/change-password` sin fila en `session`.
+- [x] Un usuario con contraseña temporal y dispositivo de confianza vigente llega a `/login/change-password` justo tras la contraseña.
+- [x] Un usuario con contraseña temporal y 2FA "Pendiente" configura la 2FA, ve sus 10 códigos de respaldo y "Entrar al CRM" lo lleva a `/login/change-password`.
+- [x] Con "Exigir 2FA" desactivada, "Ahora no" en `/login/setup` lleva a `/login/change-password` a un usuario con contraseña temporal.
+- [x] `/login/change-password` muestra el saludo con nombre, "Elige una contraseña nueva", "Tu contraseña es temporal. Elige una nueva para entrar al CRM." y marca el paso "Contraseña".
+- [x] En `/login/change-password`, la contraseña temporal responde "Elige una contraseña distinta de la temporal." y no cambia `failed_login_count`.
+- [x] Una contraseña más corta que el mínimo de la política se rechaza en el navegador y también en `changeTemporaryPassword`.
+- [x] Una contraseña nueva válida crea la sesión, lleva a `next` (o a `/dashboard`) y deja `password_temporary = false` y `password_changed_at` con la hora del cambio.
+- [x] Sin `crm_login`, o con `crm_login` en otro paso, abrir `/login/change-password` lleva a `/login` o al paso de su progreso.
+- [x] Con `crm_login` en `step: "change"`, abrir `/login/password`, `/login/verify` o `/login/setup` lleva a `/login/change-password`.
+- [x] Un usuario sin contraseña temporal entra como antes, sin pasar por `/login/change-password`.
+- [x] Tras cambiar la contraseña en `/account`, `trust_reset_at` tiene la hora del cambio y el siguiente login en un navegador de confianza pide el código.
+- [x] Un dispositivo marcado como de confianza en `submitCode` durante el cambio obligatorio sigue siendo de confianza en el siguiente login.
+- [x] Un hash nuevo de `hashPassword` empieza por `scrypt$131072$8$1$`.
+- [x] Un usuario con un hash `scrypt$16384$…` entra con su contraseña, y después su `users.password` empieza por `scrypt$131072$` sin que cambie `password_changed_at`.
+- [x] En la máquina de desarrollo, `hashPassword` tarda menos de 1 segundo (script `tsx`).
+- [x] `npx prisma db seed` termina sin errores y las 6 cuentas de ejemplo entran con `crm-demo-2026`.
+- [x] Con Playwright, `/login/change-password` y `/users/[id]` de la cuenta propia no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
