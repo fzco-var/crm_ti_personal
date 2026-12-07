@@ -264,3 +264,16 @@ model settings {
   idle_timeout_minutes Int      @default(30) @db.SmallInt
   updated_at           DateTime @default(now()) @db.Timestamp(6)
 }
+
+// Límite por IP y bloqueo de correos sin cuenta (SPEC 26).
+model login_rate_limit {
+  id_rate_limit      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key                String    @unique @db.VarChar(80) // "ip:<ip>", "ip:unknown" o "email:<HMAC-SHA256 hex>"
+  window_start       DateTime  @default(now()) @db.Timestamp(6) // inicio de la ventana de 15 min (IP)
+  count              Int       @default(0) // peticiones en la ventana (IP)
+  failed_login_count Int       @default(0) @db.SmallInt // fallos seguidos (correo sin cuenta)
+  locked_until       DateTime? @db.Timestamp(6) // NULL sin bloqueo (correo sin cuenta)
+  updated_at         DateTime  @default(now()) @db.Timestamp(6)
+
+  @@index([updated_at])
+}
