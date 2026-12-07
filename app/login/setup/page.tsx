@@ -32,8 +32,8 @@ export default function LoginSetupPage() {
 
 /**
  * Exige `crm_login` con `step: "setup"`: con `"password"` vuelve a
- * `/login/password`, con `"code"` va a `/login/verify` y sin progreso, a
- * `/login`. Descifra el secreto guardado por `submitPassword` y arma el QR.
+ * `/login/password`, con `"code"` va a `/login/verify`, con `"change"` pinta
+ * los códigos recién confirmados y sin progreso, a `/login`. Descifra el secreto guardado por `submitPassword` y arma el QR.
  */
 async function SetupData() {
   await connection();
@@ -54,6 +54,16 @@ async function SetupData() {
   }
 
   const { pending, user } = data;
+  // Con la contraseña temporal, confirmTwoFactorSetup no crea la sesión:
+  // escribe crm_login con step "change" y Next vuelve a pintar esta página.
+  // Como arriba, sin redirigir, para que se vean los códigos; "Entrar al CRM"
+  // lleva a /login/change-password. Una visita normal con ese paso no llega
+  // aquí: el proxy la lleva a /login/change-password.
+  if (pending.step === "change") {
+    return (
+      <SetupStep name={getGreetingName(user)} email={user.email} setup={null} />
+    );
+  }
   if (pending.step === "password") redirect("/login/password");
   if (pending.step === "code") redirect("/login/verify");
 

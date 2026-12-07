@@ -33,6 +33,7 @@ import type {
   CodeMode,
   LoginActionFailure,
   LoginActionResult,
+  PendingLogin,
   SetupActionResult,
 } from "@/features/auth/types/auth";
 import {
@@ -158,6 +159,20 @@ async function rehashPassword(
   }
 }
 
+/**
+ * Con la contraseña temporal, en vez de crear la sesión: escribe `crm_login`
+ * con `step: "change"` (mismo usuario, correo y `next`), para
+ * `/login/change-password`.
+ */
+async function requirePasswordChange(pending: PendingLogin) {
+  await writePendingLogin({
+    userId: pending.userId,
+    email: pending.email,
+    step: "change",
+    next: pending.next,
+  });
+}
+
 /** Sin `TOTP_ENCRYPTION_KEY` no se puede cifrar ni descifrar el secreto TOTP. */
 function missingTotpKey(): LoginActionFailure | null {
   if (isTotpKeyConfigured()) return null;
@@ -219,7 +234,9 @@ export async function startLogin(input: {
  * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
  * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
  * `"setup"`, genera y guarda cifrado el secreto TOTP si el usuario no tiene
- * uno y escribe `crm_login` con `step: "setup"`. Devuelve el paso al que ir.
+ * uno y escribe `crm_login` con `step: "setup"`. Con `"session"` y la
+ * contraseña temporal, escribe `crm_login` con `step: "change"` en vez de
+ * crear la sesión. Devuelve el paso al que ir.
  */
 export async function submitPassword(input: {
   password: unknown;
@@ -250,6 +267,7 @@ export async function submitPassword(input: {
             two_factor_reset_at: true,
             trust_reset_at: true,
             totp_secret: true,
+            password_temporary: true,
           },
         })
       : null;
@@ -327,6 +345,12 @@ export async function submitPassword(input: {
     }
 
     await resetFailures(user.id_user);
+    // Dispositivo de confianza con la contraseña temporal: antes de la
+    // sesión, el cambio obligatorio.
+    if (user.password_temporary) {
+      await requirePasswordChange(pending);
+      return { ok: true, step: "change" };
+    }
     await createSession(user.id_user);
     await clearPendingLogin();
     next = pending.next;
@@ -344,7 +368,9 @@ export async function submitPassword(input: {
  * Exige `crm_login` con `step: "setup"` y comprueba el primer código contra el
  * secreto sin confirmar. Si acierta, activa la 2FA y reemplaza los códigos de
  * respaldo en una transacción, reinicia los fallos, crea la sesión y borra
- * `crm_login`. No redirige: los códigos solo existen en esta respuesta.
+ * `crm_login`; con la contraseña temporal, en vez de la sesión escribe
+ * `crm_login` con `step: "change"` y `next` es `/login/change-password`. No
+ * redirige: los códigos solo existen en esta respuesta.
  */
 export async function confirmTwoFactorSetup(input: {
   code: unknown;
@@ -371,6 +397,7 @@ export async function confirmTwoFactorSetup(input: {
         active: true,
         two_factor_active: true,
         totp_secret: true,
+        password_temporary: true,
       },
     });
     if (!user) return LOGIN_EXPIRED;
@@ -424,6 +451,11 @@ export async function confirmTwoFactorSetup(input: {
     if (!confirmed) return LOGIN_EXPIRED;
 
     await resetFailures(user.id_user);
+    // Con la contraseña temporal, sin sesión: "Entrar al CRM" lleva al cambio.
+    if (user.password_temporary) {
+      await requirePasswordChange(pending);
+      return { ok: true, backupCodes, next: "/login/change-password" };
+    }
     await createSession(user.id_user);
     await clearPendingLogin();
     return { ok: true, backupCodes, next: pending.next };
@@ -436,7 +468,9 @@ export async function confirmTwoFactorSetup(input: {
 /**
  * "Ahora no": exige `crm_login` con `step: "setup"` y relee la política. Con
  * "Exigir 2FA", no crea la sesión. Si no, reinicia los fallos, crea la sesión,
- * borra `crm_login` y redirige a `next`; el secreto queda sin activar y se
+ * borra `crm_login` y redirige a `next` (con la contraseña temporal, escribe
+ * `crm_login` con `step: "change"` y va a `/login/change-password`); el
+ * secreto queda sin activar y se
  * reutiliza la próxima vez.
  */
 export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
@@ -453,7 +487,12 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
-      select: { id_user: true, active: true, locked_until: true },
+      select: {
+        id_user: true,
+        active: true,
+        locked_until: true,
+        password_temporary: true,
+      },
     });
     if (!user) return LOGIN_EXPIRED;
     if (!user.active) {
@@ -467,9 +506,14 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
     }
 
     await resetFailures(user.id_user);
-    await createSession(user.id_user);
-    await clearPendingLogin();
-    next = pending.next;
+    if (user.password_temporary) {
+      await requirePasswordChange(pending);
+      next = "/login/change-password";
+    } else {
+      await createSession(user.id_user);
+      await clearPendingLogin();
+      next = pending.next;
+    }
   } catch (error) {
     logError("skipTwoFactorSetup", error);
     return { ok: false, error: GENERIC_ERROR };
@@ -483,7 +527,9 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
  * Exige `crm_login` con `step: "code"` y comprueba el TOTP del usuario (con
  * anti-reuso por `totp_last_step`) o un código de respaldo sin usar, que se
  * gasta. Si acierta, confía en el dispositivo si se pidió, crea la sesión,
- * borra `crm_login` y redirige a `next`.
+ * borra `crm_login` y redirige a `next`. Con la contraseña temporal, en vez
+ * de la sesión escribe `crm_login` con `step: "change"` y redirige a
+ * `/login/change-password`.
  */
 export async function submitCode(input: {
   mode: unknown;
@@ -514,6 +560,7 @@ export async function submitCode(input: {
         active: true,
         two_factor_active: true,
         totp_secret: true,
+        password_temporary: true,
       },
     });
     if (!user) return LOGIN_EXPIRED;
@@ -540,9 +587,14 @@ export async function submitCode(input: {
 
     await resetFailures(user.id_user);
     if (input.trustDevice === true) await trustDevice(user.id_user);
-    await createSession(user.id_user);
-    await clearPendingLogin();
-    next = pending.next;
+    if (user.password_temporary) {
+      await requirePasswordChange(pending);
+      next = "/login/change-password";
+    } else {
+      await createSession(user.id_user);
+      await clearPendingLogin();
+      next = pending.next;
+    }
   } catch (error) {
     logError("submitCode", error);
     return { ok: false, error: GENERIC_ERROR };
