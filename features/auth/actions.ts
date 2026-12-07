@@ -11,6 +11,7 @@ import {
   clearPendingLogin,
   createSession,
   deleteSession,
+  getRequestIp,
   getSafeNext,
   isAuthSecretConfigured,
   readPendingLogin,
@@ -40,7 +41,9 @@ import {
 } from "@/features/auth/utils";
 import {
   acceptTotpCode,
+  consumeIpAttempt,
   getReservedLock,
+  ipLimitError,
   isLocked,
   lockedError,
   reserveUserAttempt,
@@ -109,6 +112,17 @@ function failedAttempt(
   return lockedUntil ? lockedError(lockedUntil, now) : { ok: false, error };
 }
 
+/**
+ * Suma la petición al límite de su IP, acierte o no. Con más de IP_LIMIT en
+ * la ventana, devuelve "Demasiados intentos desde tu conexión…" y la acción
+ * responde sin leer `crm_login` ni la cuenta; si no, `null`.
+ */
+async function ipLimited(): Promise<LoginActionFailure | null> {
+  const now = new Date();
+  const windowEnd = await consumeIpAttempt(await getRequestIp(), now);
+  return windowEnd ? ipLimitError(windowEnd, now) : null;
+}
+
 /** Sin `AUTH_SECRET` no se pueden firmar las cookies del login. */
 function missingSecret(): LoginActionFailure | null {
   if (isAuthSecretConfigured()) return null;
@@ -146,6 +160,9 @@ export async function startLogin(input: {
   if (noSecret) return noSecret;
 
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const user = await db.users.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
       select: { id_user: true, active: true },
@@ -186,6 +203,9 @@ export async function submitPassword(input: {
 
   let next: string;
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const pending = await readPendingLogin();
     if (!pending) return LOGIN_EXPIRED;
 
@@ -290,6 +310,9 @@ export async function confirmTwoFactorSetup(input: {
   if (noSecret) return noSecret;
 
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const pending = await readPendingLogin();
     if (pending?.step !== "setup") return LOGIN_EXPIRED;
 
@@ -430,6 +453,9 @@ export async function submitCode(input: {
 
   let next: string;
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const pending = await readPendingLogin();
     if (pending?.step !== "code") return LOGIN_EXPIRED;
 

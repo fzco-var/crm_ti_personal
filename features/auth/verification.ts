@@ -282,16 +282,28 @@ export function isLocked(
   return lockedUntil !== null && lockedUntil.getTime() > now.getTime();
 }
 
-/** "Vuelve a intentarlo en N minutos.", con N redondeado hacia arriba. */
-export function lockedError(lockedUntil: Date, now: Date): LoginActionFailure {
+/** "N minutos" hasta `until`, con N redondeado hacia arriba y mínimo 1. */
+function formatMinutesUntil(until: Date, now: Date) {
   const minutes = Math.max(
     1,
-    Math.ceil((lockedUntil.getTime() - now.getTime()) / MINUTE_MS),
+    Math.ceil((until.getTime() - now.getTime()) / MINUTE_MS),
   );
-  const unit = minutes === 1 ? "minuto" : "minutos";
+  return `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
+}
+
+/** "Vuelve a intentarlo en N minutos.", con N redondeado hacia arriba. */
+export function lockedError(lockedUntil: Date, now: Date): LoginActionFailure {
   return {
     ok: false,
-    error: `Demasiados intentos fallidos. Vuelve a intentarlo en ${minutes} ${unit}.`,
+    error: `Demasiados intentos fallidos. Vuelve a intentarlo en ${formatMinutesUntil(lockedUntil, now)}.`,
+  };
+}
+
+/** El límite por IP: hasta que acabe la ventana, sin consultar la cuenta. */
+export function ipLimitError(windowEnd: Date, now: Date): LoginActionFailure {
+  return {
+    ok: false,
+    error: `Demasiados intentos desde tu conexión. Vuelve a intentarlo en ${formatMinutesUntil(windowEnd, now)}.`,
   };
 }
 
