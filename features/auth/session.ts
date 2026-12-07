@@ -121,10 +121,13 @@ export function getSafeNext(value: unknown): string {
 
 // ── Petición ──────────────────────────────────────────────────────────────
 
-/** El primer valor de `x-forwarded-for`, si no `x-real-ip`; cortada a 45. */
-function getClientIp(requestHeaders: Headers): string | null {
-  const forwarded = requestHeaders.get("x-forwarded-for")?.split(",")[0];
-  const ip = forwarded?.trim() || requestHeaders.get("x-real-ip")?.trim();
+/**
+ * La IP del cliente, solo desde `x-real-ip` (en Vercel la fija la plataforma;
+ * el navegador no puede falsearla), cortada a 45; `null` si no está. Al
+ * desplegar fuera de Vercel, comprobar que el proxy fije esa cabecera.
+ */
+export async function getRequestIp(): Promise<string | null> {
+  const ip = (await headers()).get("x-real-ip")?.trim();
   return ip ? ip.slice(0, MAX_IP_LENGTH) : null;
 }
 
@@ -140,6 +143,7 @@ export type SessionValidation =
  */
 export async function createSession(userId: string): Promise<ServerSession> {
   const requestHeaders = await headers();
+  const ip = await getRequestIp();
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_MAX_AGE_DAYS * DAY_MS);
@@ -149,7 +153,7 @@ export async function createSession(userId: string): Promise<ServerSession> {
       data: {
         id_user: userId,
         token_hash: hashToken(token),
-        ip: getClientIp(requestHeaders),
+        ip,
         user_agent:
           requestHeaders.get("user-agent")?.slice(0, MAX_USER_AGENT_LENGTH) ||
           null,
