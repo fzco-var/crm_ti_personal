@@ -1,6 +1,6 @@
 # SPEC 28 — Cabeceras de seguridad, `matcher` del proxy y dependencias
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 21, SPEC 22, SPEC 25
 > **Fecha:** 2026-12-07
 > **Objetivo:** Que todas las respuestas del CRM lleven cabeceras de seguridad (CSP compatible con Partial Prerender, anti-clickjacking, HSTS en producción), que el proxy cubra también las rutas con punto y que `npm audit` quede sin los avisos que tienen arreglo.
@@ -111,23 +111,23 @@ Antes de escribir código de Next.js, leer en `node_modules/next/dist/docs/` la 
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts next.config.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `npm ls prisma @prisma/client @prisma/adapter-pg` muestra 7.10.1 en los tres.
-- [ ] `npm audit` ya no informa de `cross-spawn` ni de `minimatch`; solo quedan `effect`, `@prisma/config` y `prisma`.
-- [ ] `public/` ya no contiene `file.svg`, `globe.svg`, `next.svg`, `vercel.svg` ni `window.svg`, y ningún archivo los referencia.
-- [ ] Con `npm run build && npm start`, `curl -I http://localhost:3000/login` muestra `Content-Security-Policy` con `frame-ancestors 'none'` y sin `'unsafe-eval'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `Strict-Transport-Security: max-age=63072000; includeSubDomains`, y no muestra `X-Powered-By`.
-- [ ] Con `npm run dev`, `curl -I http://localhost:3000/login` muestra la CSP con `'unsafe-eval'` y no muestra `Strict-Transport-Security`.
-- [ ] Un archivo de `/_next/static/` también lleva `X-Content-Type-Options: nosniff`.
-- [ ] Con Playwright, en `npm run dev` y en `npm start`, `/login`, `/login/setup` (con el QR visible), `/dashboard`, `/settings` y `/account` no tienen errores de CSP en la consola.
-- [ ] Con el tema oscuro guardado en `/settings`, recargar `/dashboard` lo pinta oscuro desde el primer cuadro (`APPEARANCE_SCRIPT` se ejecuta con la CSP).
-- [ ] Las fuentes Manrope y JetBrains Mono cargan (sin errores de `font-src`).
-- [ ] Iniciar sesión, guardar un cliente (Server Action) y cerrar sesión funcionan con la CSP en `npm start`.
-- [ ] "Descargar .txt" de los códigos de respaldo descarga `crm-ti-codigos-de-respaldo.txt` con la CSP.
-- [ ] Una página HTML local con `<iframe src="http://localhost:3000/login">` no muestra el CRM (el navegador lo bloquea).
-- [ ] Sin sesión, `GET /clients/a.b` responde una redirección a `/login?next=%2Fclients%2Fa.b`.
-- [ ] Sin sesión, `/favicon.ico` y un archivo de `/_next/static/` responden 200 sin redirigir.
-- [ ] Con sesión, `/clients/a.b` muestra el aviso de contacto no encontrado, sin error.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts next.config.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `npm ls prisma @prisma/client @prisma/adapter-pg` muestra 7.10.1 en los tres.
+- [x] `npm audit` ya no informa de `cross-spawn` ni de `minimatch`; solo quedan `effect`, `@prisma/config` y `prisma`.
+- [x] `public/` ya no contiene `file.svg`, `globe.svg`, `next.svg`, `vercel.svg` ni `window.svg`, y ningún archivo los referencia.
+- [x] Con `npm run build && npm start`, `curl -I http://localhost:3000/login` muestra `Content-Security-Policy` con `frame-ancestors 'none'` y sin `'unsafe-eval'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `Strict-Transport-Security: max-age=63072000; includeSubDomains`, y no muestra `X-Powered-By`.
+- [x] Con `npm run dev`, `curl -I http://localhost:3000/login` muestra la CSP con `'unsafe-eval'` y no muestra `Strict-Transport-Security`.
+- [x] Un archivo de `/_next/static/` también lleva `X-Content-Type-Options: nosniff`.
+- [x] Con Playwright, en `npm run dev` y en `npm start`, `/login`, `/login/setup` (con el QR visible), `/dashboard`, `/settings` y `/account` no tienen errores de CSP en la consola.
+- [x] Con el tema oscuro guardado en `/settings`, recargar `/dashboard` lo pinta oscuro desde el primer cuadro (`APPEARANCE_SCRIPT` se ejecuta con la CSP).
+- [x] Las fuentes Manrope y JetBrains Mono cargan (sin errores de `font-src`).
+- [x] Iniciar sesión, guardar un cliente (Server Action) y cerrar sesión funcionan con la CSP en `npm start`.
+- [x] "Descargar .txt" de los códigos de respaldo descarga `crm-ti-codigos-de-respaldo.txt` con la CSP.
+- [x] Una página HTML local con `<iframe src="http://localhost:3000/login">` no muestra el CRM (el navegador lo bloquea).
+- [x] Sin sesión, `GET /clients/a.b` responde una redirección a `/login?next=%2Fclients%2Fa.b`.
+- [x] Sin sesión, `/favicon.ico` y un archivo de `/_next/static/` responden 200 sin redirigir.
+- [x] Con sesión, `/clients/a.b` muestra el aviso de contacto no encontrado, sin error.
 
 ## Decisiones
 
