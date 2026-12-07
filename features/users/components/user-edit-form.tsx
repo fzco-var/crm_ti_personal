@@ -619,7 +619,7 @@ function EditForm({
                     type="button"
                     className="crm-btn crm-btn-secondary h-10 px-3.5 text-compact"
                     aria-expanded={tempOpen}
-                    disabled={deleted}
+                    disabled={deleted || isCurrentUser}
                     onClick={() =>
                       tempOpen ? closeTempPassword() : setTempOpen(true)
                     }
@@ -631,6 +631,18 @@ function EditForm({
                   </button>
                 </div>
               </div>
+              {isCurrentUser && (
+                <p className="text-compact leading-[1.45] text-ink-muted">
+                  Para cambiar tu contraseña, ve a{" "}
+                  <Link
+                    href="/account"
+                    className="crm-link crm-hit text-ink-soft hover:text-ink"
+                  >
+                    Mi cuenta
+                  </Link>
+                  .
+                </p>
+              )}
               {tempOpen && (
                 <div className="rounded-xl border border-line bg-surface-muted p-4">
                   <PasswordField
