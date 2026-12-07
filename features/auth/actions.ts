@@ -11,6 +11,7 @@ import {
   clearPendingLogin,
   createSession,
   deleteSession,
+  deleteUserSessions,
   getRequestIp,
   getSafeNext,
   hashLoginEmail,
@@ -36,6 +37,7 @@ import type {
 } from "@/features/auth/types/auth";
 import {
   getCodeFormatError,
+  getNewPasswordErrorText,
   getNextLoginStep,
   isValidEmailFormat,
   WRONG_CODE_ERRORS,
@@ -72,6 +74,7 @@ const INACTIVE_ERROR =
 // cuenta ni si la cuenta está desactivada.
 const WRONG_CREDENTIALS_ERROR = "El correo o la contraseña no son correctos.";
 const SETUP_REQUIRED_ERROR = "La verificación en dos pasos es obligatoria.";
+const SAME_AS_TEMPORARY_ERROR = "Elige una contraseña distinta de la temporal.";
 const LOGIN_EXPIRED: LoginActionFailure = {
   ok: false,
   error: "Tu inicio de sesión caducó. Empieza de nuevo.",
@@ -542,6 +545,91 @@ export async function submitCode(input: {
     next = pending.next;
   } catch (error) {
     logError("submitCode", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+  redirect(next);
+}
+
+// ── Contraseña temporal (/login/change-password) ─────────────────────────
+
+/**
+ * Exige `crm_login` con `step: "change"` y un usuario activo con la
+ * contraseña temporal. Valida la nueva con el mínimo de la política
+ * y rechaza la temporal sin contar fallo: la contraseña y la 2FA ya se
+ * demostraron, así que no reserva intentos. En una transacción, condicionada
+ * a la temporal leída, guarda la nueva y cierra todas sus sesiones; luego
+ * crea la sesión, borra `crm_login` y redirige a `next`. No escribe
+ * `trust_reset_at`.
+ */
+export async function changeTemporaryPassword(input: {
+  newPassword: unknown;
+}): Promise<LoginActionResult> {
+  const newPassword =
+    typeof input.newPassword === "string" ? input.newPassword : "";
+  // Tipo y largo máximo antes de tocar la base (el mínimo, tras la política).
+  const shapeError = getNewPasswordErrorText(newPassword, 1);
+  if (shapeError) return { ok: false, error: shapeError };
+
+  const noSecret = missingSecret();
+  if (noSecret) return noSecret;
+
+  let next: string;
+  try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
+    const pending = await readPendingLogin();
+    if (pending?.step !== "change" || !pending.userId) return LOGIN_EXPIRED;
+
+    const user = await db.users.findUnique({
+      where: { id_user: pending.userId },
+      select: {
+        id_user: true,
+        active: true,
+        password: true,
+        password_temporary: true,
+      },
+    });
+    // Otra pestaña ya la cambió, o el usuario ya no existe.
+    if (!user?.password_temporary) return LOGIN_EXPIRED;
+    if (!user.active) {
+      await clearPendingLogin();
+      return { ok: false, error: INACTIVE_ERROR };
+    }
+
+    const { minPasswordLength } = await getSecurityPolicy();
+    const lengthError = getNewPasswordErrorText(newPassword, minPasswordLength);
+    if (lengthError) return { ok: false, error: lengthError };
+
+    if (await verifyPassword(newPassword, user.password)) {
+      return { ok: false, error: SAME_AS_TEMPORARY_ERROR };
+    }
+
+    const hash = await hashPassword(newPassword);
+    const changed = await db.$transaction(async (tx) => {
+      const { count } = await tx.users.updateMany({
+        where: {
+          id_user: user.id_user,
+          password_temporary: true,
+          password: user.password,
+        },
+        data: {
+          password: hash,
+          password_temporary: false,
+          password_changed_at: new Date(),
+        },
+      });
+      if (count === 0) return false;
+      await deleteUserSessions(tx, user.id_user);
+      return true;
+    });
+    if (!changed) return LOGIN_EXPIRED;
+
+    await createSession(user.id_user);
+    await clearPendingLogin();
+    next = pending.next;
+  } catch (error) {
+    logError("changeTemporaryPassword", error);
     return { ok: false, error: GENERIC_ERROR };
   }
   redirect(next);

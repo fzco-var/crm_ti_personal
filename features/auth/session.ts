@@ -367,7 +367,8 @@ export function parsePendingLogin(
     typeof value.email !== "string" ||
     (value.step !== "password" &&
       value.step !== "code" &&
-      value.step !== "setup") ||
+      value.step !== "setup" &&
+      value.step !== "change") ||
     (value.userId === null && value.step !== "password") ||
     !isFutureIso(value.expiresAt, now)
   ) {

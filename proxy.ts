@@ -54,22 +54,26 @@ export async function proxy(request: NextRequest) {
     } else if (
       pathname === "/login/password" ||
       pathname === "/login/verify" ||
-      pathname === "/login/setup"
+      pathname === "/login/setup" ||
+      pathname === "/login/change-password"
     ) {
       const pending = parsePendingLogin(
         request.cookies.get(LOGIN_COOKIE)?.value,
         now,
       );
-      // /login/verify exige step "code" y /login/setup, "setup"; si no, cada
-      // uno lleva al paso que corresponde al progreso.
+      // /login/verify exige step "code", /login/setup "setup" y
+      // /login/change-password "change"; si no, cada uno lleva al paso que
+      // corresponde al progreso. /login/password admite cualquier progreso
+      // salvo "change": la contraseña temporal ya se demostró.
       const stepPath = {
         password: "/login/password",
         code: "/login/verify",
         setup: "/login/setup",
+        change: "/login/change-password",
       } as const;
       if (!pending) response = redirectTo(request, "/login");
       else if (
-        pathname !== "/login/password" &&
+        (pathname !== "/login/password" || pending.step === "change") &&
         pathname !== stepPath[pending.step]
       ) {
         response = redirectTo(request, stepPath[pending.step]);

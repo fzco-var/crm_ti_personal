@@ -18,11 +18,14 @@ export default function LoginPasswordPage() {
 
 /**
  * Lee solo `crm_login` en cada petición, sin consultar la base: el paso 2 no
- * revela si el correo tiene cuenta. Sin progreso válido, vuelve a `/login`.
+ * revela si el correo tiene cuenta. Sin progreso válido, vuelve a `/login`;
+ * con la contraseña temporal pendiente de cambiar, va a
+ * `/login/change-password`.
  */
 async function PasswordData() {
   await connection();
   const pending = await readPendingLogin();
   if (!pending) redirect("/login");
+  if (pending.step === "change") redirect("/login/change-password");
   return <PasswordStep email={pending.email} />;
 }

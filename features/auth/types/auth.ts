@@ -2,7 +2,9 @@
 export interface PendingLogin {
   userId: string | null; // UUID de users; null si el correo no tiene cuenta (solo con step "password")
   email: string; // el correo escrito en el paso 1, recortado; lo muestra el paso 2
-  step: "password" | "code" | "setup"; // el paso al que puede entrar
+  // El paso al que puede entrar. "change": contraseña temporal pendiente de
+  // cambiar (/login/change-password); siempre lleva userId.
+  step: "password" | "code" | "setup" | "change";
   next: string; // ruta interna a la que volver; "/dashboard" por defecto
   expiresAt: string; // ISO 8601; ahora + 10 min
 }

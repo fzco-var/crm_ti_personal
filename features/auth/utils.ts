@@ -10,7 +10,7 @@ import type {
   TrustedDevices,
 } from "@/features/auth/types/auth";
 import type { PermissionKey } from "@/features/roles/types/role";
-import { getFullName } from "@/features/users/utils";
+import { getFullName, getPasswordError } from "@/features/users/utils";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -140,6 +140,24 @@ export function getGreeting(hour: number) {
   if (hour < 12) return "Buenos días";
   if (hour < 20) return "Buenas tardes";
   return "Buenas noches";
+}
+
+/**
+ * El error en texto de la contraseña nueva de `/login/change-password`
+ * , o `undefined` si es válida. Lo usan el formulario y
+ * `changeTemporaryPassword`.
+ */
+export function getNewPasswordErrorText(password: string, minLength: number) {
+  switch (getPasswordError(password, minLength)) {
+    case "empty":
+      return "Escribe o genera una contraseña.";
+    case "tooShort":
+      return `Usa al menos ${minLength} caracteres.`;
+    case "tooLong":
+      return "Máximo 128 caracteres.";
+    default:
+      return undefined;
+  }
 }
 
 /** El nombre del saludo: el nombre completo del usuario. */
