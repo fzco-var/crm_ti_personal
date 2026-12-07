@@ -4,9 +4,7 @@ import { Prisma } from "@prisma/client";
 import {
   IP_LIMIT,
   IP_WINDOW_MINUTES,
-  LOCK_MINUTES,
   MAX_FAILED_COUNT,
-  MAX_FAILED_LOGINS,
 } from "@/features/auth/constants";
 import { decryptTotpSecret, hashBackupCode } from "@/features/auth/two-factor";
 import type { LoginActionFailure } from "@/features/auth/types/auth";
@@ -31,11 +29,6 @@ const MINUTE_MS = 60_000;
 export type Reservation =
   | { ok: true; count: number; previousLockedUntil: Date | null }
   | { ok: false; lockedUntil: Date | null };
-
-/** El bloqueo `locked_until` sigue vigente en `now`. */
-function isLockedAt(lockedUntil: Date | null, now: Date): lockedUntil is Date {
-  return lockedUntil !== null && lockedUntil.getTime() > now.getTime();
-}
 
 /** El contador y el bloqueo que deja el fallo número `current + 1`. */
 function getReservedFailure(current: number, now: Date) {
@@ -69,7 +62,7 @@ export async function reserveUserAttempt(
     select: { failed_login_count: true, locked_until: true },
   });
   if (!row) return { ok: false, lockedUntil: null };
-  if (isLockedAt(row.locked_until, now)) {
+  if (isLocked(row.locked_until, now)) {
     return { ok: false, lockedUntil: row.locked_until };
   }
 
@@ -102,7 +95,7 @@ export async function reserveUserAttempt(
     select: { locked_until: true },
   });
   const locked = current?.locked_until ?? null;
-  return { ok: false, lockedUntil: isLockedAt(locked, now) ? locked : null };
+  return { ok: false, lockedUntil: isLocked(locked, now) ? locked : null };
 }
 
 /**
@@ -166,7 +159,7 @@ export async function reserveUnknownEmailAttempt(
     }
   }
 
-  if (isLockedAt(row.locked_until, now)) {
+  if (isLocked(row.locked_until, now)) {
     return { ok: false, lockedUntil: row.locked_until };
   }
 
@@ -199,7 +192,7 @@ export async function reserveUnknownEmailAttempt(
     select: { locked_until: true },
   });
   const locked = current?.locked_until ?? null;
-  return { ok: false, lockedUntil: isLockedAt(locked, now) ? locked : null };
+  return { ok: false, lockedUntil: isLocked(locked, now) ? locked : null };
 }
 
 // ── Límite por IP ───────────────────────────────────────────────
@@ -312,28 +305,7 @@ export function getReservedLock(count: number, now: Date): Date | null {
   return minutes > 0 ? new Date(now.getTime() + minutes * MINUTE_MS) : null;
 }
 
-/**
- * Suma un fallo de contraseña o código. Al llegar a MAX_FAILED_LOGINS,
- * bloquea la cuenta LOCK_MINUTES y pone el contador a 0, y devuelve
- * `locked_until`; si no bloquea, `null`.
- */
-export async function registerFailure(userId: string, now: Date) {
-  const { failed_login_count } = await db.users.update({
-    where: { id_user: userId },
-    data: { failed_login_count: { increment: 1 } },
-    select: { failed_login_count: true },
-  });
-  if (failed_login_count < MAX_FAILED_LOGINS) return null;
-  const lockedUntil = new Date(now.getTime() + LOCK_MINUTES * MINUTE_MS);
-  await db.users.update({
-    where: { id_user: userId },
-    data: { failed_login_count: 0, locked_until: lockedUntil },
-    select: { id_user: true },
-  });
-  return lockedUntil;
-}
-
-/** Al entrar: el contador vuelve a 0 y se quita el bloqueo. */
+/** Al acertar: el contador vuelve a 0 y se quita el bloqueo. */
 export async function resetFailures(userId: string) {
   await db.users.update({
     where: { id_user: userId },

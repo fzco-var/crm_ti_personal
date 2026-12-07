@@ -27,9 +27,8 @@ export const TRUSTED_COOKIE = "crm_trusted";
 export const SESSION_MAX_AGE_DAYS = 7;
 export const LOGIN_MAX_AGE_MINUTES = 10;
 
-// Bloqueo: fallos seguidos de contraseña o código y su duración.
+// Bloqueo: fallos seguidos de contraseña o código antes del primer bloqueo.
 export const MAX_FAILED_LOGINS = 5;
-export const LOCK_MINUTES = 15;
 
 // Espera creciente: desde el quinto fallo seguido, cada fallo
 // bloquea 1, 2, 4, 8 y luego 15 minutos como máximo.
