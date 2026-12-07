@@ -1,6 +1,6 @@
 # SPEC 26 — Endurecer el login
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 11, SPEC 21, SPEC 22, SPEC 24
 > **Fecha:** 2026-12-07
 > **Objetivo:** Que el login no se pueda forzar con peticiones en paralelo ni desde una misma IP, no revele qué correos tienen cuenta y use una IP que el navegador no pueda falsear.
@@ -231,26 +231,26 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `17_login_rate_limit` está aplicada en la rama de ensayo.
-- [ ] En `/login`, un correo sin cuenta, el de una cuenta desactivada y el de una cuenta activa llevan los tres a `/login/password`, que muestra el correo escrito, "Buenos días." (o la variante de la hora) sin nombre y "Si tu cuenta usa verificación en dos pasos, después te pediremos un código.".
-- [ ] En `/login/password`, una contraseña errónea, cualquier contraseña de un correo sin cuenta y la contraseña correcta de una cuenta desactivada responden "El correo o la contraseña no son correctos.".
-- [ ] Con la contraseña correcta de una cuenta activa, el login sigue al paso 3, a `/login/setup` o al CRM, como antes.
-- [ ] Ningún archivo de `features/auth` ni de `app/login` contiene "No encontramos una cuenta con ese correo." ni "La contraseña no coincide.".
-- [ ] Con 5 contraseñas erróneas seguidas a una cuenta activa, la quinta responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.". Pasado el minuto, otra errónea responde "… en 2 minutos.".
-- [ ] Con 5 contraseñas a un correo sin cuenta, la quinta responde el mismo "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.", y `login_rate_limit` tiene una fila `email:<hmac>` sin el correo en claro.
-- [ ] Tras entrar con éxito, `users.failed_login_count` es 0 y `locked_until` es nulo.
-- [ ] Una contraseña correcta que lleva al paso 3 deja `failed_login_count` con el mismo valor que tenía antes de enviarla.
-- [ ] Con 20 llamadas simultáneas a `submitPassword` con una contraseña errónea sobre una cuenta con el contador a 0 (`Promise.all` desde DevTools o Playwright), `failed_login_count` queda como mucho en 5 y la cuenta queda bloqueada.
-- [ ] Con 20 llamadas simultáneas a `submitCode` con códigos erróneos, `failed_login_count` queda como mucho en 5.
-- [ ] En `/account`, 5 contraseñas actuales erróneas en "Cambiar contraseña" bloquean la cuenta 1 minuto sin cerrar la sesión actual.
-- [ ] Con la misma `x-real-ip`, la llamada 31 a las acciones del login en 15 minutos responde "Demasiados intentos desde tu conexión. Vuelve a intentarlo en N minutos." sin escribir en `users`. Con otra `x-real-ip`, el login funciona.
-- [ ] Una petición con `x-forwarded-for: 1.2.3.4` y sin `x-real-ip` crea una sesión con `ip` nula, y `/users/[id]` la muestra con "IP desconocida".
-- [ ] Ningún archivo del proyecto lee `x-forwarded-for`.
-- [ ] Una cookie `crm_login` de antes de este spec (sin `email`) lleva a `/login` al abrir `/login/password`.
-- [ ] Con Playwright, `/login` y `/login/password` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `17_login_rate_limit` está aplicada en la rama de ensayo.
+- [x] En `/login`, un correo sin cuenta, el de una cuenta desactivada y el de una cuenta activa llevan los tres a `/login/password`, que muestra el correo escrito, "Buenos días." (o la variante de la hora) sin nombre y "Si tu cuenta usa verificación en dos pasos, después te pediremos un código.".
+- [x] En `/login/password`, una contraseña errónea, cualquier contraseña de un correo sin cuenta y la contraseña correcta de una cuenta desactivada responden "El correo o la contraseña no son correctos.".
+- [x] Con la contraseña correcta de una cuenta activa, el login sigue al paso 3, a `/login/setup` o al CRM, como antes.
+- [x] Ningún archivo de `features/auth` ni de `app/login` contiene "No encontramos una cuenta con ese correo." ni "La contraseña no coincide.".
+- [x] Con 5 contraseñas erróneas seguidas a una cuenta activa, la quinta responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.". Pasado el minuto, otra errónea responde "… en 2 minutos.".
+- [x] Con 5 contraseñas a un correo sin cuenta, la quinta responde el mismo "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.", y `login_rate_limit` tiene una fila `email:<hmac>` sin el correo en claro.
+- [x] Tras entrar con éxito, `users.failed_login_count` es 0 y `locked_until` es nulo.
+- [x] Una contraseña correcta que lleva al paso 3 deja `failed_login_count` con el mismo valor que tenía antes de enviarla.
+- [x] Con 20 llamadas simultáneas a `submitPassword` con una contraseña errónea sobre una cuenta con el contador a 0 (`Promise.all` desde DevTools o Playwright), `failed_login_count` queda como mucho en 5 y la cuenta queda bloqueada.
+- [x] Con 20 llamadas simultáneas a `submitCode` con códigos erróneos, `failed_login_count` queda como mucho en 5.
+- [x] En `/account`, 5 contraseñas actuales erróneas en "Cambiar contraseña" bloquean la cuenta 1 minuto sin cerrar la sesión actual.
+- [x] Con la misma `x-real-ip`, la llamada 31 a las acciones del login en 15 minutos responde "Demasiados intentos desde tu conexión. Vuelve a intentarlo en N minutos." sin escribir en `users`. Con otra `x-real-ip`, el login funciona.
+- [x] Una petición con `x-forwarded-for: 1.2.3.4` y sin `x-real-ip` crea una sesión con `ip` nula, y `/users/[id]` la muestra con "IP desconocida".
+- [x] Ningún archivo del proyecto lee `x-forwarded-for`.
+- [x] Una cookie `crm_login` de antes de este spec (sin `email`) lleva a `/login` al abrir `/login/password`.
+- [x] Con Playwright, `/login` y `/login/password` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
