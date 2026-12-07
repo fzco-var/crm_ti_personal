@@ -351,7 +351,11 @@ export async function deleteUserSessions(
 
 // ── Progreso entre pasos (crm_login) ──────────────────────────────────────
 
-/** El progreso de un valor de `crm_login`; inválido o vencido, `null`. */
+/**
+ * El progreso de un valor de `crm_login`; inválido o vencido, `null`. Una
+ * cookie sin `email` cuenta como ausente, y un
+ * `userId` nulo solo vale con `step: "password"`.
+ */
 export function parsePendingLogin(
   raw: string | undefined,
   now: Date,
@@ -359,16 +363,19 @@ export function parsePendingLogin(
   const value = unsign(raw);
   if (
     !isRecord(value) ||
-    typeof value.userId !== "string" ||
+    (typeof value.userId !== "string" && value.userId !== null) ||
+    typeof value.email !== "string" ||
     (value.step !== "password" &&
       value.step !== "code" &&
       value.step !== "setup") ||
+    (value.userId === null && value.step !== "password") ||
     !isFutureIso(value.expiresAt, now)
   ) {
     return null;
   }
   return {
     userId: value.userId,
+    email: value.email,
     step: value.step,
     next: getSafeNext(value.next),
     expiresAt: value.expiresAt,
@@ -380,7 +387,7 @@ export async function readPendingLogin(): Promise<PendingLogin | null> {
   return parsePendingLogin(raw, new Date());
 }
 
-/** El usuario del progreso, como lo muestran los pasos 2 y 3 y `/login/setup`. */
+/** El usuario del progreso, como lo muestran el paso 3 y `/login/setup`. */
 export interface PendingLoginUser {
   id: string;
   firstName: string;
@@ -418,16 +425,16 @@ export async function getLoginUser(
 }
 
 /**
- * El progreso de `crm_login` y su usuario, para las páginas de los pasos 2 y
- * 3 y `/login/setup`. Sin progreso válido, o si el usuario no existe o está
- * desactivado, `null`.
+ * El progreso de `crm_login` y su usuario, para las páginas del paso 3 y
+ * `/login/setup`. Sin progreso válido, sin cuenta, o si el usuario no existe
+ * o está desactivado, `null`.
  */
 export async function getPendingLoginUser(): Promise<{
   pending: PendingLogin;
   user: PendingLoginUser;
 } | null> {
   const pending = await readPendingLogin();
-  if (!pending) return null;
+  if (!pending?.userId) return null;
   const user = await getLoginUser(pending.userId);
   return user ? { pending, user } : null;
 }
@@ -454,6 +461,7 @@ export async function writePendingLogin(
   const expiresAt = new Date(Date.now() + LOGIN_MAX_AGE_MINUTES * MINUTE_MS);
   const pending: PendingLogin = {
     userId: value.userId,
+    email: value.email,
     step: value.step,
     next: getSafeNext(value.next),
     expiresAt: expiresAt.toISOString(),

@@ -18,37 +18,18 @@ import {
 } from "@/features/auth/components/login-parts";
 import { submitPassword } from "@/features/auth/actions";
 import { writeLastActivity } from "@/features/auth/storage";
-import type { NextLoginStep } from "@/features/auth/types/auth";
-
-const NEXT_STEP_TEXT: Record<NextLoginStep, string> = {
-  session: "Es el último paso antes de entrar.",
-  code: "Después te pediremos el código de tu app autenticadora.",
-  setup: "Después configurarás la verificación en dos pasos.",
-};
 
 /**
  * `bfcacheId` reinicia el formulario al entrar por un enlace, no con atrás.
- * La página ya leyó `crm_login` y el usuario en el servidor; `nextStep` solo
- * cambia el texto del paso.
+ * La página solo leyó `crm_login`: el paso no muestra datos de la cuenta
+ * (nombre ni 2FA), solo el correo escrito en el paso 1.
  */
-export function PasswordStep(props: {
-  email: string;
-  name: string;
-  nextStep: NextLoginStep;
-}) {
+export function PasswordStep(props: { email: string }) {
   const { bfcacheId } = useRouter();
   return <PasswordForm key={bfcacheId} {...props} />;
 }
 
-function PasswordForm({
-  email,
-  name,
-  nextStep,
-}: {
-  email: string;
-  name: string;
-  nextStep: NextLoginStep;
-}) {
+function PasswordForm({ email }: { email: string }) {
   const router = useRouter();
   const id = useId();
   const errorId = `${id}-error`;
@@ -86,9 +67,10 @@ function PasswordForm({
   }
 
   return (
-    <LoginCard step={1} name={name} onSubmit={handleSubmit}>
+    <LoginCard step={1} onSubmit={handleSubmit}>
       <StepHeading title="Ingresa tu contraseña">
-        {NEXT_STEP_TEXT[nextStep]}
+        Si tu cuenta usa verificación en dos pasos, después te pediremos un
+        código.
       </StepHeading>
 
       <div className="flex items-center gap-3 rounded-control border border-line bg-surface-muted py-2.5 pr-3 pl-3.5">

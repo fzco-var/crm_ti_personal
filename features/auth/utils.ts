@@ -146,8 +146,9 @@ export function getGreetingName(user: { firstName: string; lastName: string }) {
 }
 
 /**
- * El texto sobre la tarjeta: "Buenos días." (paso 1), "Buenos días, Martín
- * Vidal." (paso 2) y "Último paso, Martín Vidal." (paso 3). `step` empieza en 0.
+ * El texto sobre la tarjeta: "Buenos días." (pasos 1 y 2, sin nombre),
+ * "Buenos días, Martín Vidal." (`/login/setup`) y "Último paso, Martín
+ * Vidal." (paso 3). `step` empieza en 0.
  */
 export function getStepCaption(step: number, hour: number, name?: string) {
   const lead = step === 2 ? "Último paso" : getGreeting(hour);

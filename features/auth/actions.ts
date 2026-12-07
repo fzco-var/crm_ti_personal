@@ -13,6 +13,7 @@ import {
   deleteSession,
   getRequestIp,
   getSafeNext,
+  hashLoginEmail,
   isAuthSecretConfigured,
   readPendingLogin,
   readTrustedDevices,
@@ -42,10 +43,12 @@ import {
 import {
   acceptTotpCode,
   consumeIpAttempt,
+  getDummyPasswordHash,
   getReservedLock,
   ipLimitError,
   isLocked,
   lockedError,
+  reserveUnknownEmailAttempt,
   reserveUserAttempt,
   resetFailures,
   spendBackupCode,
@@ -65,8 +68,9 @@ const MAX_CODE_LENGTH = 20;
 const GENERIC_ERROR = "No pudimos iniciar sesión. Inténtalo de nuevo.";
 const INACTIVE_ERROR =
   "Esta cuenta está desactivada. Pide a un administrador que la reactive.";
-const WRONG_PASSWORD_ERROR =
-  "La contraseña no coincide. Revisa si tienes Bloq Mayús activado.";
+// El único error tras la contraseña: no revela si el correo tiene
+// cuenta ni si la cuenta está desactivada.
+const WRONG_CREDENTIALS_ERROR = "El correo o la contraseña no son correctos.";
 const SETUP_REQUIRED_ERROR = "La verificación en dos pasos es obligatoria.";
 const LOGIN_EXPIRED: LoginActionFailure = {
   ok: false,
@@ -140,8 +144,9 @@ function missingTotpKey(): LoginActionFailure | null {
 // ── Paso 1 ────────────────────────────────────────────────────────────────
 
 /**
- * Busca la cuenta sin distinguir mayúsculas. Si existe y está activa, escribe
- * `crm_login` con `step: "password"` y `next`.
+ * Respuesta uniforme: busca la cuenta sin distinguir mayúsculas y,
+ * exista o no y esté o no activa, escribe `crm_login` con `step: "password"`,
+ * el correo escrito, el `userId` de la cuenta (o `null`) y `next`.
  */
 export async function startLogin(input: {
   email: unknown;
@@ -165,14 +170,11 @@ export async function startLogin(input: {
 
     const user = await db.users.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
-      select: { id_user: true, active: true },
+      select: { id_user: true },
     });
-    if (!user) {
-      return { ok: false, error: "No encontramos una cuenta con ese correo." };
-    }
-    if (!user.active) return { ok: false, error: INACTIVE_ERROR };
     await writePendingLogin({
-      userId: user.id_user,
+      userId: user?.id_user ?? null,
+      email,
       step: "password",
       next: getSafeNext(input.next),
     });
@@ -186,7 +188,10 @@ export async function startLogin(input: {
 // ── Paso 2 ────────────────────────────────────────────────────────────────
 
 /**
- * Relee `crm_login` y el usuario y compara con `verifyPassword`. Según
+ * Relee `crm_login` y el usuario y compara con `verifyPassword`. Un correo
+ * sin cuenta se compara contra un hash ficticio, con el mismo bloqueo que una
+ * cuenta real; una contraseña errónea, un correo sin cuenta y una cuenta
+ * desactivada responden el mismo error. Si acierta, según
  * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
  * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
  * `"setup"`, genera y guarda cifrado el secreto TOTP si el usuario no tiene
@@ -209,34 +214,46 @@ export async function submitPassword(input: {
     const pending = await readPendingLogin();
     if (!pending) return LOGIN_EXPIRED;
 
-    const user = await db.users.findUnique({
-      where: { id_user: pending.userId },
-      select: {
-        id_user: true,
-        password: true,
-        active: true,
-        two_factor_active: true,
-        two_factor_reset_at: true,
-        totp_secret: true,
-      },
-    });
-    if (!user) return LOGIN_EXPIRED;
-    if (!user.active) {
-      await clearPendingLogin();
-      return { ok: false, error: INACTIVE_ERROR };
+    const now = new Date();
+    const user = pending.userId
+      ? await db.users.findUnique({
+          where: { id_user: pending.userId },
+          select: {
+            id_user: true,
+            password: true,
+            active: true,
+            two_factor_active: true,
+            two_factor_reset_at: true,
+            totp_secret: true,
+          },
+        })
+      : null;
+
+    // Correo sin cuenta (o la cuenta ya no existe): mismo bloqueo, mismo
+    // coste de scrypt y mismo error que una contraseña errónea.
+    if (!user) {
+      const reservation = await reserveUnknownEmailAttempt(
+        hashLoginEmail(pending.email),
+        now,
+      );
+      if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
+      if (password.length <= MAX_PASSWORD_LENGTH) {
+        await verifyPassword(password, await getDummyPasswordHash());
+      }
+      return failedAttempt(reservation.count, now, WRONG_CREDENTIALS_ERROR);
     }
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
-    const now = new Date();
     const reservation = await reserveUserAttempt(user.id_user, now);
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
-    // Una contraseña desmesurada no llega a scrypt.
+    // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada da
+    // el mismo error aunque la contraseña coincida.
     const matches =
       password.length <= MAX_PASSWORD_LENGTH &&
       (await verifyPassword(password, user.password));
-    if (!matches) {
-      return failedAttempt(reservation.count, now, WRONG_PASSWORD_ERROR);
+    if (!matches || !user.active) {
+      return failedAttempt(reservation.count, now, WRONG_CREDENTIALS_ERROR);
     }
 
     const step = getNextLoginStep(
@@ -272,6 +289,7 @@ export async function submitPassword(input: {
     if (step !== "session") {
       await writePendingLogin({
         userId: user.id_user,
+        email: pending.email,
         step,
         next: pending.next,
       });
@@ -314,7 +332,7 @@ export async function confirmTwoFactorSetup(input: {
     if (limited) return limited;
 
     const pending = await readPendingLogin();
-    if (pending?.step !== "setup") return LOGIN_EXPIRED;
+    if (pending?.step !== "setup" || !pending.userId) return LOGIN_EXPIRED;
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
@@ -398,7 +416,7 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
   let next: string;
   try {
     const pending = await readPendingLogin();
-    if (pending?.step !== "setup") return LOGIN_EXPIRED;
+    if (pending?.step !== "setup" || !pending.userId) return LOGIN_EXPIRED;
 
     const { requireTwoFactor } = await getSecurityPolicy();
     if (requireTwoFactor) return { ok: false, error: SETUP_REQUIRED_ERROR };
@@ -457,7 +475,7 @@ export async function submitCode(input: {
     if (limited) return limited;
 
     const pending = await readPendingLogin();
-    if (pending?.step !== "code") return LOGIN_EXPIRED;
+    if (pending?.step !== "code" || !pending.userId) return LOGIN_EXPIRED;
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
