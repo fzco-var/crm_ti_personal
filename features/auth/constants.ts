@@ -31,6 +31,17 @@ export const LOGIN_MAX_AGE_MINUTES = 10;
 export const MAX_FAILED_LOGINS = 5;
 export const LOCK_MINUTES = 15;
 
+// Espera creciente: desde el quinto fallo seguido, cada fallo
+// bloquea 1, 2, 4, 8 y luego 15 minutos como máximo.
+export const LOCK_BASE_MINUTES = 1;
+export const LOCK_MAX_MINUTES = 15;
+// Tope del contador de fallos, por debajo del máximo de un SmallInt.
+export const MAX_FAILED_COUNT = 1000;
+
+// Límite por IP de las acciones del login: peticiones por ventana fija.
+export const IP_LIMIT = 30;
+export const IP_WINDOW_MINUTES = 15;
+
 // Como mucho, una escritura de last_seen_at por minuto.
 export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 
