@@ -95,7 +95,8 @@ function reservedLockError(count: number, now: Date) {
  * Cambia la contraseña propia con la actual. Bloqueada, no compara. Una
  * actual errónea cuenta para el bloqueo; una nueva igual a la actual se
  * rechaza sin contar. Si acierta, en una transacción guarda la nueva, quita
- * "Temporal", fecha el cambio y cierra las otras sesiones.
+ * "Temporal", fecha el cambio, anula los dispositivos de confianza
+ * (`trust_reset_at`) y cierra las otras sesiones.
  */
 export async function changePassword(
   input: unknown,
@@ -158,12 +159,15 @@ export async function changePassword(
 
     const hash = await hashPassword(newPassword);
     const closedSessions = await db.$transaction(async (tx) => {
+      const changedAt = new Date();
       await tx.users.update({
         where: { id_user: session.userId },
         data: {
           password: hash,
           password_temporary: false,
-          password_changed_at: new Date(),
+          password_changed_at: changedAt,
+          // Anula todos los dispositivos de confianza, también este.
+          trust_reset_at: changedAt,
         },
         select: { id_user: true },
       });

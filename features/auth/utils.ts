@@ -83,41 +83,43 @@ export function isTrustedDevice(
 }
 
 /**
- * La confianza vigente que se concedió después del último "Restablecer 2FA".
- * Se concedió en `vencimiento − TRUST_DEVICE_DAYS`.
+ * La confianza vigente que se concedió después del último "Restablecer 2FA"
+ * (`twoFactorResetAt`) y del último cambio de contraseña que la anula
+ * (`trustResetAt`). Se concedió en `vencimiento − TRUST_DEVICE_DAYS`.
  */
 function hasValidTrust(
   userId: string,
-  twoFactorResetAt: string | null,
+  resets: { twoFactorResetAt: string | null; trustResetAt: string | null },
   devices: TrustedDevices,
   now: Date,
 ) {
   if (!isTrustedDevice(userId, devices, now)) return false;
-  if (!twoFactorResetAt) return true;
   const grantedAt =
     new Date(devices[userId]).getTime() - TRUST_DEVICE_DAYS * DAY_MS;
-  return grantedAt > new Date(twoFactorResetAt).getTime();
+  return [resets.twoFactorResetAt, resets.trustResetAt].every(
+    (resetAt) => !resetAt || grantedAt > new Date(resetAt).getTime(),
+  );
 }
 
 /**
- * Tras una contraseña correcta (SPEC 22): con la 2FA activa, entra si el
- * dispositivo es de confianza (concedida después de `twoFactorResetAt`) y si
- * no pide el código; con la 2FA "Pendiente", la configura. "Exigir 2FA" no
- * decide el paso: solo si `/login/setup` ofrece "Ahora no".
+ * Tras una contraseña correcta: con la 2FA activa, entra si el
+ * dispositivo es de confianza (concedida después de `twoFactorResetAt` y de
+ * `trustResetAt`) y si no pide el código; con la 2FA "Pendiente", la
+ * configura. "Exigir 2FA" no decide el paso: solo si `/login/setup` ofrece
+ * "Ahora no".
  */
 export function getNextLoginStep(
   user: {
     id: string;
     twoFactorActive: boolean;
     twoFactorResetAt: string | null;
+    trustResetAt: string | null;
   },
   devices: TrustedDevices,
   now: Date,
 ): NextLoginStep {
   if (!user.twoFactorActive) return "setup";
-  return hasValidTrust(user.id, user.twoFactorResetAt, devices, now)
-    ? "session"
-    : "code";
+  return hasValidTrust(user.id, user, devices, now) ? "session" : "code";
 }
 
 // ── Inactividad ───────────────────────────────────────────────────────────

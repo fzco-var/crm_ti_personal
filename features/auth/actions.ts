@@ -224,6 +224,7 @@ export async function submitPassword(input: {
             active: true,
             two_factor_active: true,
             two_factor_reset_at: true,
+            trust_reset_at: true,
             totp_secret: true,
           },
         })
@@ -261,6 +262,7 @@ export async function submitPassword(input: {
         id: user.id_user,
         twoFactorActive: user.two_factor_active,
         twoFactorResetAt: user.two_factor_reset_at?.toISOString() ?? null,
+        trustResetAt: user.trust_reset_at?.toISOString() ?? null,
       },
       await readTrustedDevices(),
       now,
