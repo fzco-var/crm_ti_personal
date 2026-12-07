@@ -1,6 +1,7 @@
 // Progreso entre pasos, en la cookie firmada crm_login.
 export interface PendingLogin {
-  userId: string; // UUID de users
+  userId: string | null; // UUID de users; null si el correo no tiene cuenta (solo con step "password")
+  email: string; // el correo escrito en el paso 1, recortado; lo muestra el paso 2
   step: "password" | "code" | "setup"; // el paso al que puede entrar
   next: string; // ruta interna a la que volver; "/dashboard" por defecto
   expiresAt: string; // ISO 8601; ahora + 10 min

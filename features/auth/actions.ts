@@ -11,7 +11,9 @@ import {
   clearPendingLogin,
   createSession,
   deleteSession,
+  getRequestIp,
   getSafeNext,
+  hashLoginEmail,
   isAuthSecretConfigured,
   readPendingLogin,
   readTrustedDevices,
@@ -40,11 +42,17 @@ import {
 } from "@/features/auth/utils";
 import {
   acceptTotpCode,
+  consumeIpAttempt,
+  getDummyPasswordHash,
+  getReservedLock,
+  ipLimitError,
   isLocked,
   lockedError,
-  registerFailure,
+  reserveUnknownEmailAttempt,
+  reserveUserAttempt,
   resetFailures,
   spendBackupCode,
+  undoUserReservation,
 } from "@/features/auth/verification";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
@@ -60,8 +68,9 @@ const MAX_CODE_LENGTH = 20;
 const GENERIC_ERROR = "No pudimos iniciar sesión. Inténtalo de nuevo.";
 const INACTIVE_ERROR =
   "Esta cuenta está desactivada. Pide a un administrador que la reactive.";
-const WRONG_PASSWORD_ERROR =
-  "La contraseña no coincide. Revisa si tienes Bloq Mayús activado.";
+// El único error tras la contraseña: no revela si el correo tiene
+// cuenta ni si la cuenta está desactivada.
+const WRONG_CREDENTIALS_ERROR = "El correo o la contraseña no son correctos.";
 const SETUP_REQUIRED_ERROR = "La verificación en dos pasos es obligatoria.";
 const LOGIN_EXPIRED: LoginActionFailure = {
   ok: false,
@@ -78,6 +87,44 @@ function logError(action: string, error: unknown) {
         ? error.name
         : typeof error;
   console.error(`[auth] ${action} falló: ${detail}`);
+}
+
+/**
+ * Una reserva rechazada: con la cuenta bloqueada, "Demasiados intentos…";
+ * si otra petición se adelantó, el error genérico. En los dos casos, sin
+ * comparar.
+ */
+function rejectedAttempt(
+  lockedUntil: Date | null,
+  now: Date,
+): LoginActionFailure {
+  return lockedUntil
+    ? lockedError(lockedUntil, now)
+    : { ok: false, error: GENERIC_ERROR };
+}
+
+/**
+ * Un fallo ya contado por la reserva: si la reserva dejó la cuenta
+ * bloqueada, "Demasiados intentos…"; si no, el error de la acción.
+ */
+function failedAttempt(
+  count: number,
+  now: Date,
+  error: string,
+): LoginActionFailure {
+  const lockedUntil = getReservedLock(count, now);
+  return lockedUntil ? lockedError(lockedUntil, now) : { ok: false, error };
+}
+
+/**
+ * Suma la petición al límite de su IP, acierte o no. Con más de IP_LIMIT en
+ * la ventana, devuelve "Demasiados intentos desde tu conexión…" y la acción
+ * responde sin leer `crm_login` ni la cuenta; si no, `null`.
+ */
+async function ipLimited(): Promise<LoginActionFailure | null> {
+  const now = new Date();
+  const windowEnd = await consumeIpAttempt(await getRequestIp(), now);
+  return windowEnd ? ipLimitError(windowEnd, now) : null;
 }
 
 /** Sin `AUTH_SECRET` no se pueden firmar las cookies del login. */
@@ -97,8 +144,9 @@ function missingTotpKey(): LoginActionFailure | null {
 // ── Paso 1 ────────────────────────────────────────────────────────────────
 
 /**
- * Busca la cuenta sin distinguir mayúsculas. Si existe y está activa, escribe
- * `crm_login` con `step: "password"` y `next`.
+ * Respuesta uniforme: busca la cuenta sin distinguir mayúsculas y,
+ * exista o no y esté o no activa, escribe `crm_login` con `step: "password"`,
+ * el correo escrito, el `userId` de la cuenta (o `null`) y `next`.
  */
 export async function startLogin(input: {
   email: unknown;
@@ -117,16 +165,16 @@ export async function startLogin(input: {
   if (noSecret) return noSecret;
 
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const user = await db.users.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
-      select: { id_user: true, active: true },
+      select: { id_user: true },
     });
-    if (!user) {
-      return { ok: false, error: "No encontramos una cuenta con ese correo." };
-    }
-    if (!user.active) return { ok: false, error: INACTIVE_ERROR };
     await writePendingLogin({
-      userId: user.id_user,
+      userId: user?.id_user ?? null,
+      email,
       step: "password",
       next: getSafeNext(input.next),
     });
@@ -140,7 +188,10 @@ export async function startLogin(input: {
 // ── Paso 2 ────────────────────────────────────────────────────────────────
 
 /**
- * Relee `crm_login` y el usuario y compara con `verifyPassword`. Según
+ * Relee `crm_login` y el usuario y compara con `verifyPassword`. Un correo
+ * sin cuenta se compara contra un hash ficticio, con el mismo bloqueo que una
+ * cuenta real; una contraseña errónea, un correo sin cuenta y una cuenta
+ * desactivada responden el mismo error. Si acierta, según
  * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
  * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
  * `"setup"`, genera y guarda cifrado el secreto TOTP si el usuario no tiene
@@ -157,42 +208,52 @@ export async function submitPassword(input: {
 
   let next: string;
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const pending = await readPendingLogin();
     if (!pending) return LOGIN_EXPIRED;
 
-    const user = await db.users.findUnique({
-      where: { id_user: pending.userId },
-      select: {
-        id_user: true,
-        password: true,
-        active: true,
-        two_factor_active: true,
-        two_factor_reset_at: true,
-        totp_secret: true,
-        locked_until: true,
-      },
-    });
-    if (!user) return LOGIN_EXPIRED;
-    if (!user.active) {
-      await clearPendingLogin();
-      return { ok: false, error: INACTIVE_ERROR };
-    }
-
-    // Bloqueada, no compara la contraseña.
     const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return lockedError(user.locked_until, now);
+    const user = pending.userId
+      ? await db.users.findUnique({
+          where: { id_user: pending.userId },
+          select: {
+            id_user: true,
+            password: true,
+            active: true,
+            two_factor_active: true,
+            two_factor_reset_at: true,
+            totp_secret: true,
+          },
+        })
+      : null;
+
+    // Correo sin cuenta (o la cuenta ya no existe): mismo bloqueo, mismo
+    // coste de scrypt y mismo error que una contraseña errónea.
+    if (!user) {
+      const reservation = await reserveUnknownEmailAttempt(
+        hashLoginEmail(pending.email),
+        now,
+      );
+      if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
+      if (password.length <= MAX_PASSWORD_LENGTH) {
+        await verifyPassword(password, await getDummyPasswordHash());
+      }
+      return failedAttempt(reservation.count, now, WRONG_CREDENTIALS_ERROR);
     }
 
-    // Una contraseña desmesurada no llega a scrypt.
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const reservation = await reserveUserAttempt(user.id_user, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
+
+    // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada da
+    // el mismo error aunque la contraseña coincida.
     const matches =
       password.length <= MAX_PASSWORD_LENGTH &&
       (await verifyPassword(password, user.password));
-    if (!matches) {
-      const lockedUntil = await registerFailure(user.id_user, now);
-      return lockedUntil
-        ? lockedError(lockedUntil, now)
-        : { ok: false, error: WRONG_PASSWORD_ERROR };
+    if (!matches || !user.active) {
+      return failedAttempt(reservation.count, now, WRONG_CREDENTIALS_ERROR);
     }
 
     const step = getNextLoginStep(
@@ -205,7 +266,11 @@ export async function submitPassword(input: {
       now,
     );
 
-    // Con "setup" o "code", el contador se conserva: lo reinicia el código.
+    // Con "setup" o "code", el contador se conserva (se deshace la reserva):
+    // lo reinicia el código.
+    if (step !== "session") {
+      await undoUserReservation(user.id_user, reservation);
+    }
     if (step === "setup") {
       const noKey = missingTotpKey();
       if (noKey) return noKey;
@@ -224,6 +289,7 @@ export async function submitPassword(input: {
     if (step !== "session") {
       await writePendingLogin({
         userId: user.id_user,
+        email: pending.email,
         step,
         next: pending.next,
       });
@@ -262,15 +328,17 @@ export async function confirmTwoFactorSetup(input: {
   if (noSecret) return noSecret;
 
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const pending = await readPendingLogin();
-    if (pending?.step !== "setup") return LOGIN_EXPIRED;
+    if (pending?.step !== "setup" || !pending.userId) return LOGIN_EXPIRED;
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
       select: {
         id_user: true,
         active: true,
-        locked_until: true,
         two_factor_active: true,
         totp_secret: true,
       },
@@ -281,14 +349,14 @@ export async function confirmTwoFactorSetup(input: {
       return { ok: false, error: INACTIVE_ERROR };
     }
 
-    const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return lockedError(user.locked_until, now);
-    }
-
     // Otra pestaña ya la confirmó, o la restablecieron entre pasos.
     const storedSecret = user.totp_secret;
     if (user.two_factor_active || !storedSecret) return LOGIN_EXPIRED;
+
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const now = new Date();
+    const reservation = await reserveUserAttempt(user.id_user, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const step = findTotpStep(
       decryptTotpSecret(storedSecret),
@@ -296,10 +364,7 @@ export async function confirmTwoFactorSetup(input: {
       now.getTime(),
     );
     if (step === null) {
-      const lockedUntil = await registerFailure(user.id_user, now);
-      return lockedUntil
-        ? lockedError(lockedUntil, now)
-        : { ok: false, error: WRONG_CODE_ERRORS.totp };
+      return failedAttempt(reservation.count, now, WRONG_CODE_ERRORS.totp);
     }
 
     // La condición sobre two_factor_active y el secreto hace que, si dos
@@ -351,7 +416,7 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
   let next: string;
   try {
     const pending = await readPendingLogin();
-    if (pending?.step !== "setup") return LOGIN_EXPIRED;
+    if (pending?.step !== "setup" || !pending.userId) return LOGIN_EXPIRED;
 
     const { requireTwoFactor } = await getSecurityPolicy();
     if (requireTwoFactor) return { ok: false, error: SETUP_REQUIRED_ERROR };
@@ -406,15 +471,17 @@ export async function submitCode(input: {
 
   let next: string;
   try {
+    const limited = await ipLimited();
+    if (limited) return limited;
+
     const pending = await readPendingLogin();
-    if (pending?.step !== "code") return LOGIN_EXPIRED;
+    if (pending?.step !== "code" || !pending.userId) return LOGIN_EXPIRED;
 
     const user = await db.users.findUnique({
       where: { id_user: pending.userId },
       select: {
         id_user: true,
         active: true,
-        locked_until: true,
         two_factor_active: true,
         totp_secret: true,
       },
@@ -425,23 +492,20 @@ export async function submitCode(input: {
       return { ok: false, error: INACTIVE_ERROR };
     }
 
-    const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return lockedError(user.locked_until, now);
-    }
-
     // Le restablecieron la 2FA entre el paso 2 y este: empezar de nuevo.
     if (!user.two_factor_active || !user.totp_secret) return LOGIN_EXPIRED;
+
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const now = new Date();
+    const reservation = await reserveUserAttempt(user.id_user, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const valid =
       mode === "totp"
         ? await acceptTotpCode(user.id_user, user.totp_secret, code, now)
         : await spendBackupCode(user.id_user, code, now);
     if (!valid) {
-      const lockedUntil = await registerFailure(user.id_user, now);
-      return lockedUntil
-        ? lockedError(lockedUntil, now)
-        : { ok: false, error: WRONG_CODE_ERRORS[mode] };
+      return failedAttempt(reservation.count, now, WRONG_CODE_ERRORS[mode]);
     }
 
     await resetFailures(user.id_user);

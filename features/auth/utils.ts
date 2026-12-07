@@ -1,4 +1,9 @@
-import { TRUST_DEVICE_DAYS } from "@/features/auth/constants";
+import {
+  LOCK_BASE_MINUTES,
+  LOCK_MAX_MINUTES,
+  MAX_FAILED_LOGINS,
+  TRUST_DEVICE_DAYS,
+} from "@/features/auth/constants";
 import type {
   CodeMode,
   NextLoginStep,
@@ -27,6 +32,18 @@ export function includesAll(mine: PermissionKey[], target: PermissionKey[]) {
 /** `algo@algo.algo`, sin espacios, tras quitar los del inicio y el final. */
 export function isValidEmailFormat(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+// ── Bloqueo ───────────────────────────────────────────────────────────────
+
+/**
+ * Los minutos de bloqueo tras `failedCount` fallos seguidos: 0 con menos de
+ * 5; si no, `min(15, 1 · 2^(fallos − 5))`: 1, 2, 4, 8, 15, 15…
+ */
+export function getLockMinutes(failedCount: number): number {
+  if (failedCount < MAX_FAILED_LOGINS) return 0;
+  const exponent = Math.min(failedCount - MAX_FAILED_LOGINS, 10);
+  return Math.min(LOCK_MAX_MINUTES, LOCK_BASE_MINUTES * 2 ** exponent);
 }
 
 // ── Credenciales ──────────────────────────────────────────────────────────
@@ -129,8 +146,9 @@ export function getGreetingName(user: { firstName: string; lastName: string }) {
 }
 
 /**
- * El texto sobre la tarjeta: "Buenos días." (paso 1), "Buenos días, Martín
- * Vidal." (paso 2) y "Último paso, Martín Vidal." (paso 3). `step` empieza en 0.
+ * El texto sobre la tarjeta: "Buenos días." (pasos 1 y 2, sin nombre),
+ * "Buenos días, Martín Vidal." (`/login/setup`) y "Último paso, Martín
+ * Vidal." (paso 3). `step` empieza en 0.
  */
 export function getStepCaption(step: number, hour: number, name?: string) {
   const lead = step === 2 ? "Último paso" : getGreeting(hour);

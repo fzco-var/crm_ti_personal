@@ -4,11 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { LoginCard } from "@/features/auth/components/login-frame";
 import { PasswordStep } from "@/features/auth/components/password-step";
-import {
-  getPendingLoginUser,
-  readTrustedDevices,
-} from "@/features/auth/session";
-import { getGreetingName, getNextLoginStep } from "@/features/auth/utils";
+import { readPendingLogin } from "@/features/auth/session";
 
 export const metadata: Metadata = { title: "Contraseña" };
 
@@ -21,25 +17,12 @@ export default function LoginPasswordPage() {
 }
 
 /**
- * Lee `crm_login` y su usuario en cada petición; sin progreso válido, vuelve a
- * `/login`. `nextStep` solo cambia el texto: `submitPassword` lo recalcula.
+ * Lee solo `crm_login` en cada petición, sin consultar la base: el paso 2 no
+ * revela si el correo tiene cuenta. Sin progreso válido, vuelve a `/login`.
  */
 async function PasswordData() {
   await connection();
-  const data = await getPendingLoginUser();
-  if (!data) redirect("/login");
-
-  const { user } = data;
-  const nextStep = getNextLoginStep(
-    user,
-    await readTrustedDevices(),
-    new Date(),
-  );
-  return (
-    <PasswordStep
-      email={user.email}
-      name={getGreetingName(user)}
-      nextStep={nextStep}
-    />
-  );
+  const pending = await readPendingLogin();
+  if (!pending) redirect("/login");
+  return <PasswordStep email={pending.email} />;
 }

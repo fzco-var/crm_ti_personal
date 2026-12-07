@@ -73,6 +73,20 @@ function hmac(payload: string, secret: string) {
   return createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
+/**
+ * HMAC-SHA256 con `AUTH_SECRET` del correo normalizado (sin espacios al
+ * inicio ni al final y en minúsculas), en hexadecimal: la clave
+ * `email:<hmac>` de `login_rate_limit`. El correo nunca se guarda en claro.
+ * Sin `AUTH_SECRET`, falla.
+ */
+export function hashLoginEmail(email: string): string {
+  const secret = getAuthSecret();
+  if (!secret) throw new Error("[auth] AUTH_SECRET no está definida");
+  return createHmac("sha256", secret)
+    .update(email.trim().toLowerCase())
+    .digest("hex");
+}
+
 /** `base64url(JSON) + "." + HMAC-SHA256`. Sin `AUTH_SECRET`, falla. */
 function sign(value: unknown): string {
   const secret = getAuthSecret();
@@ -121,10 +135,13 @@ export function getSafeNext(value: unknown): string {
 
 // ── Petición ──────────────────────────────────────────────────────────────
 
-/** El primer valor de `x-forwarded-for`, si no `x-real-ip`; cortada a 45. */
-function getClientIp(requestHeaders: Headers): string | null {
-  const forwarded = requestHeaders.get("x-forwarded-for")?.split(",")[0];
-  const ip = forwarded?.trim() || requestHeaders.get("x-real-ip")?.trim();
+/**
+ * La IP del cliente, solo desde `x-real-ip` (en Vercel la fija la plataforma;
+ * el navegador no puede falsearla), cortada a 45; `null` si no está. Al
+ * desplegar fuera de Vercel, comprobar que el proxy fije esa cabecera.
+ */
+export async function getRequestIp(): Promise<string | null> {
+  const ip = (await headers()).get("x-real-ip")?.trim();
   return ip ? ip.slice(0, MAX_IP_LENGTH) : null;
 }
 
@@ -134,12 +151,18 @@ export type SessionValidation =
   | { ok: true; session: ServerSession }
   | { ok: false; reason: "missing" | "expired" | "idle" | "inactive" };
 
+// Las filas de `login_rate_limit` sin uso durante este plazo y sin bloqueo
+// vigente se borran al crear una sesión.
+const RATE_LIMIT_RETENTION_DAYS = 7;
+
 /**
  * Crea la sesión del usuario: inserta la fila con IP y user agent, escribe
- * `last_access_at`, borra sus sesiones vencidas y pone `crm_session`.
+ * `last_access_at`, borra sus sesiones vencidas y las filas viejas de
+ * `login_rate_limit`, y pone `crm_session`.
  */
 export async function createSession(userId: string): Promise<ServerSession> {
   const requestHeaders = await headers();
+  const ip = await getRequestIp();
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_MAX_AGE_DAYS * DAY_MS);
@@ -149,7 +172,7 @@ export async function createSession(userId: string): Promise<ServerSession> {
       data: {
         id_user: userId,
         token_hash: hashToken(token),
-        ip: getClientIp(requestHeaders),
+        ip,
         user_agent:
           requestHeaders.get("user-agent")?.slice(0, MAX_USER_AGENT_LENGTH) ||
           null,
@@ -166,6 +189,14 @@ export async function createSession(userId: string): Promise<ServerSession> {
     }),
     db.session.deleteMany({
       where: { id_user: userId, expires_at: { lte: now } },
+    }),
+    db.login_rate_limit.deleteMany({
+      where: {
+        updated_at: {
+          lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_DAYS * DAY_MS),
+        },
+        OR: [{ locked_until: null }, { locked_until: { lte: now } }],
+      },
     }),
   ]);
 
@@ -320,7 +351,11 @@ export async function deleteUserSessions(
 
 // ── Progreso entre pasos (crm_login) ──────────────────────────────────────
 
-/** El progreso de un valor de `crm_login`; inválido o vencido, `null`. */
+/**
+ * El progreso de un valor de `crm_login`; inválido o vencido, `null`. Una
+ * cookie sin `email` cuenta como ausente, y un
+ * `userId` nulo solo vale con `step: "password"`.
+ */
 export function parsePendingLogin(
   raw: string | undefined,
   now: Date,
@@ -328,16 +363,19 @@ export function parsePendingLogin(
   const value = unsign(raw);
   if (
     !isRecord(value) ||
-    typeof value.userId !== "string" ||
+    (typeof value.userId !== "string" && value.userId !== null) ||
+    typeof value.email !== "string" ||
     (value.step !== "password" &&
       value.step !== "code" &&
       value.step !== "setup") ||
+    (value.userId === null && value.step !== "password") ||
     !isFutureIso(value.expiresAt, now)
   ) {
     return null;
   }
   return {
     userId: value.userId,
+    email: value.email,
     step: value.step,
     next: getSafeNext(value.next),
     expiresAt: value.expiresAt,
@@ -349,7 +387,7 @@ export async function readPendingLogin(): Promise<PendingLogin | null> {
   return parsePendingLogin(raw, new Date());
 }
 
-/** El usuario del progreso, como lo muestran los pasos 2 y 3 y `/login/setup`. */
+/** El usuario del progreso, como lo muestran el paso 3 y `/login/setup`. */
 export interface PendingLoginUser {
   id: string;
   firstName: string;
@@ -387,16 +425,16 @@ export async function getLoginUser(
 }
 
 /**
- * El progreso de `crm_login` y su usuario, para las páginas de los pasos 2 y
- * 3 y `/login/setup`. Sin progreso válido, o si el usuario no existe o está
- * desactivado, `null`.
+ * El progreso de `crm_login` y su usuario, para las páginas del paso 3 y
+ * `/login/setup`. Sin progreso válido, sin cuenta, o si el usuario no existe
+ * o está desactivado, `null`.
  */
 export async function getPendingLoginUser(): Promise<{
   pending: PendingLogin;
   user: PendingLoginUser;
 } | null> {
   const pending = await readPendingLogin();
-  if (!pending) return null;
+  if (!pending?.userId) return null;
   const user = await getLoginUser(pending.userId);
   return user ? { pending, user } : null;
 }
@@ -423,6 +461,7 @@ export async function writePendingLogin(
   const expiresAt = new Date(Date.now() + LOGIN_MAX_AGE_MINUTES * MINUTE_MS);
   const pending: PendingLogin = {
     userId: value.userId,
+    email: value.email,
     step: value.step,
     next: getSafeNext(value.next),
     expiresAt: expiresAt.toISOString(),

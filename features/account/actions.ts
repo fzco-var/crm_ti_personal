@@ -29,9 +29,9 @@ import {
 import { getCodeFormatError, WRONG_CODE_ERRORS } from "@/features/auth/utils";
 import {
   acceptTotpCode,
-  isLocked,
+  getReservedLock,
   lockedError,
-  registerFailure,
+  reserveUserAttempt,
   resetFailures,
   spendBackupCode,
 } from "@/features/auth/verification";
@@ -68,6 +68,25 @@ function revalidateAccount() {
 /** Los minutos de bloqueo, en el texto del login. */
 function lockedText(lockedUntil: Date, now: Date) {
   return lockedError(lockedUntil, now).error;
+}
+
+/**
+ * Una reserva rechazada: con la cuenta bloqueada, "Demasiados intentos…";
+ * si otra petición se adelantó, el error genérico. Sin comparar.
+ */
+function rejectedAttempt(lockedUntil: Date | null, now: Date) {
+  return {
+    ok: false as const,
+    formError: lockedUntil ? lockedText(lockedUntil, now) : SAVE_ERROR,
+  };
+}
+
+/** El bloqueo que dejó el fallo reservado, o `null` si no tocaba. */
+function reservedLockError(count: number, now: Date) {
+  const lockedUntil = getReservedLock(count, now);
+  return lockedUntil
+    ? { ok: false as const, formError: lockedText(lockedUntil, now) }
+    : null;
 }
 
 // ── Contraseña ────────────────────────────────────────────────────────────
@@ -107,26 +126,27 @@ export async function changePassword(
   try {
     const user = await db.users.findUnique({
       where: { id_user: session.userId },
-      select: { password: true, locked_until: true },
+      select: { password: true },
     });
     if (!user) return { ok: false, formError: SAVE_ERROR };
 
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
     const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return { ok: false, formError: lockedText(user.locked_until, now) };
-    }
+    const reservation = await reserveUserAttempt(session.userId, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     if (!(await verifyPassword(currentPassword, user.password))) {
-      const lockedUntil = await registerFailure(session.userId, now);
-      return lockedUntil
-        ? { ok: false, formError: lockedText(lockedUntil, now) }
-        : {
-            ok: false,
-            fieldErrors: {
-              currentPassword: "La contraseña actual no es correcta.",
-            },
-          };
+      return (
+        reservedLockError(reservation.count, now) ?? {
+          ok: false,
+          fieldErrors: {
+            currentPassword: "La contraseña actual no es correcta.",
+          },
+        }
+      );
     }
+    // La actual es correcta: el contador vuelve a 0 antes de mirar la nueva.
+    await resetFailures(session.userId);
     if (await verifyPassword(newPassword, user.password)) {
       return {
         ok: false,
@@ -156,7 +176,6 @@ export async function changePassword(
       return count;
     });
 
-    await resetFailures(session.userId);
     revalidateAccount();
     const sessions = await listUserSessions(session.userId);
     return { ok: true, closedSessions, sessions };
@@ -199,31 +218,32 @@ export async function startTwoFactorChange(
       where: { id_user: session.userId },
       select: {
         email: true,
-        locked_until: true,
         two_factor_active: true,
         totp_secret: true,
         totp_pending_secret: true,
       },
     });
     if (!user) return { ok: false, formError: SAVE_ERROR };
-
-    const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return { ok: false, formError: lockedText(user.locked_until, now) };
-    }
     if (!user.two_factor_active || !user.totp_secret) {
       return { ok: false, formError: TWO_FACTOR_GONE };
     }
+
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const now = new Date();
+    const reservation = await reserveUserAttempt(session.userId, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const valid =
       mode === "totp"
         ? await acceptTotpCode(session.userId, user.totp_secret, code, now)
         : await spendBackupCode(session.userId, code, now);
     if (!valid) {
-      const lockedUntil = await registerFailure(session.userId, now);
-      return lockedUntil
-        ? { ok: false, formError: lockedText(lockedUntil, now) }
-        : { ok: false, fieldErrors: { code: WRONG_CODE_ERRORS[mode] } };
+      return (
+        reservedLockError(reservation.count, now) ?? {
+          ok: false,
+          fieldErrors: { code: WRONG_CODE_ERRORS[mode] },
+        }
+      );
     }
 
     // Con un cambio en curso, el mismo secreto: el QR no cambia al recargar.
@@ -286,16 +306,16 @@ export async function confirmTwoFactorChange(
   try {
     const user = await db.users.findUnique({
       where: { id_user: session.userId },
-      select: { locked_until: true, totp_pending_secret: true },
+      select: { totp_pending_secret: true },
     });
     if (!user) return { ok: false, formError: SAVE_ERROR };
-
-    const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return { ok: false, formError: lockedText(user.locked_until, now) };
-    }
     const storedPending = user.totp_pending_secret;
     if (!storedPending) return { ok: false, formError: CHANGE_GONE };
+
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const now = new Date();
+    const reservation = await reserveUserAttempt(session.userId, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const step = findTotpStep(
       decryptTotpSecret(storedPending),
@@ -303,10 +323,12 @@ export async function confirmTwoFactorChange(
       now.getTime(),
     );
     if (step === null) {
-      const lockedUntil = await registerFailure(session.userId, now);
-      return lockedUntil
-        ? { ok: false, formError: lockedText(lockedUntil, now) }
-        : { ok: false, fieldErrors: { code: WRONG_CODE_ERRORS.totp } };
+      return (
+        reservedLockError(reservation.count, now) ?? {
+          ok: false,
+          fieldErrors: { code: WRONG_CODE_ERRORS.totp },
+        }
+      );
     }
 
     // Si otra pestaña confirmó o canceló, o un administrador restableció la
