@@ -40,11 +40,13 @@ import {
 } from "@/features/auth/utils";
 import {
   acceptTotpCode,
+  getReservedLock,
   isLocked,
   lockedError,
-  registerFailure,
+  reserveUserAttempt,
   resetFailures,
   spendBackupCode,
+  undoUserReservation,
 } from "@/features/auth/verification";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
@@ -78,6 +80,33 @@ function logError(action: string, error: unknown) {
         ? error.name
         : typeof error;
   console.error(`[auth] ${action} falló: ${detail}`);
+}
+
+/**
+ * Una reserva rechazada: con la cuenta bloqueada, "Demasiados intentos…";
+ * si otra petición se adelantó, el error genérico. En los dos casos, sin
+ * comparar.
+ */
+function rejectedAttempt(
+  lockedUntil: Date | null,
+  now: Date,
+): LoginActionFailure {
+  return lockedUntil
+    ? lockedError(lockedUntil, now)
+    : { ok: false, error: GENERIC_ERROR };
+}
+
+/**
+ * Un fallo ya contado por la reserva: si la reserva dejó la cuenta
+ * bloqueada, "Demasiados intentos…"; si no, el error de la acción.
+ */
+function failedAttempt(
+  count: number,
+  now: Date,
+  error: string,
+): LoginActionFailure {
+  const lockedUntil = getReservedLock(count, now);
+  return lockedUntil ? lockedError(lockedUntil, now) : { ok: false, error };
 }
 
 /** Sin `AUTH_SECRET` no se pueden firmar las cookies del login. */
@@ -169,7 +198,6 @@ export async function submitPassword(input: {
         two_factor_active: true,
         two_factor_reset_at: true,
         totp_secret: true,
-        locked_until: true,
       },
     });
     if (!user) return LOGIN_EXPIRED;
@@ -178,21 +206,17 @@ export async function submitPassword(input: {
       return { ok: false, error: INACTIVE_ERROR };
     }
 
-    // Bloqueada, no compara la contraseña.
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
     const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return lockedError(user.locked_until, now);
-    }
+    const reservation = await reserveUserAttempt(user.id_user, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     // Una contraseña desmesurada no llega a scrypt.
     const matches =
       password.length <= MAX_PASSWORD_LENGTH &&
       (await verifyPassword(password, user.password));
     if (!matches) {
-      const lockedUntil = await registerFailure(user.id_user, now);
-      return lockedUntil
-        ? lockedError(lockedUntil, now)
-        : { ok: false, error: WRONG_PASSWORD_ERROR };
+      return failedAttempt(reservation.count, now, WRONG_PASSWORD_ERROR);
     }
 
     const step = getNextLoginStep(
@@ -205,7 +229,11 @@ export async function submitPassword(input: {
       now,
     );
 
-    // Con "setup" o "code", el contador se conserva: lo reinicia el código.
+    // Con "setup" o "code", el contador se conserva (se deshace la reserva):
+    // lo reinicia el código.
+    if (step !== "session") {
+      await undoUserReservation(user.id_user, reservation);
+    }
     if (step === "setup") {
       const noKey = missingTotpKey();
       if (noKey) return noKey;
@@ -270,7 +298,6 @@ export async function confirmTwoFactorSetup(input: {
       select: {
         id_user: true,
         active: true,
-        locked_until: true,
         two_factor_active: true,
         totp_secret: true,
       },
@@ -281,14 +308,14 @@ export async function confirmTwoFactorSetup(input: {
       return { ok: false, error: INACTIVE_ERROR };
     }
 
-    const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return lockedError(user.locked_until, now);
-    }
-
     // Otra pestaña ya la confirmó, o la restablecieron entre pasos.
     const storedSecret = user.totp_secret;
     if (user.two_factor_active || !storedSecret) return LOGIN_EXPIRED;
+
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const now = new Date();
+    const reservation = await reserveUserAttempt(user.id_user, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const step = findTotpStep(
       decryptTotpSecret(storedSecret),
@@ -296,10 +323,7 @@ export async function confirmTwoFactorSetup(input: {
       now.getTime(),
     );
     if (step === null) {
-      const lockedUntil = await registerFailure(user.id_user, now);
-      return lockedUntil
-        ? lockedError(lockedUntil, now)
-        : { ok: false, error: WRONG_CODE_ERRORS.totp };
+      return failedAttempt(reservation.count, now, WRONG_CODE_ERRORS.totp);
     }
 
     // La condición sobre two_factor_active y el secreto hace que, si dos
@@ -414,7 +438,6 @@ export async function submitCode(input: {
       select: {
         id_user: true,
         active: true,
-        locked_until: true,
         two_factor_active: true,
         totp_secret: true,
       },
@@ -425,23 +448,20 @@ export async function submitCode(input: {
       return { ok: false, error: INACTIVE_ERROR };
     }
 
-    const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return lockedError(user.locked_until, now);
-    }
-
     // Le restablecieron la 2FA entre el paso 2 y este: empezar de nuevo.
     if (!user.two_factor_active || !user.totp_secret) return LOGIN_EXPIRED;
+
+    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const now = new Date();
+    const reservation = await reserveUserAttempt(user.id_user, now);
+    if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const valid =
       mode === "totp"
         ? await acceptTotpCode(user.id_user, user.totp_secret, code, now)
         : await spendBackupCode(user.id_user, code, now);
     if (!valid) {
-      const lockedUntil = await registerFailure(user.id_user, now);
-      return lockedUntil
-        ? lockedError(lockedUntil, now)
-        : { ok: false, error: WRONG_CODE_ERRORS[mode] };
+      return failedAttempt(reservation.count, now, WRONG_CODE_ERRORS[mode]);
     }
 
     await resetFailures(user.id_user);

@@ -303,6 +303,16 @@ export function lockedError(lockedUntil: Date, now: Date): LoginActionFailure {
 }
 
 /**
+ * El bloqueo que dejó puesto una reserva, si el fallo reservado lo tocaba
+ * (el quinto y los siguientes); si no, `null`. Tras un fallo, la acción
+ * responde `lockedError` con él en vez de su error normal.
+ */
+export function getReservedLock(count: number, now: Date): Date | null {
+  const minutes = getLockMinutes(count);
+  return minutes > 0 ? new Date(now.getTime() + minutes * MINUTE_MS) : null;
+}
+
+/**
  * Suma un fallo de contraseña o código. Al llegar a MAX_FAILED_LOGINS,
  * bloquea la cuenta LOCK_MINUTES y pone el contador a 0, y devuelve
  * `locked_until`; si no bloquea, `null`.
