@@ -56,7 +56,7 @@ import {
 } from "@/features/auth/verification";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
-import { verifyPassword } from "@/lib/password";
+import { hashPassword, needsRehash, verifyPassword } from "@/lib/password";
 import { findTotpStep, generateTotpSecret } from "@/lib/totp";
 
 // Acciones del login (SPEC 21 y SPEC 22). No llaman a requireActionSession,
@@ -132,6 +132,27 @@ function missingSecret(): LoginActionFailure | null {
   if (isAuthSecretConfigured()) return null;
   console.error("[auth] AUTH_SECRET no está definida");
   return { ok: false, error: GENERIC_ERROR };
+}
+
+/**
+ * Rehace con los parámetros actuales de scrypt el hash de una contraseña
+ * recién verificada. Condicionado al hash leído, para no pisar un
+ * cambio de otra petición; no toca `password_changed_at` ni
+ * `password_temporary`. Si falla, lo registra y el login sigue.
+ */
+async function rehashPassword(
+  userId: string,
+  storedHash: string,
+  password: string,
+) {
+  try {
+    await db.users.updateMany({
+      where: { id_user: userId, password: storedHash },
+      data: { password: await hashPassword(password) },
+    });
+  } catch (error) {
+    logError("rehash", error);
+  }
 }
 
 /** Sin `TOTP_ENCRYPTION_KEY` no se puede cifrar ni descifrar el secreto TOTP. */
@@ -255,6 +276,10 @@ export async function submitPassword(input: {
       (await verifyPassword(password, user.password));
     if (!matches || !user.active) {
       return failedAttempt(reservation.count, now, WRONG_CREDENTIALS_ERROR);
+    }
+
+    if (needsRehash(user.password)) {
+      await rehashPassword(user.id_user, user.password, password);
     }
 
     const step = getNextLoginStep(
