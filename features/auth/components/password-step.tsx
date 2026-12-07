@@ -62,7 +62,13 @@ function PasswordForm({ email }: { email: string }) {
         setError({ text: result.error, expired: result.expired === true });
         return;
       }
-      router.push(result.step === "setup" ? "/login/setup" : "/login/verify");
+      router.push(
+        result.step === "setup"
+          ? "/login/setup"
+          : result.step === "change"
+            ? "/login/change-password"
+            : "/login/verify",
+      );
     });
   }
 

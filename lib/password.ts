@@ -8,9 +8,12 @@ import {
 // Solo importa de node:crypto para que prisma/seed.ts pueda usarlo.
 
 const PREFIX = "scrypt";
-const COST = 16384; // N
+const COST = 131072; // N = 2^17, como recomienda OWASP (antes 16384)
 const BLOCK_SIZE = 8; // r
 const PARALLELIZATION = 1; // p
+// maxmem para hashear y verificar: N = 2^17 con r = 8 necesita ~128 MB, por
+// encima de los 32 MB por defecto de Node.
+const MAX_MEMORY = 256 * 1024 * 1024;
 const SALT_BYTES = 16;
 const KEY_BYTES = 64;
 
@@ -21,10 +24,16 @@ function deriveKey(
   options: ScryptOptions,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    scrypt(password, salt, keyLength, options, (error, key) => {
-      if (error) reject(error);
-      else resolve(key);
-    });
+    scrypt(
+      password,
+      salt,
+      keyLength,
+      { ...options, maxmem: MAX_MEMORY },
+      (error, key) => {
+        if (error) reject(error);
+        else resolve(key);
+      },
+    );
   });
 }
 
@@ -46,7 +55,20 @@ export async function hashPassword(password: string): Promise<string> {
   ].join("$");
 }
 
+// true si el hash no es `scrypt$…` o sus N, r o p no son los actuales.
+export function needsRehash(stored: string): boolean {
+  const parts = stored.split("$");
+  if (parts.length !== 6 || parts[0] !== PREFIX) return true;
+  const [, n, r, p] = parts;
+  return (
+    Number(n) !== COST ||
+    Number(r) !== BLOCK_SIZE ||
+    Number(p) !== PARALLELIZATION
+  );
+}
+
 // Compara en tiempo constante. Un valor guardado con otro formato da false.
+// Lee N, r y p del hash guardado: los hashes con N = 16384 siguen valiendo.
 export async function verifyPassword(
   password: string,
   stored: string,

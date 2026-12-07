@@ -47,6 +47,7 @@ import { hashPassword } from "@/lib/password";
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
 const USER_GONE = "Este usuario ya no existe.";
+const OWN_PASSWORD_ERROR = "No puedes cambiar tu propia contraseña aquí.";
 
 type FieldErrors = Partial<Record<UserActionField, string>>;
 
@@ -465,8 +466,39 @@ export async function revokeUserSessions(
 }
 
 /**
- * Actualiza los campos. Con `temporaryPassword`, cambia la contraseña y la
- * marca como temporal desde ahora. La cuenta propia no puede cambiar su rol.
+ * Con una contraseña temporal para otro usuario, en una
+ * transacción: guarda los campos y el hash, la marca como temporal desde
+ * ahora, anula sus dispositivos de confianza (`trust_reset_at`) y borra todas
+ * sus sesiones.
+ */
+async function updateWithTemporaryPassword(
+  id: string,
+  data: Prisma.usersUncheckedUpdateInput,
+  hash: string,
+) {
+  return db.$transaction(async (tx) => {
+    const now = new Date();
+    const row = await tx.users.update({
+      where: { id_user: id },
+      data: {
+        ...data,
+        password: hash,
+        password_temporary: true,
+        password_changed_at: now,
+        trust_reset_at: now,
+      },
+      select: USER_SELECT,
+    });
+    await deleteUserSessions(tx, id);
+    return row;
+  });
+}
+
+/**
+ * Actualiza los campos. Con `temporaryPassword` (solo de otro usuario: la
+ * propia se cambia en /account), cambia la contraseña, la marca como
+ * temporal, anula su confianza y cierra sus sesiones. La cuenta propia no
+ * puede cambiar su rol.
  */
 export async function updateUser(
   input: UserUpdateValues,
@@ -503,23 +535,27 @@ export async function updateUser(
     if (!includesAll(mine, await getRolePermissions(values.roleId))) {
       return { ok: false, formError: ESCALATION_ROLE_ASSIGN_ERROR };
     }
+    // La contraseña propia solo se cambia en /account, con la actual.
+    if (id === session.userId && temporaryPassword !== undefined) {
+      return { ok: false, formError: OWN_PASSWORD_ERROR };
+    }
 
-    const row = await db.users.update({
-      where: { id_user: id },
-      data: {
-        first_name: values.firstName,
-        last_name: values.lastName,
-        user_name: values.username,
-        email: values.email,
-        id_rol: values.roleId,
-        ...(temporaryPassword !== undefined && {
-          password: await hashPassword(temporaryPassword),
-          password_temporary: true,
-          password_changed_at: new Date(),
-        }),
-      },
-      select: USER_SELECT,
-    });
+    const data = {
+      first_name: values.firstName,
+      last_name: values.lastName,
+      user_name: values.username,
+      email: values.email,
+      id_rol: values.roleId,
+    };
+    const select = USER_SELECT;
+    const row =
+      temporaryPassword === undefined
+        ? await db.users.update({ where: { id_user: id }, data, select })
+        : await updateWithTemporaryPassword(
+            id,
+            data,
+            await hashPassword(temporaryPassword),
+          );
     revalidateUsers();
     return { ok: true, user: toUser(row) };
   } catch (error) {

@@ -218,6 +218,7 @@ model users {
   totp_last_step      Int? // último intervalo TOTP aceptado; NULL si ninguno
   two_factor_reset_at DateTime?          @db.Timestamp(6) // último "Restablecer 2FA"; anula confianzas anteriores
   totp_pending_secret String?            @db.VarChar(255) // secreto nuevo sin confirmar de "Cambiar de teléfono", cifrado como totp_secret; NULL si no hay cambio en curso
+  trust_reset_at      DateTime?          @db.Timestamp(6) // último cambio de contraseña que anula los dispositivos de confianza (SPEC 27)
   tickets          tickets[]          @relation("ticket_assignee")
   requested_tickets   tickets[]          @relation("ticket_requester")
   rol                 rol?               @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)

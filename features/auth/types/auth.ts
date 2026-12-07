@@ -2,7 +2,9 @@
 export interface PendingLogin {
   userId: string | null; // UUID de users; null si el correo no tiene cuenta (solo con step "password")
   email: string; // el correo escrito en el paso 1, recortado; lo muestra el paso 2
-  step: "password" | "code" | "setup"; // el paso al que puede entrar
+  // El paso al que puede entrar. "change": contraseña temporal pendiente de
+  // cambiar (/login/change-password); siempre lleva userId.
+  step: "password" | "code" | "setup" | "change";
   next: string; // ruta interna a la que volver; "/dashboard" por defecto
   expiresAt: string; // ISO 8601; ahora + 10 min
 }
@@ -24,9 +26,10 @@ export type CodeMode = "totp" | "backup";
 export type NextLoginStep = "session" | "code" | "setup";
 
 // Respuesta de las acciones del login. `expired` es true si `crm_login` venció:
-// el formulario enlaza a /login. `step` lo da submitPassword cuando no entra.
+// el formulario enlaza a /login. `step` lo da submitPassword cuando no entra:
+// "change" si entra por un dispositivo de confianza con la contraseña temporal.
 export type LoginActionResult =
-  { ok: true; step?: "code" | "setup" } | LoginActionFailure;
+  { ok: true; step?: "code" | "setup" | "change" } | LoginActionFailure;
 
 export interface LoginActionFailure {
   ok: false;
@@ -34,7 +37,8 @@ export interface LoginActionFailure {
   expired?: boolean;
 }
 
-// Resultado de confirmTwoFactorSetup: la sesión ya está creada. Los códigos
-// de respaldo solo existen en claro en esta respuesta.
+// Resultado de confirmTwoFactorSetup: la sesión ya está creada, salvo con la
+// contraseña temporal (`next` es entonces "/login/change-password"). Los
+// códigos de respaldo solo existen en claro en esta respuesta.
 export type SetupActionResult =
   { ok: true; backupCodes: string[]; next: string } | LoginActionFailure;
