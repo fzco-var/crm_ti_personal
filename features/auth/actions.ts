@@ -15,7 +15,9 @@ import {
   getRequestIp,
   getSafeNext,
   hashLoginEmail,
+  hashSetupSecret,
   isAuthSecretConfigured,
+  isPendingSetupSecret,
   readPendingLogin,
   readTrustedDevices,
   requireActionSession,
@@ -233,8 +235,9 @@ export async function startLogin(input: {
  * desactivada responden el mismo error. Si acierta, según
  * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
  * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
- * `"setup"`, genera y guarda cifrado el secreto TOTP si el usuario no tiene
- * uno y escribe `crm_login` con `step: "setup"`. Con `"session"` y la
+ * `"setup"`, genera siempre un secreto TOTP nuevo, lo guarda cifrado
+ * (reemplaza el sin confirmar que hubiera) y escribe `crm_login` con
+ * `step: "setup"` y el hash de ese secreto. Con `"session"` y la
  * contraseña temporal, escribe `crm_login` con `step: "change"` en vez de
  * crear la sesión. Devuelve el paso al que ir.
  */
@@ -266,7 +269,6 @@ export async function submitPassword(input: {
             two_factor_active: true,
             two_factor_reset_at: true,
             trust_reset_at: true,
-            totp_secret: true,
             password_temporary: true,
           },
         })
@@ -319,20 +321,20 @@ export async function submitPassword(input: {
     if (step !== "session") {
       await undoUserReservation(user.id_user, reservation);
     }
+    let setupSecretHash: string | undefined;
     if (step === "setup") {
       const noKey = missingTotpKey();
       if (noKey) return noKey;
-      // Sin secreto, genera uno; con uno sin confirmar, lo reutiliza. La
-      // condición evita pisar el de otra pestaña que se adelantó.
-      if (!user.totp_secret) {
-        await db.users.updateMany({
-          where: { id_user: user.id_user, totp_secret: null },
-          data: {
-            totp_secret: encryptTotpSecret(generateTotpSecret()),
-            two_factor_active: false,
-          },
-        });
-      }
+      // Siempre un secreto nuevo, que reemplaza el sin confirmar que hubiera:
+      // un QR visto en otro login deja de valer, y crm_login guarda el hash
+      // de este. Si la 2FA se activó entretanto, empezar de nuevo.
+      const storedSecret = encryptTotpSecret(generateTotpSecret());
+      const { count } = await db.users.updateMany({
+        where: { id_user: user.id_user, two_factor_active: false },
+        data: { totp_secret: storedSecret },
+      });
+      if (count === 0) return LOGIN_EXPIRED;
+      setupSecretHash = hashSetupSecret(storedSecret);
     }
     if (step !== "session") {
       await writePendingLogin({
@@ -340,6 +342,7 @@ export async function submitPassword(input: {
         email: pending.email,
         step,
         next: pending.next,
+        setupSecretHash,
       });
       return { ok: true, step };
     }
@@ -365,8 +368,9 @@ export async function submitPassword(input: {
 // ── Configuración de la 2FA (/login/setup) ────────────────────────────────
 
 /**
- * Exige `crm_login` con `step: "setup"` y comprueba el primer código contra el
- * secreto sin confirmar. Si acierta, activa la 2FA y reemplaza los códigos de
+ * Exige `crm_login` con `step: "setup"` y que el secreto sin confirmar sea el
+ * de esa cookie (si no, `LOGIN_EXPIRED` sin contar fallo), y comprueba el
+ * primer código contra él. Si acierta, activa la 2FA y reemplaza los códigos de
  * respaldo en una transacción, reinicia los fallos, crea la sesión y borra
  * `crm_login`; con la contraseña temporal, en vez de la sesión escribe
  * `crm_login` con `step: "change"` y `next` es `/login/change-password`. No
@@ -409,6 +413,9 @@ export async function confirmTwoFactorSetup(input: {
     // Otra pestaña ya la confirmó, o la restablecieron entre pasos.
     const storedSecret = user.totp_secret;
     if (user.two_factor_active || !storedSecret) return LOGIN_EXPIRED;
+    // Un login posterior generó otro secreto: este crm_login ya no vale. Sin
+    // contar fallo, porque no se comparó ningún código.
+    if (!isPendingSetupSecret(pending, storedSecret)) return LOGIN_EXPIRED;
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
     const now = new Date();
@@ -469,9 +476,9 @@ export async function confirmTwoFactorSetup(input: {
  * "Ahora no": exige `crm_login` con `step: "setup"` y relee la política. Con
  * "Exigir 2FA", no crea la sesión. Si no, reinicia los fallos, crea la sesión,
  * borra `crm_login` y redirige a `next` (con la contraseña temporal, escribe
- * `crm_login` con `step: "change"` y va a `/login/change-password`); el
- * secreto queda sin activar y se
- * reutiliza la próxima vez.
+ * `crm_login` con `step: "change"` y va a `/login/change-password`). Antes
+ * borra el secreto sin confirmar de este `crm_login` (si ya es otro,
+ * `LOGIN_EXPIRED`): ningún secreto sin confirmar sobrevive a su login.
  */
 export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
   const noSecret = missingSecret();
@@ -492,6 +499,7 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
         active: true,
         locked_until: true,
         password_temporary: true,
+        totp_secret: true,
       },
     });
     if (!user) return LOGIN_EXPIRED;
@@ -504,6 +512,22 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
     if (isLocked(user.locked_until, now)) {
       return lockedError(user.locked_until, now);
     }
+
+    // Borra el secreto sin confirmar de este login. Condicionado a que siga
+    // siendo el de crm_login: si otro login lo reemplazó, no se toca.
+    const storedSecret = user.totp_secret;
+    if (!storedSecret || !isPendingSetupSecret(pending, storedSecret)) {
+      return LOGIN_EXPIRED;
+    }
+    const { count } = await db.users.updateMany({
+      where: {
+        id_user: user.id_user,
+        two_factor_active: false,
+        totp_secret: storedSecret,
+      },
+      data: { totp_secret: null },
+    });
+    if (count === 0) return LOGIN_EXPIRED;
 
     await resetFailures(user.id_user);
     if (user.password_temporary) {
