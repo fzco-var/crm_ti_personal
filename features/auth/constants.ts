@@ -37,6 +37,11 @@ export const LOCK_MAX_MINUTES = 15;
 // Tope del contador de fallos, por debajo del máximo de un SmallInt.
 export const MAX_FAILED_COUNT = 1000;
 
+// Tope global por cuenta: el fallo número 50 seguido, desde cualquier IP,
+// bloquea 15 minutos y reinicia el contador (SPEC 30).
+export const GLOBAL_MAX_FAILED_LOGINS = 50;
+export const GLOBAL_LOCK_MINUTES = 15;
+
 // Límite por IP de las acciones del login: peticiones por ventana fija.
 export const IP_LIMIT = 30;
 export const IP_WINDOW_MINUTES = 15;
