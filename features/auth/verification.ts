@@ -24,103 +24,11 @@ import { findTotpStep } from "@/lib/totp";
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-// ── Reserva atómica del intento ─────────────────────────────────
-
-/**
- * El resultado de las reservas anteriores(`reserveUserAttempt` y
- * `reserveUnknownEmailAttempt`). `ok: true` trae el contador ya escrito y el
- * `locked_until` que había antes, para deshacerla. `ok: false` con
- * `lockedUntil` es una cuenta bloqueada; con `null`, otra petición se
- * adelantó. Desaparece con ellas.
- */
-type UserReservation =
-  | { ok: true; count: number; previousLockedUntil: Date | null }
-  | { ok: false; lockedUntil: Date | null };
-
-/** El contador y el bloqueo que deja el fallo número `current + 1`. */
-function getReservedFailure(current: number, now: Date) {
-  const failedCount = Math.min(current + 1, MAX_FAILED_COUNT);
-  const minutes = getLockMinutes(current + 1);
-  return {
-    failedCount,
-    lockedUntil:
-      minutes > 0 ? new Date(now.getTime() + minutes * MINUTE_MS) : undefined,
-  };
-}
+// ── Reserva atómica del intento: par cuenta + IP y tope global──
 
 /** La condición del compare-and-swap: sin bloqueo vigente en `now`. */
 function notLockedAt(now: Date) {
   return [{ locked_until: null }, { locked_until: { lte: now } }];
-}
-
-/**
- * Cuenta el intento como fallo ANTES de comparar la contraseña o el código:
- * un `updateMany` condicionado al contador leído (compare-and-swap) y a que
- * no haya bloqueo vigente. Si el fallo toca bloqueo, lo pone ya. Así, con
- * muchas peticiones a la vez, como mucho una por valor del contador llega a
- * comparar.
- */
-export async function reserveUserAttempt(
-  userId: string,
-  now: Date,
-): Promise<UserReservation> {
-  const row = await db.users.findUnique({
-    where: { id_user: userId },
-    select: { failed_login_count: true, locked_until: true },
-  });
-  if (!row) return { ok: false, lockedUntil: null };
-  if (isLocked(row.locked_until, now)) {
-    return { ok: false, lockedUntil: row.locked_until };
-  }
-
-  const { failedCount, lockedUntil } = getReservedFailure(
-    row.failed_login_count,
-    now,
-  );
-  const { count } = await db.users.updateMany({
-    where: {
-      id_user: userId,
-      failed_login_count: row.failed_login_count,
-      OR: notLockedAt(now),
-    },
-    data: {
-      failed_login_count: failedCount,
-      ...(lockedUntil ? { locked_until: lockedUntil } : {}),
-    },
-  });
-  if (count === 1) {
-    return {
-      ok: true,
-      count: failedCount,
-      previousLockedUntil: row.locked_until,
-    };
-  }
-
-  // Otra petición se adelantó: bloqueada o no, esta no compara.
-  const current = await db.users.findUnique({
-    where: { id_user: userId },
-    select: { locked_until: true },
-  });
-  const locked = current?.locked_until ?? null;
-  return { ok: false, lockedUntil: isLocked(locked, now) ? locked : null };
-}
-
-/**
- * Deshace la reserva de una contraseña correcta que lleva al paso 3 o a
- * `/login/setup`: vuelve al contador y al bloqueo de antes, solo si nadie
- * cambió el contador desde la reserva.
- */
-export async function undoUserReservation(
-  userId: string,
-  reservation: { count: number; previousLockedUntil: Date | null },
-): Promise<void> {
-  await db.users.updateMany({
-    where: { id_user: userId, failed_login_count: reservation.count },
-    data: {
-      failed_login_count: Math.max(0, reservation.count - 1),
-      locked_until: reservation.previousLockedUntil,
-    },
-  });
 }
 
 /** `P2002`: dos peticiones crearon la misma clave a la vez. */
@@ -130,79 +38,6 @@ function isUniqueViolation(error: unknown) {
     error.code === "P2002"
   );
 }
-
-/**
- * La reserva de `reserveUserAttempt` para un correo sin cuenta, sobre la fila
- * `email:<hmac>` de `login_rate_limit` (la crea si no existe), con el mismo
- * contador y la misma espera que una cuenta real.
- */
-export async function reserveUnknownEmailAttempt(
-  emailHash: string,
-  now: Date,
-): Promise<UserReservation> {
-  const key = `email:${emailHash}`;
-  const row = await db.login_rate_limit.findUnique({
-    where: { key },
-    select: { failed_login_count: true, locked_until: true },
-  });
-
-  if (!row) {
-    const { failedCount, lockedUntil } = getReservedFailure(0, now);
-    try {
-      await db.login_rate_limit.create({
-        data: {
-          key,
-          failed_login_count: failedCount,
-          locked_until: lockedUntil ?? null,
-          updated_at: now,
-        },
-        select: { id_rate_limit: true },
-      });
-      return { ok: true, count: failedCount, previousLockedUntil: null };
-    } catch (error) {
-      // Otra petición creó la fila a la vez: se adelantó.
-      if (isUniqueViolation(error)) return { ok: false, lockedUntil: null };
-      throw error;
-    }
-  }
-
-  if (isLocked(row.locked_until, now)) {
-    return { ok: false, lockedUntil: row.locked_until };
-  }
-
-  const { failedCount, lockedUntil } = getReservedFailure(
-    row.failed_login_count,
-    now,
-  );
-  const { count } = await db.login_rate_limit.updateMany({
-    where: {
-      key,
-      failed_login_count: row.failed_login_count,
-      OR: notLockedAt(now),
-    },
-    data: {
-      failed_login_count: failedCount,
-      updated_at: now,
-      ...(lockedUntil ? { locked_until: lockedUntil } : {}),
-    },
-  });
-  if (count === 1) {
-    return {
-      ok: true,
-      count: failedCount,
-      previousLockedUntil: row.locked_until,
-    };
-  }
-
-  const current = await db.login_rate_limit.findUnique({
-    where: { key },
-    select: { locked_until: true },
-  });
-  const locked = current?.locked_until ?? null;
-  return { ok: false, lockedUntil: isLocked(locked, now) ? locked : null };
-}
-
-// ── Reserva por par cuenta + IP y tope global ─────────
 
 /** De quién es el intento: una cuenta o un correo sin cuenta. */
 export type AttemptSubject =
@@ -684,28 +519,16 @@ export function ipLimitError(windowEnd: Date, now: Date): LoginActionFailure {
 }
 
 /**
- * El bloqueo que dejó puesto una reserva, si el fallo reservado lo tocaba
- * (el quinto y los siguientes); si no, `null`. Tras un fallo, la acción
- * responde `lockedError` con él en vez de su error normal.
- */
-export function getReservedLock(count: number, now: Date): Date | null {
-  const minutes = getLockMinutes(count);
-  return minutes > 0 ? new Date(now.getTime() + minutes * MINUTE_MS) : null;
-}
-
-/**
  * Al acertar: el contador global de la cuenta vuelve a 0, se quita su bloqueo
  * y se borra la fila del par de esa cuenta con esa IP. Las filas de par de
  * otras IP se quedan: un acierto de la víctima no desbloquea al atacante.
- * Sin `ip`, solo reinicia el global.
  */
-export async function resetFailures(userId: string, ip?: string | null) {
+export async function resetFailures(userId: string, ip: string | null) {
   await db.users.update({
     where: { id_user: userId },
     data: { failed_login_count: 0, locked_until: null },
     select: { id_user: true },
   });
-  if (ip === undefined) return;
   const { key } = getPairCounter({ kind: "user", userId }, ip);
   await db.login_rate_limit.deleteMany({ where: { key } });
 }

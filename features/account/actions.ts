@@ -16,7 +16,7 @@ import type {
   StartTwoFactorChangeResult,
 } from "@/features/account/types/account";
 import { getChangePasswordErrors } from "@/features/account/utils";
-import { requireActionSession } from "@/features/auth/session";
+import { getRequestIp, requireActionSession } from "@/features/auth/session";
 import {
   decryptTotpSecret,
   encryptTotpSecret,
@@ -29,9 +29,8 @@ import {
 import { getCodeFormatError, WRONG_CODE_ERRORS } from "@/features/auth/utils";
 import {
   acceptTotpCode,
-  getReservedLock,
   lockedError,
-  reserveUserAttempt,
+  reserveAttempt,
   resetFailures,
   spendBackupCode,
 } from "@/features/auth/verification";
@@ -81,12 +80,22 @@ function rejectedAttempt(lockedUntil: Date | null, now: Date) {
   };
 }
 
-/** El bloqueo que dejó el fallo reservado, o `null` si no tocaba. */
-function reservedLockError(count: number, now: Date) {
-  const lockedUntil = getReservedLock(count, now);
+/**
+ * El bloqueo que dejó puesto la reserva (del par cuenta + IP o el global), o
+ * `null` si no tocaba.
+ */
+function reservedLockError(lockedUntil: Date | null, now: Date) {
   return lockedUntil
     ? { ok: false as const, formError: lockedText(lockedUntil, now) }
     : null;
+}
+
+/**
+ * Reserva el intento del usuario de la sesión desde su IP, con el mismo
+ * contador que el login.
+ */
+function reserveOwnAttempt(userId: string, ip: string | null, now: Date) {
+  return reserveAttempt({ kind: "user", userId }, ip, now);
 }
 
 // ── Contraseña ────────────────────────────────────────────────────────────
@@ -132,13 +141,14 @@ export async function changePassword(
     if (!user) return { ok: false, formError: SAVE_ERROR };
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const ip = await getRequestIp();
     const now = new Date();
-    const reservation = await reserveUserAttempt(session.userId, now);
+    const reservation = await reserveOwnAttempt(session.userId, ip, now);
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     if (!(await verifyPassword(currentPassword, user.password))) {
       return (
-        reservedLockError(reservation.count, now) ?? {
+        reservedLockError(reservation.lockedUntil, now) ?? {
           ok: false,
           fieldErrors: {
             currentPassword: "La contraseña actual no es correcta.",
@@ -147,7 +157,7 @@ export async function changePassword(
       );
     }
     // La actual es correcta: el contador vuelve a 0 antes de mirar la nueva.
-    await resetFailures(session.userId);
+    await resetFailures(session.userId, ip);
     if (await verifyPassword(newPassword, user.password)) {
       return {
         ok: false,
@@ -233,8 +243,9 @@ export async function startTwoFactorChange(
     }
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const ip = await getRequestIp();
     const now = new Date();
-    const reservation = await reserveUserAttempt(session.userId, now);
+    const reservation = await reserveOwnAttempt(session.userId, ip, now);
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const valid =
@@ -243,7 +254,7 @@ export async function startTwoFactorChange(
         : await spendBackupCode(session.userId, code, now);
     if (!valid) {
       return (
-        reservedLockError(reservation.count, now) ?? {
+        reservedLockError(reservation.lockedUntil, now) ?? {
           ok: false,
           fieldErrors: { code: WRONG_CODE_ERRORS[mode] },
         }
@@ -272,7 +283,7 @@ export async function startTwoFactorChange(
       if (!storedPending) return { ok: false, formError: TWO_FACTOR_GONE };
     }
 
-    await resetFailures(session.userId);
+    await resetFailures(session.userId, ip);
     const secret = decryptTotpSecret(storedPending);
     const qrDataUrl = await getTotpQrDataUrl(
       buildOtpauthUri(secret, user.email),
@@ -317,8 +328,9 @@ export async function confirmTwoFactorChange(
     if (!storedPending) return { ok: false, formError: CHANGE_GONE };
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    const ip = await getRequestIp();
     const now = new Date();
-    const reservation = await reserveUserAttempt(session.userId, now);
+    const reservation = await reserveOwnAttempt(session.userId, ip, now);
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const step = findTotpStep(
@@ -328,7 +340,7 @@ export async function confirmTwoFactorChange(
     );
     if (step === null) {
       return (
-        reservedLockError(reservation.count, now) ?? {
+        reservedLockError(reservation.lockedUntil, now) ?? {
           ok: false,
           fieldErrors: { code: WRONG_CODE_ERRORS.totp },
         }
@@ -368,7 +380,7 @@ export async function confirmTwoFactorChange(
     });
     if (closedSessions === null) return { ok: false, formError: CHANGE_GONE };
 
-    await resetFailures(session.userId);
+    await resetFailures(session.userId, ip);
     revalidateAccount();
     const sessions = await listUserSessions(session.userId);
     return { ok: true, backupCodes, closedSessions, sessions };
