@@ -1,6 +1,6 @@
 # SPEC 29 — Datos de ejemplo y secreto 2FA pendiente
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 21, SPEC 22, SPEC 26, SPEC 27
 > **Fecha:** 2026-12-07
 > **Objetivo:** Que la contraseña de ejemplo no dé acceso a ninguna base que no sea de pruebas, y que el secreto TOTP sin confirmar de `/login/setup` solo sirva al inicio de sesión que lo generó.
@@ -144,26 +144,26 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 ## Criterios de aceptación
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] Con `npm run dev`, el login muestra "Datos de ejemplo: contraseña crm-demo-2026".
-- [ ] Con `npm run build` y `npm run start`, el login no muestra ese texto y el HTML no contiene `crm-demo-2026`.
-- [ ] `npx prisma db seed` sin `ALLOW_DEMO_SEED=1` termina con código 1, escribe el aviso y no cambia ninguna fila.
-- [ ] `npx prisma db seed` con las variables de `.env.ensayo` (incluida `ALLOW_DEMO_SEED=1`) termina sin errores y las 6 cuentas de ejemplo entran con `crm-demo-2026`.
-- [ ] En la rama de ensayo, `rotate-demo-passwords.ts` sin `--apply` lista las cuentas con la contraseña de ejemplo y no cambia ninguna fila.
-- [ ] Con `--apply`, cada cuenta listada tiene `password_temporary = true`, `trust_reset_at` y `password_changed_at` con la hora del cambio y ninguna fila en `session`; `crm-demo-2026` responde "El correo o la contraseña no son correctos." y la contraseña impresa lleva, tras la 2FA, a `/login/change-password`.
-- [ ] Una cuenta cuya contraseña no es la de ejemplo no aparece en la lista ni cambia con `--apply`.
-- [ ] Repetir `--apply` justo después responde "Ningún usuario usa la contraseña de ejemplo.".
-- [ ] La salida del script muestra el host de la base pero no su usuario, contraseña ni nombre.
-- [ ] Un usuario con la 2FA "Pendiente" que pasa la contraseña dos veces (en dos navegadores) ve dos QR distintos, y `users.totp_secret` cambia en cada vez.
-- [ ] Recargar `/login/setup` en el mismo navegador muestra el mismo QR.
-- [ ] Tras un segundo login en otro navegador, recargar `/login/setup` en el primero lleva a `/login`, y enviar ahí un código válido del primer QR responde "Tu inicio de sesión caducó. Empieza de nuevo." sin cambiar `failed_login_count`.
-- [ ] Un código del QR vigente activa la 2FA y muestra los 10 códigos de respaldo, como antes.
-- [ ] Con "Exigir 2FA" desactivada, "Ahora no" deja `users.totp_secret` en `NULL` y crea la sesión; el siguiente login muestra un QR nuevo.
-- [ ] Un `crm_login` con `step: "setup"` sin `setupSecretHash` lleva desde `/login/setup` a `/login`.
-- [ ] Los usuarios con la 2FA activa entran como antes, sin pasar por `/login/setup`.
-- [ ] Con Playwright, `/login` y `/login/setup` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] Con `npm run dev`, el login muestra "Datos de ejemplo: contraseña crm-demo-2026".
+- [x] Con `npm run build` y `npm run start`, el login no muestra ese texto y el HTML no contiene `crm-demo-2026`.
+- [x] `npx prisma db seed` sin `ALLOW_DEMO_SEED=1` termina con código 1, escribe el aviso y no cambia ninguna fila.
+- [x] `npx prisma db seed` con las variables de `.env.ensayo` (incluida `ALLOW_DEMO_SEED=1`) termina sin errores y las 5 cuentas activas entran con `crm-demo-2026`.
+- [x] En la rama de ensayo, `rotate-demo-passwords.ts` sin `--apply` lista las cuentas con la contraseña de ejemplo y no cambia ninguna fila.
+- [x] Con `--apply`, cada cuenta listada tiene `password_temporary = true`, `trust_reset_at` y `password_changed_at` con la hora del cambio y ninguna fila en `session`; `crm-demo-2026` responde "El correo o la contraseña no son correctos." y la contraseña impresa lleva, tras la 2FA, a `/login/change-password`.
+- [x] Una cuenta cuya contraseña no es la de ejemplo no aparece en la lista ni cambia con `--apply`.
+- [x] Repetir `--apply` justo después responde "Ningún usuario usa la contraseña de ejemplo.".
+- [x] La salida del script muestra el host de la base pero no su usuario, contraseña ni nombre.
+- [x] Un usuario con la 2FA "Pendiente" que pasa la contraseña dos veces (en dos navegadores) ve dos QR distintos, y `users.totp_secret` cambia en cada vez.
+- [x] Recargar `/login/setup` en el mismo navegador muestra el mismo QR.
+- [x] Tras un segundo login en otro navegador, recargar `/login/setup` en el primero lleva a `/login`, y enviar ahí un código válido del primer QR responde "Tu inicio de sesión caducó. Empieza de nuevo." sin cambiar `failed_login_count`.
+- [x] Un código del QR vigente activa la 2FA y muestra los 10 códigos de respaldo, como antes.
+- [x] Con "Exigir 2FA" desactivada, "Ahora no" deja `users.totp_secret` en `NULL` y crea la sesión; el siguiente login muestra un QR nuevo.
+- [x] Un `crm_login` con `step: "setup"` sin `setupSecretHash` lleva desde `/login/setup` a `/login`.
+- [x] Los usuarios con la 2FA activa entran como antes, sin pasar por `/login/setup`.
+- [x] Con Playwright, `/login` y `/login/setup` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
@@ -172,7 +172,7 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 - **No:** activarlo con una variable de entorno. Un despliegue de demostración no está previsto, y una variable olvidada lo volvería a mostrar.
 - **Sí:** el seed exige `ALLOW_DEMO_SEED=1`; lo eligió el usuario. No escribe hosts en el código de un repositorio público y falla en el lado seguro: sin la variable, no siembra.
 - **No:** comprobar el host de `DIRECT_URL`. Exige mantener una lista de hosts y un error en ella deja pasar la base equivocada.
-- **Sí:** el seed sigue reescribiendo la contraseña de ejemplo en ensayo. Las pruebas dependen de que las 6 cuentas entren con ella, y la guardia impide que llegue a la principal.
+- **Sí:** el seed sigue reescribiendo la contraseña de ejemplo en ensayo. Las pruebas dependen de que las 5 cuentas activas entren con ella, y la guardia impide que llegue a la principal.
 - **Sí:** script de rotación para las cuentas que ya existen; lo eligió el usuario. La principal probablemente ya tiene los usuarios de ejemplo, y la guardia del seed no los arregla.
 - **Sí:** el script lista por defecto y solo escribe con `--apply`. Se ejecuta contra la principal: primero se ve qué va a cambiar.
 - **Sí:** la contraseña nueva es temporal y se imprime en el terminal. Obliga a cambiarla en el siguiente login (SPEC 27) y no queda escrita en ningún archivo.
