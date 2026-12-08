@@ -3,6 +3,10 @@
 // `ticket_activity`, `services`, `service_charge` y `service_activity` con los
 // datos de ejemplo, y restablece la fila única de `settings`. Se ejecuta con
 // `npx prisma db seed` y se puede repetir: hace upsert por UUID.
+//
+// Solo se ejecuta con `ALLOW_DEMO_SEED=1`, que solo se define en `.env.ensayo`:
+// reescribe la contraseña de ejemplo de las cuentas de ejemplo, así que nunca
+// debe llegar a la base principal.
 import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -444,6 +448,13 @@ async function main() {
   } finally {
     await db.$disconnect();
   }
+}
+
+if (process.env["ALLOW_DEMO_SEED"] !== "1") {
+  console.error(
+    "[seed] Falta ALLOW_DEMO_SEED=1. El seed solo se ejecuta en bases de prueba (.env.ensayo).",
+  );
+  process.exit(1);
 }
 
 main().catch((error: unknown) => {
