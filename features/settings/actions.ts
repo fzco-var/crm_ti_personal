@@ -17,8 +17,8 @@ import type {
 } from "@/features/settings/types/settings";
 import { db } from "@/lib/db";
 
-// Endpoint POST público: hasta el spec de autenticación no comprueba la
-// sesión, así que solo se usa en local y en preview.
+// Cada acción empieza con requireActionSession() y hasPermission(...), fuera
+// de cualquier try: las peticiones con Next-Action atraviesan el proxy.
 
 /** Registra el error sin los valores del formulario ni la consulta. */
 function logError(action: string, error: unknown) {

@@ -34,8 +34,8 @@ import { getSessionUser, requireActionSession } from "@/features/auth/session";
 import { getChangedGroups, getUpdateText } from "@/features/clients/utils";
 import { db } from "@/lib/db";
 
-// Endpoints POST públicos: hasta el spec de autenticación no comprueban la
-// sesión, así que solo se usan en local y en preview.
+// Cada acción empieza con requireActionSession() y hasPermission(...), fuera
+// de cualquier try: las peticiones con Next-Action atraviesan el proxy.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
 const CLIENT_GONE = "Este contacto ya no existe.";
