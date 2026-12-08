@@ -7,6 +7,9 @@ export interface PendingLogin {
   step: "password" | "code" | "setup" | "change";
   next: string; // ruta interna a la que volver; "/dashboard" por defecto
   expiresAt: string; // ISO 8601; ahora + 10 min
+  // Solo con step "setup": SHA-256 en hexadecimal del totp_secret cifrado
+  // que generó este login. Ata el QR de /login/setup a esta cookie.
+  setupSecretHash?: string;
 }
 
 // userId → fecha ISO de vencimiento.

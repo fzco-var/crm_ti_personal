@@ -9,6 +9,7 @@ import {
   getPendingLoginUser,
   getPendingTotpSecret,
   getSession,
+  isPendingSetupSecret,
 } from "@/features/auth/session";
 import {
   decryptTotpSecret,
@@ -33,7 +34,9 @@ export default function LoginSetupPage() {
 /**
  * Exige `crm_login` con `step: "setup"`: con `"password"` vuelve a
  * `/login/password`, con `"code"` va a `/login/verify`, con `"change"` pinta
- * los códigos recién confirmados y sin progreso, a `/login`. Descifra el secreto guardado por `submitPassword` y arma el QR.
+ * los códigos recién confirmados y sin progreso, a `/login`. Descifra el
+ * secreto guardado por `submitPassword` y arma el QR, solo si es el de este
+ * `crm_login` (`setupSecretHash`); si no, a `/login`.
  */
 async function SetupData() {
   await connection();
@@ -70,6 +73,8 @@ async function SetupData() {
   // La restablecieron entre pasos o ya está activa: empezar de nuevo.
   const storedSecret = await getPendingTotpSecret(user.id);
   if (!storedSecret) redirect("/login");
+  // Un login posterior generó otro secreto: este crm_login ya no vale.
+  if (!isPendingSetupSecret(pending, storedSecret)) redirect("/login");
 
   // Sin la clave (o con otra), el paso 2 muestra el error genérico al enviar.
   if (!isTotpKeyConfigured()) {

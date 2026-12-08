@@ -46,8 +46,9 @@ export function LoginFrame({ children }: { children: ReactNode }) {
 
 /**
  * Hora y saludo, la tarjeta con el progreso y el formulario, y la nota de
- * ejemplo. Muestra "Cargando inicio de sesión…" hasta conocer la hora y
- * mientras `loading` sea verdadero.
+ * ejemplo (solo en desarrollo: fuera de él no se pinta ni el `<p>`). Muestra
+ * "Cargando inicio de sesión…" hasta conocer la hora y mientras `loading` sea
+ * verdadero.
  */
 export function LoginCard({
   step,
@@ -94,7 +95,9 @@ export function LoginCard({
           <LoginSteps current={step} />
           {children}
         </form>
-        <p className="text-center text-xs text-ink-muted">{DEMO_HINT}</p>
+        {process.env.NODE_ENV === "development" ? (
+          <p className="text-center text-xs text-ink-muted">{DEMO_HINT}</p>
+        ) : null}
       </div>
     </>
   );

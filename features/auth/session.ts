@@ -33,6 +33,8 @@ const MIN_SECRET_LENGTH = 32;
 const MAX_IP_LENGTH = 45;
 const MAX_USER_AGENT_LENGTH = 255;
 const DEFAULT_NEXT = "/dashboard";
+// crm_login.setupSecretHash: SHA-256 en hexadecimal (64 caracteres).
+const SETUP_SECRET_HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -351,10 +353,30 @@ export async function deleteUserSessions(
 
 // ── Progreso entre pasos (crm_login) ──────────────────────────────────────
 
+/** SHA-256 hex del secreto cifrado: lo que guarda crm_login.setupSecretHash. */
+export function hashSetupSecret(storedSecret: string): string {
+  return hashToken(storedSecret);
+}
+
+/** true si el secreto guardado es el de este crm_login (timingSafeEqual). */
+export function isPendingSetupSecret(
+  pending: PendingLogin,
+  storedSecret: string | null,
+): boolean {
+  if (pending.step !== "setup" || !pending.setupSecretHash || !storedSecret) {
+    return false;
+  }
+  const actual = Buffer.from(hashSetupSecret(storedSecret));
+  const expected = Buffer.from(pending.setupSecretHash);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 /**
  * El progreso de un valor de `crm_login`; inválido o vencido, `null`. Una
  * cookie sin `email` cuenta como ausente, y un
- * `userId` nulo solo vale con `step: "password"`.
+ * `userId` nulo solo vale con `step: "password"`. Con `step: "setup"` exige
+ * `setupSecretHash` (sin él, de antes del SPEC 29, cuenta como ausente); con
+ * los demás pasos lo ignora.
  */
 export function parsePendingLogin(
   raw: string | undefined,
@@ -373,6 +395,22 @@ export function parsePendingLogin(
     !isFutureIso(value.expiresAt, now)
   ) {
     return null;
+  }
+  if (value.step === "setup") {
+    if (
+      typeof value.setupSecretHash !== "string" ||
+      !SETUP_SECRET_HASH_PATTERN.test(value.setupSecretHash)
+    ) {
+      return null;
+    }
+    return {
+      userId: value.userId,
+      email: value.email,
+      step: value.step,
+      next: getSafeNext(value.next),
+      expiresAt: value.expiresAt,
+      setupSecretHash: value.setupSecretHash,
+    };
   }
   return {
     userId: value.userId,
@@ -455,7 +493,10 @@ export async function getPendingTotpSecret(
   return row.totp_secret;
 }
 
-/** Escribe `crm_login` con vencimiento en 10 minutos desde ahora. */
+/**
+ * Escribe `crm_login` con vencimiento en 10 minutos desde ahora.
+ * `setupSecretHash` solo se escribe con `step: "setup"`.
+ */
 export async function writePendingLogin(
   value: Omit<PendingLogin, "expiresAt">,
 ): Promise<PendingLogin> {
@@ -466,6 +507,9 @@ export async function writePendingLogin(
     step: value.step,
     next: getSafeNext(value.next),
     expiresAt: expiresAt.toISOString(),
+    ...(value.step === "setup" && value.setupSecretHash
+      ? { setupSecretHash: value.setupSecretHash }
+      : {}),
   };
   (await cookies()).set(LOGIN_COOKIE, sign(pending), {
     ...COOKIE_OPTIONS,
