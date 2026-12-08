@@ -2,16 +2,26 @@
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { hasPermission } from "@/features/auth/permissions";
+import {
+  getSessionPermissions,
+  hasPermission,
+} from "@/features/auth/permissions";
 import { requireActionSession } from "@/features/auth/session";
+import { includesAll } from "@/features/auth/utils";
+import { ALL_PERMISSIONS } from "@/features/roles/utils";
 import { SETTINGS_ID } from "@/features/settings/constants";
-import { SETTINGS_SELECT, toStoredSettings } from "@/features/settings/queries";
+import {
+  readSettings,
+  SETTINGS_SELECT,
+  toStoredSettings,
+} from "@/features/settings/queries";
 import {
   getSettingsFieldErrors,
   hasInvalidSettings,
   settingsSchema,
 } from "@/features/settings/schemas";
 import type {
+  SecurityPolicy,
   SettingsActionResult,
   StoredSettings,
 } from "@/features/settings/types/settings";
@@ -32,8 +42,25 @@ function logError(action: string, error: unknown) {
 }
 
 /**
- * Guarda Regional y Seguridad en la fila única. No compara con lo guardado:
- * si dos pestañas guardan, gana la última.
+ * `true` si alguna política de Seguridad difiere de lo guardado. Lo guardado
+ * trae el largo mínimo como texto y lo validado, como número.
+ */
+function changesSecurity(
+  saved: StoredSettings["security"],
+  sent: SecurityPolicy,
+) {
+  return (
+    saved.requireTwoFactor !== sent.requireTwoFactor ||
+    Number(saved.minPasswordLength) !== sent.minPasswordLength ||
+    saved.idleTimeoutMinutes !== sent.idleTimeoutMinutes
+  );
+}
+
+/**
+ * Guarda Regional y Seguridad en la fila única. Regional pide
+ * `usuarios.editar`; cambiar Seguridad pide además los 30 permisos,
+ * comparando con lo guardado, porque "Guardar cambios" envía todo. No
+ * comprueba concurrencia: si dos pestañas guardan, gana la última.
  */
 export async function updateSettings(
   input: StoredSettings,
@@ -49,6 +76,22 @@ export async function updateSettings(
     return { ok: false, fieldErrors: getSettingsFieldErrors(parsed) };
   }
   const { regional, security } = parsed.data;
+
+  let saved: StoredSettings;
+  try {
+    saved = await readSettings();
+  } catch (error) {
+    logError("updateSettings", error);
+    return { ok: false, formError: "server" };
+  }
+  // Quien no tiene todos los permisos no relaja la política de quien sí.
+  if (
+    changesSecurity(saved.security, security) &&
+    !includesAll(await getSessionPermissions(), ALL_PERMISSIONS)
+  ) {
+    return { ok: false, formError: "forbidden" };
+  }
+
   const data = {
     time_zone: regional.timeZone,
     date_format: regional.dateFormat,
