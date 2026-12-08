@@ -64,8 +64,13 @@ export function toStoredSettings(row: SettingsRow): StoredSettings {
   };
 }
 
-/** Sin fila, los valores por defecto. Sin comprobar la sesión. */
-async function readSettings(): Promise<StoredSettings> {
+/**
+ * Sin fila, los valores por defecto; los inválidos, sustituidos como en
+ * `getSettings`. Sin comprobar la sesión: la usan `getSecurityPolicy` y
+ * `updateSettings` (que ya la comprobó) para comparar Seguridad con lo
+ * guardado.
+ */
+export async function readSettings(): Promise<StoredSettings> {
   const row = await db.settings.findUnique({
     where: { id_settings: SETTINGS_ID },
     select: SETTINGS_SELECT,

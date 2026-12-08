@@ -1,6 +1,6 @@
 # SPEC 30 — Bloqueo por cuenta e IP, firmas con propósito y política de seguridad
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 25, SPEC 26, SPEC 27, SPEC 29
 > **Fecha:** 2026-12-08
 > **Objetivo:** Cerrar los hallazgos 3, 4, 7, 8 y 9 de la auditoría del 2026-12-07: que nadie pueda mantener bloqueada una cuenta ajena desde una sola IP, que solo un rol con los 30 permisos cambie Seguridad, que cada HMAC con `AUTH_SECRET` valga solo para su uso, que `login_rate_limit` se limpie sola y que no queden comentarios engañosos sobre la sesión.
@@ -232,45 +232,45 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 **General**
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] Ningún archivo de `features/` contiene "hasta el spec de autenticación".
-- [ ] `createHmac` con `AUTH_SECRET` solo aparece en la función interna de `features/auth/session.ts`.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] Ningún archivo de `features/` contiene "hasta el spec de autenticación".
+- [x] `createHmac` con `AUTH_SECRET` solo aparece en la función interna de `features/auth/session.ts`.
 
 **Bloqueo por cuenta e IP** (con Playwright, cada contexto con su cabecera `x-real-ip`, por ejemplo `203.0.113.1` y `203.0.113.2`)
 
-- [ ] Cinco contraseñas erróneas desde la IP A bloquean el par: la sexta, desde A, responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.".
-- [ ] Con el par de A bloqueado, la contraseña correcta desde la IP B entra (o pasa al paso 3) sin aviso de bloqueo.
-- [ ] Tras entrar desde B, `users.failed_login_count` es 0 y la fila `pair:` de A sigue con su bloqueo.
-- [ ] Con `users.failed_login_count = 49` (puesto a mano en ensayo), una contraseña errónea desde una IP nueva deja `failed_login_count = 0` y `locked_until` a 15 minutos, y la contraseña correcta desde otra IP responde "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.".
-- [ ] Una contraseña correcta que lleva al paso 3 deja `users.failed_login_count` y el contador de su fila `pair:` con los valores que tenían antes de enviarla.
-- [ ] Con 20 llamadas simultáneas a `submitPassword` con una contraseña errónea desde una misma IP sobre una cuenta con los contadores a 0, el contador del par queda como mucho en 5 y el par queda bloqueado.
-- [ ] Un correo sin cuenta se bloquea con los mismos mensajes y los mismos números que una cuenta real, en sus filas `pair:` y `email:`.
-- [ ] Tres contraseñas actuales erróneas en `/account` suman 3 al par de esa IP y al contador global; la correcta los pone a 0 (borra la fila del par) sin cerrar la sesión.
-- [ ] Con el par bloqueado, "Ahora no" de `/login/setup` (sin "Exigir 2FA") responde el aviso de bloqueo sin crear la sesión.
-- [ ] Ninguna fila de `login_rate_limit` contiene un correo, un `id_user` ni una IP en claro, salvo las `ip:` de siempre.
+- [x] Cinco contraseñas erróneas desde la IP A bloquean el par: la sexta, desde A, responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.".
+- [x] Con el par de A bloqueado, la contraseña correcta desde la IP B entra (o pasa al paso 3) sin aviso de bloqueo.
+- [x] Tras entrar desde B, `users.failed_login_count` es 0 y la fila `pair:` de A sigue con su bloqueo.
+- [x] Con `users.failed_login_count = 49` (puesto a mano en ensayo), una contraseña errónea desde una IP nueva deja `failed_login_count = 0` y `locked_until` a 15 minutos, y la contraseña correcta desde otra IP responde "Demasiados intentos fallidos. Vuelve a intentarlo en 15 minutos.".
+- [x] Una contraseña correcta que lleva al paso 3 deja `users.failed_login_count` y el contador de su fila `pair:` con los valores que tenían antes de enviarla.
+- [x] Con 20 llamadas simultáneas a `submitPassword` con una contraseña errónea desde una misma IP sobre una cuenta con los contadores a 0, el contador del par queda como mucho en 5 y el par queda bloqueado.
+- [x] Un correo sin cuenta se bloquea con los mismos mensajes y los mismos números que una cuenta real, en sus filas `pair:` y `email:`.
+- [x] Tres contraseñas actuales erróneas en `/account` suman 3 al par de esa IP y al contador global; la correcta los pone a 0 (borra la fila del par) sin cerrar la sesión.
+- [x] Con el par bloqueado, "Ahora no" de `/login/setup` (sin "Exigir 2FA") responde el aviso de bloqueo sin crear la sesión.
+- [x] Ninguna fila de `login_rate_limit` contiene un correo, un `id_user` ni una IP en claro, salvo las `ip:` de siempre.
 
 **Firmas**
 
-- [ ] Un `crm_trusted` creado antes de este cambio deja de valer: el siguiente login pide el código.
-- [ ] Copiar el valor de `crm_login` en `crm_trusted` (y al revés) hace que cuente como ausente.
-- [ ] "Recordar este dispositivo" sigue saltándose el código en el siguiente login.
+- [x] Un `crm_trusted` creado antes de este cambio deja de valer: el siguiente login pide el código.
+- [x] Copiar el valor de `crm_login` en `crm_trusted` (y al revés) hace que cuente como ausente.
+- [x] "Recordar este dispositivo" sigue saltándose el código en el siguiente login.
 
 **Limpieza**
 
-- [ ] Una fila de `login_rate_limit` con `updated_at` de hace 8 días y sin bloqueo desaparece tras la siguiente llamada a `startLogin` (en un proceso que no haya limpiado en los últimos 10 minutos).
-- [ ] Una fila con `updated_at` de hace 8 días y `locked_until` futuro no se borra.
-- [ ] `createSession` ya no borra filas de `login_rate_limit`.
+- [x] Una fila de `login_rate_limit` con `updated_at` de hace 8 días y sin bloqueo desaparece tras la siguiente llamada a `startLogin` (en un proceso que no haya limpiado en los últimos 10 minutos).
+- [x] Una fila con `updated_at` de hace 8 días y `locked_until` futuro no se borra.
+- [x] `createSession` ya no borra filas de `login_rate_limit`.
 
 **Política de Seguridad** (con un rol de prueba que tenga `usuarios.ver` y `usuarios.editar` pero no los 30)
 
-- [ ] En `/settings`, Regional se puede editar y Seguridad está deshabilitada con "Solo un rol con todos los permisos puede cambiar Seguridad.".
-- [ ] Cambiar solo Regional guarda y muestra "Ajustes guardados.".
-- [ ] Una llamada a `updateSettings` que cambia Seguridad (desde DevTools o Playwright) responde "No tienes permiso para hacer esto." y no cambia la fila.
-- [ ] Un usuario con el rol Administrador cambia Seguridad como antes.
-- [ ] Sin `usuarios.editar`, `/settings` muestra solo "Solo lectura: tu rol no permite editar.", sin el aviso de Seguridad.
-- [ ] Con Playwright, `/settings` no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] En `/settings`, Regional se puede editar y Seguridad está deshabilitada con "Solo un rol con todos los permisos puede cambiar Seguridad.".
+- [x] Cambiar solo Regional guarda y muestra "Ajustes guardados.".
+- [x] Una llamada a `updateSettings` que cambia Seguridad (desde DevTools o Playwright) responde "No tienes permiso para hacer esto." y no cambia la fila.
+- [x] Un usuario con el rol Administrador cambia Seguridad como antes.
+- [x] Sin `usuarios.editar`, `/settings` muestra solo "Solo lectura: tu rol no permite editar.", sin el aviso de Seguridad.
+- [x] Con Playwright, `/settings` no tiene errores en consola ni desborda en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 

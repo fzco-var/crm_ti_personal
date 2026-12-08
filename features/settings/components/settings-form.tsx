@@ -5,7 +5,11 @@ import { useLayoutEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { CheckIcon } from "@/components/icons";
 import { useToday } from "@/components/use-today";
-import { FORBIDDEN_ERROR, READ_ONLY_TEXT } from "@/features/auth/constants";
+import {
+  FORBIDDEN_ERROR,
+  READ_ONLY_TEXT,
+  SECURITY_ADMIN_TEXT,
+} from "@/features/auth/constants";
 import { can } from "@/features/auth/utils";
 import type { PermissionKey } from "@/features/roles/types/role";
 import { updateSettings } from "@/features/settings/actions";
@@ -47,15 +51,18 @@ type FailedResult = Extract<SettingsActionResult, { ok: false }>;
  * "Hoy" y la apariencia guardada solo se conocen en el navegador.
  * `initialSettings` es lo guardado en la base: Regional y Seguridad, o `null`
  * sin `usuarios.ver` (solo hay Apariencia). Sin `usuarios.editar`, Regional
- * y Seguridad son de solo lectura.
+ * y Seguridad son de solo lectura; sin `canEditSecurity`, también Seguridad.
  */
 export function SettingsForm({
   initialSettings,
   permissions,
+  canEditSecurity,
 }: {
   initialSettings: StoredSettings | null;
   /** Los permisos del usuario de la sesión. */
   permissions: PermissionKey[];
+  /** `true` si el rol tiene los 30 permisos: solo entonces cambia Seguridad. */
+  canEditSecurity: boolean;
 }) {
   const { bfcacheId } = useRouter();
   const today = useToday();
@@ -73,6 +80,7 @@ export function SettingsForm({
       today={today}
       initialSettings={initialSettings}
       canEdit={can(permissions, "usuarios.editar")}
+      canEditSecurity={canEditSecurity}
     />
   );
 }
@@ -81,10 +89,12 @@ function Form({
   today,
   initialSettings,
   canEdit,
+  canEditSecurity,
 }: {
   today: string;
   initialSettings: StoredSettings | null;
   canEdit: boolean;
+  canEditSecurity: boolean;
 }) {
   // Sin Regional ni Seguridad, sus valores no se muestran ni cambian: con
   // solo Apariencia, "Guardar cambios" no llama al servidor.
@@ -246,12 +256,23 @@ function Form({
             changes={changes}
             onChange={(regional) => change({ regional })}
           />
-          <SecuritySection
-            value={values.security}
-            changes={changes}
-            minPasswordLengthError={lengthError}
-            onChange={(security) => change({ security })}
-          />
+          {/* Seguridad: solo con los 30 permisos. Sin `usuarios.editar` basta
+              el aviso de solo lectura de arriba. */}
+          <fieldset
+            role="presentation"
+            disabled={!canEditSecurity}
+            className="flex min-w-0 flex-col gap-6"
+          >
+            {canEdit && !canEditSecurity && (
+              <Alert variant="neutral">{SECURITY_ADMIN_TEXT}</Alert>
+            )}
+            <SecuritySection
+              value={values.security}
+              changes={changes}
+              minPasswordLengthError={lengthError}
+              onChange={(security) => change({ security })}
+            />
+          </fieldset>
         </fieldset>
       )}
 

@@ -50,8 +50,8 @@ import { formatDate } from "@/features/tickets/utils";
 import { db } from "@/lib/db";
 import { normalizeText } from "@/lib/text";
 
-// Endpoints POST públicos: hasta el spec de autenticación no comprueban la
-// sesión, así que solo se usan en local y en preview.
+// Cada acción empieza con requireActionSession() y hasPermission(...), fuera
+// de cualquier try: las peticiones con Next-Action atraviesan el proxy.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
 const SERVICE_GONE = "Este servicio ya no existe.";

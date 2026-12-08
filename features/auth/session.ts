@@ -24,7 +24,7 @@ import type {
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
 
-// Sesión en el servidor (SPEC 21). No importa "server-only" porque lo importa
+// Sesión en el servidor. No importa "server-only" porque lo importa
 // proxy.ts; importa lib/db, que no puede llegar al navegador.
 
 const MINUTE_MS = 60_000;
@@ -71,41 +71,68 @@ export function isAuthSecretConfigured() {
   return getAuthSecret() !== null;
 }
 
-function hmac(payload: string, secret: string) {
-  return createHmac("sha256", secret).update(payload).digest("base64url");
-}
+/**
+ * Para qué vale cada HMAC con `AUTH_SECRET`: `login` (`crm_login`),
+ * `trusted` (`crm_trusted`), `email` (`hashLoginEmail`) y `pair`
+ * (`hashAttemptPair`). Una firma de un propósito no vale para otro.
+ */
+type HmacPurpose = "login" | "trusted" | "email" | "pair";
 
 /**
- * HMAC-SHA256 con `AUTH_SECRET` del correo normalizado (sin espacios al
- * inicio ni al final y en minúsculas), en hexadecimal: la clave
- * `email:<hmac>` de `login_rate_limit`. El correo nunca se guarda en claro.
- * Sin `AUTH_SECRET`, falla.
+ * HMAC-SHA256 con `AUTH_SECRET` de `${purpose}.${data}`. Es la única llamada a
+ * `createHmac` con `AUTH_SECRET` del proyecto. Sin `AUTH_SECRET`, falla.
  */
-export function hashLoginEmail(email: string): string {
+function authHmac(
+  purpose: HmacPurpose,
+  data: string,
+  encoding: "hex" | "base64url",
+): string {
   const secret = getAuthSecret();
   if (!secret) throw new Error("[auth] AUTH_SECRET no está definida");
   return createHmac("sha256", secret)
-    .update(email.trim().toLowerCase())
-    .digest("hex");
+    .update(`${purpose}.${data}`)
+    .digest(encoding);
+}
+
+/**
+ * HMAC del correo normalizado (sin espacios al inicio ni al final y en
+ * minúsculas), en hexadecimal: la clave `email:<hmac>` de `login_rate_limit`.
+ * El correo nunca se guarda en claro. Sin `AUTH_SECRET`, falla.
+ */
+export function hashLoginEmail(email: string): string {
+  return authHmac("email", email.trim().toLowerCase(), "hex");
+}
+
+/**
+ * HMAC de un par cuenta (o correo sin cuenta) + IP, en hexadecimal: la clave
+ * `pair:<hmac>` de `login_rate_limit`. `subjectKey` es `user:<id_user>` o
+ * `email:<hashLoginEmail(correo)>`; sin IP, `unknown`. Ni la cuenta ni la IP
+ * se guardan en claro. Sin `AUTH_SECRET`, falla.
+ */
+export function hashAttemptPair(subjectKey: string, ip: string | null): string {
+  return authHmac("pair", `${subjectKey}|${ip ?? "unknown"}`, "hex");
 }
 
 /** `base64url(JSON) + "." + HMAC-SHA256`. Sin `AUTH_SECRET`, falla. */
-function sign(value: unknown): string {
-  const secret = getAuthSecret();
-  if (!secret) throw new Error("[auth] AUTH_SECRET no está definida");
+function sign(purpose: "login" | "trusted", value: unknown): string {
   const payload = Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${payload}.${hmac(payload, secret)}`;
+  return `${payload}.${authHmac(purpose, payload, "base64url")}`;
 }
 
-/** El JSON firmado; una firma inválida, un JSON roto o sin secreto, `null`. */
-function unsign(raw: string | undefined): unknown {
-  const secret = getAuthSecret();
-  if (!raw || !secret) return null;
+/**
+ * El JSON firmado con ese propósito; una firma inválida (o de otro propósito),
+ * un JSON roto o sin secreto, `null`.
+ */
+function unsign(
+  purpose: "login" | "trusted",
+  raw: string | undefined,
+): unknown {
+  if (!raw || !getAuthSecret()) return null;
   const dot = raw.lastIndexOf(".");
   if (dot <= 0) return null;
   const payload = raw.slice(0, dot);
   const actual = Buffer.from(raw.slice(dot + 1));
-  const expected = Buffer.from(hmac(payload, secret));
+  const expected = Buffer.from(authHmac(purpose, payload, "base64url"));
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     return null;
   }
@@ -153,14 +180,10 @@ export type SessionValidation =
   | { ok: true; session: ServerSession }
   | { ok: false; reason: "missing" | "expired" | "idle" | "inactive" };
 
-// Las filas de `login_rate_limit` sin uso durante este plazo y sin bloqueo
-// vigente se borran al crear una sesión.
-const RATE_LIMIT_RETENTION_DAYS = 7;
-
 /**
  * Crea la sesión del usuario: inserta la fila con IP y user agent, escribe
- * `last_access_at`, borra sus sesiones vencidas y las filas viejas de
- * `login_rate_limit`, y pone `crm_session`.
+ * `last_access_at`, borra sus sesiones vencidas y pone `crm_session`. Las
+ * filas viejas de `login_rate_limit` las borra `consumeIpAttempt`.
  */
 export async function createSession(userId: string): Promise<ServerSession> {
   const requestHeaders = await headers();
@@ -191,14 +214,6 @@ export async function createSession(userId: string): Promise<ServerSession> {
     }),
     db.session.deleteMany({
       where: { id_user: userId, expires_at: { lte: now } },
-    }),
-    db.login_rate_limit.deleteMany({
-      where: {
-        updated_at: {
-          lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_DAYS * DAY_MS),
-        },
-        OR: [{ locked_until: null }, { locked_until: { lte: now } }],
-      },
     }),
   ]);
 
@@ -375,14 +390,14 @@ export function isPendingSetupSecret(
  * El progreso de un valor de `crm_login`; inválido o vencido, `null`. Una
  * cookie sin `email` cuenta como ausente, y un
  * `userId` nulo solo vale con `step: "password"`. Con `step: "setup"` exige
- * `setupSecretHash` (sin él, de antes del SPEC 29, cuenta como ausente); con
+ * `setupSecretHash` (sin él, una cookie antigua, cuenta como ausente); con
  * los demás pasos lo ignora.
  */
 export function parsePendingLogin(
   raw: string | undefined,
   now: Date,
 ): PendingLogin | null {
-  const value = unsign(raw);
+  const value = unsign("login", raw);
   if (
     !isRecord(value) ||
     (typeof value.userId !== "string" && value.userId !== null) ||
@@ -511,7 +526,7 @@ export async function writePendingLogin(
       ? { setupSecretHash: value.setupSecretHash }
       : {}),
   };
-  (await cookies()).set(LOGIN_COOKIE, sign(pending), {
+  (await cookies()).set(LOGIN_COOKIE, sign("login", pending), {
     ...COOKIE_OPTIONS,
     expires: expiresAt,
   });
@@ -529,7 +544,7 @@ function parseTrustedDevices(
   raw: string | undefined,
   now: Date,
 ): TrustedDevices {
-  const value = unsign(raw);
+  const value = unsign("trusted", raw);
   if (!isRecord(value)) return {};
   const devices: TrustedDevices = {};
   for (const [userId, expiresAt] of Object.entries(value)) {
@@ -553,7 +568,7 @@ export async function trustDevice(userId: string) {
     now,
   );
   devices[userId] = expiresAt.toISOString();
-  cookieStore.set(TRUSTED_COOKIE, sign(devices), {
+  cookieStore.set(TRUSTED_COOKIE, sign("trusted", devices), {
     ...COOKIE_OPTIONS,
     expires: expiresAt,
   });

@@ -13,7 +13,7 @@ export const DEMO_PASSWORD = "crm-demo-2026";
 
 export const TRUST_DEVICE_DAYS = 30;
 
-// 2FA (SPEC 22): códigos de respaldo por usuario y emisor de la app
+// 2FA: códigos de respaldo por usuario y emisor de la app
 // autenticadora (lib/totp.ts lo repite, porque solo importa de node:crypto).
 export const BACKUP_CODE_COUNT = 10;
 export const TOTP_ISSUER = "CRM TI";
@@ -37,9 +37,19 @@ export const LOCK_MAX_MINUTES = 15;
 // Tope del contador de fallos, por debajo del máximo de un SmallInt.
 export const MAX_FAILED_COUNT = 1000;
 
+// Tope global por cuenta: el fallo número 50 seguido, desde cualquier IP,
+// bloquea 15 minutos y reinicia el contador.
+export const GLOBAL_MAX_FAILED_LOGINS = 50;
+export const GLOBAL_LOCK_MINUTES = 15;
+
 // Límite por IP de las acciones del login: peticiones por ventana fija.
 export const IP_LIMIT = 30;
 export const IP_WINDOW_MINUTES = 15;
+
+// Limpieza de login_rate_limit: filas sin cambios en 7 días y sin bloqueo
+// vigente, como mucho una vez cada 10 minutos por proceso.
+export const RATE_LIMIT_RETENTION_DAYS = 7;
+export const RATE_LIMIT_CLEANUP_INTERVAL_MS = 10 * 60_000;
 
 // Como mucho, una escritura de last_seen_at por minuto.
 export const SESSION_TOUCH_INTERVAL_MS = 60_000;
@@ -60,6 +70,9 @@ export const OWN_ROLE_ERROR = "No puedes cambiar tu propio rol.";
 
 // Aviso de las ediciones que el rol de la sesión no puede guardar.
 export const READ_ONLY_TEXT = "Solo lectura: tu rol no permite editar.";
+// Aviso de /settings para quien edita Regional pero no Seguridad.
+export const SECURITY_ADMIN_TEXT =
+  "Solo un rol con todos los permisos puede cambiar Seguridad.";
 // Avisos de `/users/[id]` y `/roles/[id]` cuando la regla contra la escalada
 // impide cambiar el registro.
 export const OUTRANKED_USER_TEXT =

@@ -41,7 +41,8 @@ export type SecurityPolicy = {
 };
 
 // "invalid": una entrada manipulada; "server": falló la base; "forbidden": el
-// rol de la sesión no tiene `usuarios.editar`.
+// rol de la sesión no tiene `usuarios.editar` o, si cambia Seguridad, no tiene
+// los 30 permisos.
 export type SettingsFormError = "invalid" | "server" | "forbidden";
 
 export type SettingsActionResult =

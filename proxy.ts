@@ -7,7 +7,7 @@ import {
   type SessionValidation,
 } from "@/features/auth/session";
 
-// Protección de rutas (SPEC 21). Sin sesión válida, toda ruta del CRM lleva a
+// Protección de rutas. Sin sesión válida, toda ruta del CRM lleva a
 // /login?next=<ruta>; con sesión, /login y sus pasos llevan a /dashboard. Valida
 // la sesión contra la base, pero no escribe last_seen_at: los prefetch no son
 // actividad. Las consultas y las acciones vuelven a comprobar la sesión.

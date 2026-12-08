@@ -47,24 +47,23 @@ import {
 } from "@/features/auth/utils";
 import {
   acceptTotpCode,
+  type AttemptSubject,
   consumeIpAttempt,
+  getAttemptLock,
   getDummyPasswordHash,
-  getReservedLock,
   ipLimitError,
-  isLocked,
   lockedError,
-  reserveUnknownEmailAttempt,
-  reserveUserAttempt,
+  reserveAttempt,
   resetFailures,
   spendBackupCode,
-  undoUserReservation,
+  undoReservation,
 } from "@/features/auth/verification";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
 import { hashPassword, needsRehash, verifyPassword } from "@/lib/password";
 import { findTotpStep, generateTotpSecret } from "@/lib/totp";
 
-// Acciones del login (SPEC 21 y SPEC 22). No llaman a requireActionSession,
+// Acciones del login. No llaman a requireActionSession,
 // porque se usan sin sesión, salvo touchSession.
 
 const MAX_EMAIL_LENGTH = 255;
@@ -110,15 +109,14 @@ function rejectedAttempt(
 }
 
 /**
- * Un fallo ya contado por la reserva: si la reserva dejó la cuenta
- * bloqueada, "Demasiados intentos…"; si no, el error de la acción.
+ * Un fallo ya contado por la reserva: con el bloqueo que dejó puesto (del par
+ * o el global), "Demasiados intentos…"; si no, el error de la acción.
  */
 function failedAttempt(
-  count: number,
+  lockedUntil: Date | null,
   now: Date,
   error: string,
 ): LoginActionFailure {
-  const lockedUntil = getReservedLock(count, now);
   return lockedUntil ? lockedError(lockedUntil, now) : { ok: false, error };
 }
 
@@ -127,9 +125,11 @@ function failedAttempt(
  * la ventana, devuelve "Demasiados intentos desde tu conexión…" y la acción
  * responde sin leer `crm_login` ni la cuenta; si no, `null`.
  */
-async function ipLimited(): Promise<LoginActionFailure | null> {
+async function ipLimited(
+  ip: string | null,
+): Promise<LoginActionFailure | null> {
   const now = new Date();
-  const windowEnd = await consumeIpAttempt(await getRequestIp(), now);
+  const windowEnd = await consumeIpAttempt(ip, now);
   return windowEnd ? ipLimitError(windowEnd, now) : null;
 }
 
@@ -206,7 +206,7 @@ export async function startLogin(input: {
   if (noSecret) return noSecret;
 
   try {
-    const limited = await ipLimited();
+    const limited = await ipLimited(await getRequestIp());
     if (limited) return limited;
 
     const user = await db.users.findFirst({
@@ -252,7 +252,8 @@ export async function submitPassword(input: {
 
   let next: string;
   try {
-    const limited = await ipLimited();
+    const ip = await getRequestIp();
+    const limited = await ipLimited(ip);
     if (limited) return limited;
 
     const pending = await readPendingLogin();
@@ -277,19 +278,26 @@ export async function submitPassword(input: {
     // Correo sin cuenta (o la cuenta ya no existe): mismo bloqueo, mismo
     // coste de scrypt y mismo error que una contraseña errónea.
     if (!user) {
-      const reservation = await reserveUnknownEmailAttempt(
-        hashLoginEmail(pending.email),
+      const reservation = await reserveAttempt(
+        { kind: "email", emailHash: hashLoginEmail(pending.email) },
+        ip,
         now,
       );
       if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
       if (password.length <= MAX_PASSWORD_LENGTH) {
         await verifyPassword(password, await getDummyPasswordHash());
       }
-      return failedAttempt(reservation.count, now, WRONG_CREDENTIALS_ERROR);
+      return failedAttempt(
+        reservation.lockedUntil,
+        now,
+        WRONG_CREDENTIALS_ERROR,
+      );
     }
 
-    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
-    const reservation = await reserveUserAttempt(user.id_user, now);
+    // El intento cuenta como fallo (en el par cuenta + IP y en el tope
+    // global) antes de comparar; bloqueada, no compara.
+    const subject: AttemptSubject = { kind: "user", userId: user.id_user };
+    const reservation = await reserveAttempt(subject, ip, now);
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada da
@@ -298,7 +306,11 @@ export async function submitPassword(input: {
       password.length <= MAX_PASSWORD_LENGTH &&
       (await verifyPassword(password, user.password));
     if (!matches || !user.active) {
-      return failedAttempt(reservation.count, now, WRONG_CREDENTIALS_ERROR);
+      return failedAttempt(
+        reservation.lockedUntil,
+        now,
+        WRONG_CREDENTIALS_ERROR,
+      );
     }
 
     if (needsRehash(user.password)) {
@@ -316,10 +328,10 @@ export async function submitPassword(input: {
       now,
     );
 
-    // Con "setup" o "code", el contador se conserva (se deshace la reserva):
-    // lo reinicia el código.
+    // Con "setup" o "code", los contadores del par y global se conservan (se
+    // deshace la reserva): los reinicia el código.
     if (step !== "session") {
-      await undoUserReservation(user.id_user, reservation);
+      await undoReservation(subject, ip, reservation);
     }
     let setupSecretHash: string | undefined;
     if (step === "setup") {
@@ -347,7 +359,7 @@ export async function submitPassword(input: {
       return { ok: true, step };
     }
 
-    await resetFailures(user.id_user);
+    await resetFailures(user.id_user, ip);
     // Dispositivo de confianza con la contraseña temporal: antes de la
     // sesión, el cambio obligatorio.
     if (user.password_temporary) {
@@ -388,7 +400,8 @@ export async function confirmTwoFactorSetup(input: {
   if (noSecret) return noSecret;
 
   try {
-    const limited = await ipLimited();
+    const ip = await getRequestIp();
+    const limited = await ipLimited(ip);
     if (limited) return limited;
 
     const pending = await readPendingLogin();
@@ -419,7 +432,11 @@ export async function confirmTwoFactorSetup(input: {
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
     const now = new Date();
-    const reservation = await reserveUserAttempt(user.id_user, now);
+    const reservation = await reserveAttempt(
+      { kind: "user", userId: user.id_user },
+      ip,
+      now,
+    );
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const step = findTotpStep(
@@ -428,7 +445,11 @@ export async function confirmTwoFactorSetup(input: {
       now.getTime(),
     );
     if (step === null) {
-      return failedAttempt(reservation.count, now, WRONG_CODE_ERRORS.totp);
+      return failedAttempt(
+        reservation.lockedUntil,
+        now,
+        WRONG_CODE_ERRORS.totp,
+      );
     }
 
     // La condición sobre two_factor_active y el secreto hace que, si dos
@@ -457,7 +478,7 @@ export async function confirmTwoFactorSetup(input: {
     });
     if (!confirmed) return LOGIN_EXPIRED;
 
-    await resetFailures(user.id_user);
+    await resetFailures(user.id_user, ip);
     // Con la contraseña temporal, sin sesión: "Entrar al CRM" lleva al cambio.
     if (user.password_temporary) {
       await requirePasswordChange(pending);
@@ -497,7 +518,6 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
       select: {
         id_user: true,
         active: true,
-        locked_until: true,
         password_temporary: true,
         totp_secret: true,
       },
@@ -507,11 +527,16 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
       await clearPendingLogin();
       return { ok: false, error: INACTIVE_ERROR };
     }
-    // Bloqueada por códigos erróneos en /login/setup, tampoco se omite.
+    // Bloqueada (el par cuenta + IP o el tope global) por códigos erróneos en
+    // /login/setup, tampoco se omite.
+    const ip = await getRequestIp();
     const now = new Date();
-    if (isLocked(user.locked_until, now)) {
-      return lockedError(user.locked_until, now);
-    }
+    const lockedUntil = await getAttemptLock(
+      { kind: "user", userId: user.id_user },
+      ip,
+      now,
+    );
+    if (lockedUntil) return lockedError(lockedUntil, now);
 
     // Borra el secreto sin confirmar de este login. Condicionado a que siga
     // siendo el de crm_login: si otro login lo reemplazó, no se toca.
@@ -529,7 +554,7 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
     });
     if (count === 0) return LOGIN_EXPIRED;
 
-    await resetFailures(user.id_user);
+    await resetFailures(user.id_user, ip);
     if (user.password_temporary) {
       await requirePasswordChange(pending);
       next = "/login/change-password";
@@ -571,7 +596,8 @@ export async function submitCode(input: {
 
   let next: string;
   try {
-    const limited = await ipLimited();
+    const ip = await getRequestIp();
+    const limited = await ipLimited(ip);
     if (limited) return limited;
 
     const pending = await readPendingLogin();
@@ -598,7 +624,11 @@ export async function submitCode(input: {
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
     const now = new Date();
-    const reservation = await reserveUserAttempt(user.id_user, now);
+    const reservation = await reserveAttempt(
+      { kind: "user", userId: user.id_user },
+      ip,
+      now,
+    );
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     const valid =
@@ -606,10 +636,14 @@ export async function submitCode(input: {
         ? await acceptTotpCode(user.id_user, user.totp_secret, code, now)
         : await spendBackupCode(user.id_user, code, now);
     if (!valid) {
-      return failedAttempt(reservation.count, now, WRONG_CODE_ERRORS[mode]);
+      return failedAttempt(
+        reservation.lockedUntil,
+        now,
+        WRONG_CODE_ERRORS[mode],
+      );
     }
 
-    await resetFailures(user.id_user);
+    await resetFailures(user.id_user, ip);
     if (input.trustDevice === true) await trustDevice(user.id_user);
     if (user.password_temporary) {
       await requirePasswordChange(pending);
@@ -651,7 +685,7 @@ export async function changeTemporaryPassword(input: {
 
   let next: string;
   try {
-    const limited = await ipLimited();
+    const limited = await ipLimited(await getRequestIp());
     if (limited) return limited;
 
     const pending = await readPendingLogin();

@@ -64,7 +64,7 @@ export function getCodeFormatError(mode: CodeMode, code: string) {
   return isTotpFormat(code) ? null : "El código tiene 6 dígitos.";
 }
 
-/** Los errores del SPEC 11 para un código con buen formato que no vale. */
+/** Los errores para un código con buen formato que no vale. */
 export const WRONG_CODE_ERRORS: Record<CodeMode, string> = {
   totp: "Código inválido o vencido. Espera el siguiente e inténtalo otra vez.",
   backup: "Código de respaldo inválido. Revisa que lo hayas copiado bien.",

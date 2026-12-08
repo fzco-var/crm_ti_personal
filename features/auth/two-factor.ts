@@ -9,7 +9,7 @@ import {
 import QRCode from "qrcode";
 import { BACKUP_CODE_COUNT } from "@/features/auth/constants";
 
-// Secreto TOTP cifrado y códigos de respaldo (SPEC 22). No importa lib/db:
+// Secreto TOTP cifrado y códigos de respaldo. No importa lib/db:
 // las acciones de features/auth/actions.ts leen y escriben la base.
 
 const KEY_BYTES = 32;
