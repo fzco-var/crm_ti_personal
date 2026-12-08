@@ -41,6 +41,11 @@ export const MAX_FAILED_COUNT = 1000;
 export const IP_LIMIT = 30;
 export const IP_WINDOW_MINUTES = 15;
 
+// Limpieza de login_rate_limit: filas sin cambios en 7 días y sin bloqueo
+// vigente, como mucho una vez cada 10 minutos por proceso.
+export const RATE_LIMIT_RETENTION_DAYS = 7;
+export const RATE_LIMIT_CLEANUP_INTERVAL_MS = 10 * 60_000;
+
 // Como mucho, una escritura de last_seen_at por minuto.
 export const SESSION_TOUCH_INTERVAL_MS = 60_000;
 

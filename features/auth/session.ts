@@ -180,14 +180,10 @@ export type SessionValidation =
   | { ok: true; session: ServerSession }
   | { ok: false; reason: "missing" | "expired" | "idle" | "inactive" };
 
-// Las filas de `login_rate_limit` sin uso durante este plazo y sin bloqueo
-// vigente se borran al crear una sesión.
-const RATE_LIMIT_RETENTION_DAYS = 7;
-
 /**
  * Crea la sesión del usuario: inserta la fila con IP y user agent, escribe
- * `last_access_at`, borra sus sesiones vencidas y las filas viejas de
- * `login_rate_limit`, y pone `crm_session`.
+ * `last_access_at`, borra sus sesiones vencidas y pone `crm_session`. Las
+ * filas viejas de `login_rate_limit` las borra `consumeIpAttempt`.
  */
 export async function createSession(userId: string): Promise<ServerSession> {
   const requestHeaders = await headers();
@@ -218,14 +214,6 @@ export async function createSession(userId: string): Promise<ServerSession> {
     }),
     db.session.deleteMany({
       where: { id_user: userId, expires_at: { lte: now } },
-    }),
-    db.login_rate_limit.deleteMany({
-      where: {
-        updated_at: {
-          lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_DAYS * DAY_MS),
-        },
-        OR: [{ locked_until: null }, { locked_until: { lte: now } }],
-      },
     }),
   ]);
 

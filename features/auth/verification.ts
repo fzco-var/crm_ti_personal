@@ -5,6 +5,8 @@ import {
   IP_LIMIT,
   IP_WINDOW_MINUTES,
   MAX_FAILED_COUNT,
+  RATE_LIMIT_CLEANUP_INTERVAL_MS,
+  RATE_LIMIT_RETENTION_DAYS,
 } from "@/features/auth/constants";
 import { decryptTotpSecret, hashBackupCode } from "@/features/auth/two-factor";
 import type { LoginActionFailure } from "@/features/auth/types/auth";
@@ -17,6 +19,7 @@ import { findTotpStep } from "@/lib/totp";
 // (`features/auth/actions.ts`) y `/account` (`features/account/actions.ts`).
 
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 
 // ── Reserva atómica del intento ─────────────────────────────────
 
@@ -235,20 +238,64 @@ async function consumeIpAttemptOnce(key: string, now: Date) {
 
 /**
  * Suma 1 a la IP (`"ip:<ip>"`, o `"ip:unknown"` sin IP), acierte o no la
- * acción. Devuelve `null` si se permite o, con más de IP_LIMIT peticiones en
- * la ventana, la hora en que acaba. Si dos peticiones crean la fila a la vez
- * (`P2002`), se reintenta una vez.
+ * acción, y luego limpia `login_rate_limit` (`cleanupRateLimits`). Devuelve
+ * `null` si se permite o, con más de IP_LIMIT peticiones en la ventana, la
+ * hora en que acaba. Si dos peticiones crean la fila a la vez (`P2002`), se
+ * reintenta una vez.
  */
 export async function consumeIpAttempt(
   ip: string | null,
   now: Date,
 ): Promise<Date | null> {
   const key = `ip:${ip ?? "unknown"}`;
+  let windowEnd: Date | null;
   try {
-    return await consumeIpAttemptOnce(key, now);
+    windowEnd = await consumeIpAttemptOnce(key, now);
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
-    return consumeIpAttemptOnce(key, now);
+    windowEnd = await consumeIpAttemptOnce(key, now);
+  }
+  await cleanupRateLimits(now);
+  return windowEnd;
+}
+
+// ── Limpieza de login_rate_limit ────────────────────────────────
+
+// Última limpieza de este proceso (ms desde la época); null si nunca.
+let lastCleanupAt: number | null = null;
+
+/**
+ * Borra las filas de `login_rate_limit` sin cambios en RATE_LIMIT_RETENTION_DAYS
+ * y sin bloqueo vigente, como mucho una vez cada
+ * RATE_LIMIT_CLEANUP_INTERVAL_MS por proceso (la hora se escribe antes de
+ * borrar). Si el borrado falla, lo registra y sigue: nunca hace fallar el
+ * login.
+ */
+async function cleanupRateLimits(now: Date): Promise<void> {
+  if (
+    lastCleanupAt !== null &&
+    now.getTime() - lastCleanupAt < RATE_LIMIT_CLEANUP_INTERVAL_MS
+  ) {
+    return;
+  }
+  lastCleanupAt = now.getTime();
+  try {
+    await db.login_rate_limit.deleteMany({
+      where: {
+        updated_at: {
+          lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_DAYS * DAY_MS),
+        },
+        OR: notLockedAt(now),
+      },
+    });
+  } catch (error) {
+    const detail =
+      error instanceof Prisma.PrismaClientKnownRequestError
+        ? `Prisma ${error.code}`
+        : error instanceof Error
+          ? error.name
+          : typeof error;
+    console.error(`[auth] limpieza de login_rate_limit falló: ${detail}`);
   }
 }
 
