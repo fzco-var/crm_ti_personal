@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { getSessionPermissions } from "@/features/auth/permissions";
-import { can } from "@/features/auth/utils";
+import { can, includesAll } from "@/features/auth/utils";
+import { ALL_PERMISSIONS } from "@/features/roles/utils";
 import { SettingsForm } from "@/features/settings/components/settings-form";
 import { getSettings } from "@/features/settings/queries";
 
@@ -36,7 +37,9 @@ export default function SettingsPage() {
 
 /**
  * Lee la base en cada petición, nunca al prerenderizar. Regional y Seguridad
- * solo se leen con `usuarios.ver`; sin él, solo hay Apariencia.
+ * solo se leen con `usuarios.ver`; sin él, solo hay Apariencia. Seguridad
+ * solo se edita con los 30 permisos (`canEditSecurity`): se calcula aquí
+ * porque los componentes de ajustes no importan de `features/roles`.
  */
 async function SettingsData() {
   await connection();
@@ -44,5 +47,11 @@ async function SettingsData() {
   const settings = can(permissions, "usuarios.ver")
     ? await getSettings()
     : null;
-  return <SettingsForm initialSettings={settings} permissions={permissions} />;
+  return (
+    <SettingsForm
+      initialSettings={settings}
+      permissions={permissions}
+      canEditSecurity={includesAll(permissions, ALL_PERMISSIONS)}
+    />
+  );
 }

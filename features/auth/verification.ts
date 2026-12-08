@@ -125,7 +125,7 @@ function getNextPairValue(current: number, now: Date): CounterValue {
 /**
  * Tope global: el fallo número GLOBAL_MAX_FAILED_LOGINS seguido bloquea
  * GLOBAL_LOCK_MINUTES y reinicia el contador. Con `>=`, un contador que ya
- * pasaba de 50 (del bloqueo anterior al SPEC 30) también bloquea.
+ * pasaba de 50 (del bloqueo anterior, por cuenta) también bloquea.
  */
 function getNextGlobalValue(current: number, now: Date): CounterValue {
   if (current + 1 >= GLOBAL_MAX_FAILED_LOGINS) {

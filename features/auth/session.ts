@@ -24,7 +24,7 @@ import type {
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
 
-// Sesión en el servidor (SPEC 21). No importa "server-only" porque lo importa
+// Sesión en el servidor. No importa "server-only" porque lo importa
 // proxy.ts; importa lib/db, que no puede llegar al navegador.
 
 const MINUTE_MS = 60_000;
@@ -72,7 +72,7 @@ export function isAuthSecretConfigured() {
 }
 
 /**
- * Para qué vale cada HMAC con `AUTH_SECRET` (SPEC 30): `login` (`crm_login`),
+ * Para qué vale cada HMAC con `AUTH_SECRET`: `login` (`crm_login`),
  * `trusted` (`crm_trusted`), `email` (`hashLoginEmail`) y `pair`
  * (`hashAttemptPair`). Una firma de un propósito no vale para otro.
  */
@@ -390,7 +390,7 @@ export function isPendingSetupSecret(
  * El progreso de un valor de `crm_login`; inválido o vencido, `null`. Una
  * cookie sin `email` cuenta como ausente, y un
  * `userId` nulo solo vale con `step: "password"`. Con `step: "setup"` exige
- * `setupSecretHash` (sin él, de antes del SPEC 29, cuenta como ausente); con
+ * `setupSecretHash` (sin él, una cookie antigua, cuenta como ausente); con
  * los demás pasos lo ignora.
  */
 export function parsePendingLogin(

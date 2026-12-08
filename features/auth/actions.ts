@@ -63,7 +63,7 @@ import { db } from "@/lib/db";
 import { hashPassword, needsRehash, verifyPassword } from "@/lib/password";
 import { findTotpStep, generateTotpSecret } from "@/lib/totp";
 
-// Acciones del login (SPEC 21 y SPEC 22). No llaman a requireActionSession,
+// Acciones del login. No llaman a requireActionSession,
 // porque se usan sin sesión, salvo touchSession.
 
 const MAX_EMAIL_LENGTH = 255;

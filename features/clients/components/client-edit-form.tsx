@@ -219,7 +219,7 @@ function EditForm({
     });
   }
 
-  /** Tras eliminar, la pantalla queda bloqueada con el aviso del SPEC 03. */
+  /** Tras eliminar, la pantalla queda bloqueada con el aviso de eliminado. */
   function removeClient() {
     if (deletePending) return;
     setActionError("");

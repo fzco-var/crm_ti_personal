@@ -218,7 +218,7 @@ model users {
   totp_last_step      Int? // último intervalo TOTP aceptado; NULL si ninguno
   two_factor_reset_at DateTime?          @db.Timestamp(6) // último "Restablecer 2FA"; anula confianzas anteriores
   totp_pending_secret String?            @db.VarChar(255) // secreto nuevo sin confirmar de "Cambiar de teléfono", cifrado como totp_secret; NULL si no hay cambio en curso
-  trust_reset_at      DateTime?          @db.Timestamp(6) // último cambio de contraseña que anula los dispositivos de confianza (SPEC 27)
+  trust_reset_at      DateTime?          @db.Timestamp(6) // último cambio de contraseña que anula los dispositivos de confianza
   tickets          tickets[]          @relation("ticket_assignee")
   requested_tickets   tickets[]          @relation("ticket_requester")
   rol                 rol?               @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
@@ -266,7 +266,7 @@ model settings {
   updated_at           DateTime @default(now()) @db.Timestamp(6)
 }
 
-// Límite por IP y bloqueo de correos sin cuenta (SPEC 26).
+// Límite por IP y bloqueo de correos sin cuenta.
 model login_rate_limit {
   id_rate_limit      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   key                String    @unique @db.VarChar(80) // "ip:<ip>", "ip:unknown" o "email:<HMAC-SHA256 hex>"

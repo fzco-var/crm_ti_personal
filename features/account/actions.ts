@@ -40,7 +40,7 @@ import { db } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { buildOtpauthUri, findTotpStep, generateTotpSecret } from "@/lib/totp";
 
-// Acciones de `/account` (SPEC 24). Todas actúan sobre el usuario de la
+// Acciones de `/account`. Todas actúan sobre el usuario de la
 // sesión (`session.userId`), nunca sobre un id que mande el navegador.
 
 const SAVE_ERROR = "No pudimos guardar los cambios. Inténtalo de nuevo.";
