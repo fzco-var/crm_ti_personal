@@ -14,6 +14,9 @@ export const PASSWORD_STRENGTH_LEVELS: { label: string; tone: Tone | null }[] =
 // Limita el coste de scrypt ante entradas enormes.
 export const PASSWORD_MAX_LENGTH = 128;
 
+// Una contraseña temporal sin cambiar deja de servir a las 72 horas.
+export const TEMPORARY_PASSWORD_MAX_AGE_HOURS = 72;
+
 // Largos de las columnas de `users`.
 export const NAME_MAX_LENGTH = 30;
 export const EMAIL_MAX_LENGTH = 255;

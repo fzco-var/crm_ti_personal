@@ -1,5 +1,6 @@
 import type { Role } from "@/features/roles/types/role";
 import { findRoleById } from "@/features/roles/utils";
+import { TEMPORARY_PASSWORD_MAX_AGE_HOURS } from "@/features/users/constants";
 import {
   getIssueCodes,
   getPasswordSchema,
@@ -191,6 +192,22 @@ export function suggestUsername(firstName: string, lastName: string) {
 }
 
 // Contraseñas
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * true si la contraseña es temporal y se puso hace
+ * TEMPORARY_PASSWORD_MAX_AGE_HOURS o más.
+ */
+export function isTemporaryPasswordExpired(
+  passwordTemporary: boolean,
+  passwordChangedAt: string | Date,
+  now: Date,
+): boolean {
+  if (!passwordTemporary) return false;
+  const age = now.getTime() - new Date(passwordChangedAt).getTime();
+  return age >= TEMPORARY_PASSWORD_MAX_AGE_HOURS * HOUR_MS;
+}
 
 const PASSWORD_CLASSES = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/];
 

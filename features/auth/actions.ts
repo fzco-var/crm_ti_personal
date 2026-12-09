@@ -59,6 +59,7 @@ import {
   undoReservation,
 } from "@/features/auth/verification";
 import { getSecurityPolicy } from "@/features/settings/queries";
+import { isTemporaryPasswordExpired } from "@/features/users/utils";
 import { db } from "@/lib/db";
 import { hashPassword, needsRehash, verifyPassword } from "@/lib/password";
 import { findTotpStep, generateTotpSecret } from "@/lib/totp";
@@ -232,13 +233,13 @@ export async function startLogin(input: {
 /**
  * Relee `crm_login` y el usuario y compara con `verifyPassword`. Un correo
  * sin cuenta se compara contra un hash ficticio, con el mismo bloqueo que una
- * cuenta real; una contraseña errónea, un correo sin cuenta y una cuenta
- * desactivada responden el mismo error. Si acierta, según
- * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
- * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
- * `"setup"`, genera siempre un secreto TOTP nuevo, lo guarda cifrado
- * (reemplaza el sin confirmar que hubiera) y escribe `crm_login` con
- * `step: "setup"` y el hash de ese secreto. Con `"session"` y la
+ * cuenta real; una contraseña errónea, un correo sin cuenta, una cuenta
+ * desactivada y una contraseña temporal caducada responden el mismo error. Si
+ * acierta, según `getNextLoginStep`: con `"session"`, crea la sesión, borra
+ * `crm_login` y redirige a `next`; con `"code"`, escribe `crm_login` con
+ * `step: "code"`; con `"setup"`, genera siempre un secreto TOTP nuevo, lo
+ * guarda cifrado (reemplaza el sin confirmar que hubiera) y escribe `crm_login`
+ * con `step: "setup"` y el hash de ese secreto. Con `"session"` y la
  * contraseña temporal, escribe `crm_login` con `step: "change"` en vez de
  * crear la sesión. Devuelve el paso al que ir.
  */
@@ -272,6 +273,7 @@ export async function submitPassword(input: {
             two_factor_reset_at: true,
             trust_reset_at: true,
             password_temporary: true,
+            password_changed_at: true,
           },
         })
       : null;
@@ -302,12 +304,18 @@ export async function submitPassword(input: {
     const reservation = await reserveAttempt(subject, ip, now, "password");
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
-    // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada da
-    // el mismo error aunque la contraseña coincida.
+    // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada o
+    // una contraseña temporal caducada dan el mismo error aunque la contraseña
+    // coincida: no se revela que era la correcta.
     const matches =
       password.length <= MAX_PASSWORD_LENGTH &&
       (await verifyPassword(password, user.password));
-    if (!matches || !user.active) {
+    const expired = isTemporaryPasswordExpired(
+      user.password_temporary,
+      user.password_changed_at,
+      now,
+    );
+    if (!matches || !user.active || expired) {
       return failedAttempt(
         reservation.lockedUntil,
         now,
