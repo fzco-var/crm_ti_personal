@@ -15,6 +15,7 @@ import { decryptTotpSecret, hashBackupCode } from "@/features/auth/two-factor";
 import type { LoginActionFailure } from "@/features/auth/types/auth";
 import { getLockMinutes } from "@/features/auth/utils";
 import { db } from "@/lib/db";
+import { getIpPrefix } from "@/lib/ip";
 import { hashPassword } from "@/lib/password";
 import { findTotpStep } from "@/lib/totp";
 
@@ -94,14 +95,14 @@ function getSubjectKey(subject: AttemptSubject) {
     : `email:${subject.emailHash}`;
 }
 
-/** La fila `pair:<hmac>` del sujeto con esa IP. */
+/** La fila `pair:<hmac>` del sujeto con el prefijo de esa IP. */
 function getPairCounter(
   subject: AttemptSubject,
   ip: string | null,
 ): RowCounter {
   return {
     kind: "row",
-    key: `pair:${hashAttemptPair(getSubjectKey(subject), ip)}`,
+    key: `pair:${hashAttemptPair(getSubjectKey(subject), getIpPrefix(ip))}`,
   };
 }
 
@@ -401,17 +402,17 @@ async function consumeIpAttemptOnce(key: string, now: Date) {
 }
 
 /**
- * Suma 1 a la IP (`"ip:<ip>"`, o `"ip:unknown"` sin IP), acierte o no la
- * acción, y luego limpia `login_rate_limit` (`cleanupRateLimits`). Devuelve
- * `null` si se permite o, con más de IP_LIMIT peticiones en la ventana, la
- * hora en que acaba. Si dos peticiones crean la fila a la vez (`P2002`), se
- * reintenta una vez.
+ * Suma 1 al prefijo de la IP (`"ip:<prefijo>"`, o `"ip:unknown"` sin IP),
+ * acierte o no la acción, y luego limpia `login_rate_limit`
+ * (`cleanupRateLimits`). Devuelve `null` si se permite o, con más de IP_LIMIT
+ * peticiones en la ventana, la hora en que acaba. Si dos peticiones crean la
+ * fila a la vez (`P2002`), se reintenta una vez.
  */
 export async function consumeIpAttempt(
   ip: string | null,
   now: Date,
 ): Promise<Date | null> {
-  const key = `ip:${ip ?? "unknown"}`;
+  const key = `ip:${getIpPrefix(ip) ?? "unknown"}`;
   let windowEnd: Date | null;
   try {
     windowEnd = await consumeIpAttemptOnce(key, now);
