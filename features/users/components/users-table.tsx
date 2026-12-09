@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { PencilIcon, ResetIcon } from "@/components/icons";
+import { useNow } from "@/components/use-today";
 import { can, includesAll } from "@/features/auth/utils";
 import { RoleBadge } from "@/features/roles/components/role-badge";
 import type { PermissionKey, Role } from "@/features/roles/types/role";
@@ -12,6 +13,7 @@ import {
   formatPasswordAge,
   getFullName,
   getUserRole,
+  isTemporaryPasswordExpired,
 } from "@/features/users/utils";
 import { getInitials } from "@/lib/text";
 
@@ -25,9 +27,9 @@ const COLUMNS = [
 
 /**
  * `today` sale de `useToday`: los días de la contraseña se calculan en el
- * navegador. `sessionUserId` marca la cuenta propia ("Tú"). "Restablecer"
- * exige `usuarios.editar` y que los permisos del rol del usuario estén en
- * `permissions`.
+ * navegador, como la caducidad de la temporal (`useNow`). `sessionUserId`
+ * marca la cuenta propia ("Tú"). "Restablecer" exige `usuarios.editar` y que
+ * los permisos del rol del usuario estén en `permissions`.
  */
 export function UsersTable({
   users,
@@ -46,6 +48,7 @@ export function UsersTable({
   onResetPassword: (user: User) => void;
 }) {
   const canEdit = can(permissions, "usuarios.editar");
+  const now = useNow();
 
   return (
     <div className="crm-table-wrap">
@@ -80,6 +83,7 @@ export function UsersTable({
                   canEdit && includesAll(permissions, role?.permissions ?? [])
                 }
                 today={today}
+                now={now}
                 onResetPassword={() => onResetPassword(user)}
               />
             );
@@ -96,6 +100,7 @@ function UserRow({
   isCurrent,
   canManage,
   today,
+  now,
   onResetPassword,
 }: {
   user: User;
@@ -104,6 +109,8 @@ function UserRow({
   /** Sin él, la fila no tiene "Restablecer". */
   canManage: boolean;
   today: string;
+  /** Nulo hasta que el navegador tiene la hora. */
+  now: number | null;
   onResetPassword: () => void;
 }) {
   const name = getFullName(user);
@@ -149,15 +156,7 @@ function UserRow({
               <span aria-hidden="true">••••••••</span>
               <span className="sr-only">Contraseña oculta</span>
             </span>
-            <span
-              className={`text-xs whitespace-nowrap ${
-                user.passwordTemporary ? "text-warning" : "text-ink-muted"
-              }`}
-            >
-              {user.passwordTemporary
-                ? "Temporal, aún sin cambiar"
-                : `Cambiada ${formatPasswordAge(daysSince(today, user.passwordChangedAt))}`}
-            </span>
+            <PasswordStatus user={user} today={today} now={now} />
           </span>
           {canManage && (
             <button
@@ -184,5 +183,35 @@ function UserRow({
         </Link>
       </td>
     </tr>
+  );
+}
+
+/** "Cambiada hace…", "Temporal, aún sin cambiar" o "Temporal, vencida". */
+function PasswordStatus({
+  user,
+  today,
+  now,
+}: {
+  user: User;
+  today: string;
+  now: number | null;
+}) {
+  const className = "text-xs whitespace-nowrap";
+  if (!user.passwordTemporary) {
+    return (
+      <span className={`${className} text-ink-muted`}>
+        Cambiada {formatPasswordAge(daysSince(today, user.passwordChangedAt))}
+      </span>
+    );
+  }
+  const expired =
+    now !== null &&
+    isTemporaryPasswordExpired(true, user.passwordChangedAt, new Date(now));
+  return expired ? (
+    <span className={`${className} text-danger`}>Temporal, vencida</span>
+  ) : (
+    <span className={`${className} text-warning`}>
+      Temporal, aún sin cambiar
+    </span>
   );
 }

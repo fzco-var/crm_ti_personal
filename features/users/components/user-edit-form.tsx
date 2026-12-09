@@ -7,7 +7,7 @@ import { Alert } from "@/components/alert";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { TextField } from "@/components/form-field";
 import { CheckIcon, KeyIcon, MailIcon } from "@/components/icons";
-import { useToday } from "@/components/use-today";
+import { useNow, useToday } from "@/components/use-today";
 import { OUTRANKED_USER_TEXT, READ_ONLY_TEXT } from "@/features/auth/constants";
 import { can, includesAll } from "@/features/auth/utils";
 import { PasswordField } from "@/features/users/components/password-field";
@@ -43,6 +43,7 @@ import {
   getPasswordError,
   getUserFieldErrors,
   getUserRole,
+  isTemporaryPasswordExpired,
   toLocalDateKey,
 } from "@/features/users/utils";
 import { formatDate } from "@/features/tickets/utils";
@@ -121,6 +122,26 @@ function getServerMessage(
     FIELD_MESSAGES[field].invalid ??
     FIELD_MESSAGES[field].empty
   );
+}
+
+/**
+ * El texto de la tarjeta Contraseña. `now` sale de `useNow`: sin la hora del
+ * navegador, una temporal todavía no se muestra vencida.
+ */
+function getPasswordText(
+  { passwordTemporary, passwordChangedAt }: User,
+  today: string,
+  now: number | null,
+) {
+  if (!passwordTemporary) {
+    return `Cambiada ${formatPasswordAge(daysSince(today, passwordChangedAt))}. Por seguridad no se puede ver.`;
+  }
+  const expired =
+    now !== null &&
+    isTemporaryPasswordExpired(true, passwordChangedAt, new Date(now));
+  return expired
+    ? "Temporal, vencida. Define otra contraseña temporal para que pueda entrar."
+    : "Temporal, aún sin cambiar.";
 }
 
 /** Un error del servidor se muestra mientras su campo siga con el valor enviado. */
@@ -262,6 +283,7 @@ function EditForm({
   permissions: PermissionKey[];
 }) {
   const id = useId();
+  const now = useNow();
   // El usuario guardado. Las acciones inmediatas lo cambian sin pasar por "Guardar".
   const [account, setAccount] = useState(user);
   // Las sesiones vigentes; "Cerrar" las reemplaza por la lista devuelta.
@@ -596,9 +618,7 @@ function EditForm({
                     Contraseña
                   </h2>
                   <p className="text-sm text-ink-muted">
-                    {account.passwordTemporary
-                      ? "Temporal, aún sin cambiar."
-                      : `Cambiada ${formatPasswordAge(daysSince(today, account.passwordChangedAt))}. Por seguridad no se puede ver.`}
+                    {getPasswordText(account, today, now)}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

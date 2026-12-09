@@ -59,6 +59,7 @@ import {
   undoReservation,
 } from "@/features/auth/verification";
 import { getSecurityPolicy } from "@/features/settings/queries";
+import { isTemporaryPasswordExpired } from "@/features/users/utils";
 import { db } from "@/lib/db";
 import { hashPassword, needsRehash, verifyPassword } from "@/lib/password";
 import { findTotpStep, generateTotpSecret } from "@/lib/totp";
@@ -109,8 +110,9 @@ function rejectedAttempt(
 }
 
 /**
- * Un fallo ya contado por la reserva: con el bloqueo que dejó puesto (del par
- * o el global), "Demasiados intentos…"; si no, el error de la acción.
+ * Un fallo ya contado por la reserva: con el bloqueo que dejó puesto (de los
+ * códigos, del par o el global), "Demasiados intentos…"; si no, el error de la
+ * acción.
  */
 function failedAttempt(
   lockedUntil: Date | null,
@@ -231,13 +233,13 @@ export async function startLogin(input: {
 /**
  * Relee `crm_login` y el usuario y compara con `verifyPassword`. Un correo
  * sin cuenta se compara contra un hash ficticio, con el mismo bloqueo que una
- * cuenta real; una contraseña errónea, un correo sin cuenta y una cuenta
- * desactivada responden el mismo error. Si acierta, según
- * `getNextLoginStep`: con `"session"`, crea la sesión, borra `crm_login` y
- * redirige a `next`; con `"code"`, escribe `crm_login` con `step: "code"`; con
- * `"setup"`, genera siempre un secreto TOTP nuevo, lo guarda cifrado
- * (reemplaza el sin confirmar que hubiera) y escribe `crm_login` con
- * `step: "setup"` y el hash de ese secreto. Con `"session"` y la
+ * cuenta real; una contraseña errónea, un correo sin cuenta, una cuenta
+ * desactivada y una contraseña temporal caducada responden el mismo error. Si
+ * acierta, según `getNextLoginStep`: con `"session"`, crea la sesión, borra
+ * `crm_login` y redirige a `next`; con `"code"`, escribe `crm_login` con
+ * `step: "code"`; con `"setup"`, genera siempre un secreto TOTP nuevo, lo
+ * guarda cifrado (reemplaza el sin confirmar que hubiera) y escribe `crm_login`
+ * con `step: "setup"` y el hash de ese secreto. Con `"session"` y la
  * contraseña temporal, escribe `crm_login` con `step: "change"` en vez de
  * crear la sesión. Devuelve el paso al que ir.
  */
@@ -271,6 +273,7 @@ export async function submitPassword(input: {
             two_factor_reset_at: true,
             trust_reset_at: true,
             password_temporary: true,
+            password_changed_at: true,
           },
         })
       : null;
@@ -282,6 +285,7 @@ export async function submitPassword(input: {
         { kind: "email", emailHash: hashLoginEmail(pending.email) },
         ip,
         now,
+        "password",
       );
       if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
       if (password.length <= MAX_PASSWORD_LENGTH) {
@@ -297,15 +301,21 @@ export async function submitPassword(input: {
     // El intento cuenta como fallo (en el par cuenta + IP y en el tope
     // global) antes de comparar; bloqueada, no compara.
     const subject: AttemptSubject = { kind: "user", userId: user.id_user };
-    const reservation = await reserveAttempt(subject, ip, now);
+    const reservation = await reserveAttempt(subject, ip, now, "password");
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
-    // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada da
-    // el mismo error aunque la contraseña coincida.
+    // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada o
+    // una contraseña temporal caducada dan el mismo error aunque la contraseña
+    // coincida: no se revela que era la correcta.
     const matches =
       password.length <= MAX_PASSWORD_LENGTH &&
       (await verifyPassword(password, user.password));
-    if (!matches || !user.active) {
+    const expired = isTemporaryPasswordExpired(
+      user.password_temporary,
+      user.password_changed_at,
+      now,
+    );
+    if (!matches || !user.active || expired) {
       return failedAttempt(
         reservation.lockedUntil,
         now,
@@ -359,7 +369,7 @@ export async function submitPassword(input: {
       return { ok: true, step };
     }
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "password");
     // Dispositivo de confianza con la contraseña temporal: antes de la
     // sesión, el cambio obligatorio.
     if (user.password_temporary) {
@@ -430,12 +440,14 @@ export async function confirmTwoFactorSetup(input: {
     // contar fallo, porque no se comparó ningún código.
     if (!isPendingSetupSecret(pending, storedSecret)) return LOGIN_EXPIRED;
 
-    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    // El intento cuenta como fallo (también en los códigos de la cuenta, desde
+    // cualquier IP) antes de comparar; bloqueada, no compara.
     const now = new Date();
     const reservation = await reserveAttempt(
       { kind: "user", userId: user.id_user },
       ip,
       now,
+      "code",
     );
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
@@ -478,7 +490,7 @@ export async function confirmTwoFactorSetup(input: {
     });
     if (!confirmed) return LOGIN_EXPIRED;
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "code");
     // Con la contraseña temporal, sin sesión: "Entrar al CRM" lleva al cambio.
     if (user.password_temporary) {
       await requirePasswordChange(pending);
@@ -527,8 +539,8 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
       await clearPendingLogin();
       return { ok: false, error: INACTIVE_ERROR };
     }
-    // Bloqueada (el par cuenta + IP o el tope global) por códigos erróneos en
-    // /login/setup, tampoco se omite.
+    // Bloqueada (los códigos de la cuenta, el par cuenta + IP o el tope
+    // global) por códigos erróneos en /login/setup, tampoco se omite.
     const ip = await getRequestIp();
     const now = new Date();
     const lockedUntil = await getAttemptLock(
@@ -554,7 +566,7 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
     });
     if (count === 0) return LOGIN_EXPIRED;
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "password");
     if (user.password_temporary) {
       await requirePasswordChange(pending);
       next = "/login/change-password";
@@ -622,12 +634,14 @@ export async function submitCode(input: {
     // Le restablecieron la 2FA entre el paso 2 y este: empezar de nuevo.
     if (!user.two_factor_active || !user.totp_secret) return LOGIN_EXPIRED;
 
-    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    // El intento cuenta como fallo (también en los códigos de la cuenta, desde
+    // cualquier IP) antes de comparar; bloqueada, no compara.
     const now = new Date();
     const reservation = await reserveAttempt(
       { kind: "user", userId: user.id_user },
       ip,
       now,
+      "code",
     );
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
@@ -643,7 +657,7 @@ export async function submitCode(input: {
       );
     }
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "code");
     if (input.trustDevice === true) await trustDevice(user.id_user);
     if (user.password_temporary) {
       await requirePasswordChange(pending);

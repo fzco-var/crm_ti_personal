@@ -73,10 +73,11 @@ export function isAuthSecretConfigured() {
 
 /**
  * Para qué vale cada HMAC con `AUTH_SECRET`: `login` (`crm_login`),
- * `trusted` (`crm_trusted`), `email` (`hashLoginEmail`) y `pair`
- * (`hashAttemptPair`). Una firma de un propósito no vale para otro.
+ * `trusted` (`crm_trusted`), `email` (`hashLoginEmail`), `pair`
+ * (`hashAttemptPair`) y `code` (`hashCodeCounterKey`). Una firma de un
+ * propósito no vale para otro.
  */
-type HmacPurpose = "login" | "trusted" | "email" | "pair";
+type HmacPurpose = "login" | "trusted" | "email" | "pair" | "code";
 
 /**
  * HMAC-SHA256 con `AUTH_SECRET` de `${purpose}.${data}`. Es la única llamada a
@@ -106,11 +107,21 @@ export function hashLoginEmail(email: string): string {
 /**
  * HMAC de un par cuenta (o correo sin cuenta) + IP, en hexadecimal: la clave
  * `pair:<hmac>` de `login_rate_limit`. `subjectKey` es `user:<id_user>` o
- * `email:<hashLoginEmail(correo)>`; sin IP, `unknown`. Ni la cuenta ni la IP
- * se guardan en claro. Sin `AUTH_SECRET`, falla.
+ * `email:<hashLoginEmail(correo)>`; `ip` es el prefijo de `getIpPrefix`; sin
+ * IP, `unknown`. Ni la cuenta ni la IP se guardan en claro. Sin
+ * `AUTH_SECRET`, falla.
  */
 export function hashAttemptPair(subjectKey: string, ip: string | null): string {
   return authHmac("pair", `${subjectKey}|${ip ?? "unknown"}`, "hex");
+}
+
+/**
+ * HMAC del id de usuario, en hexadecimal: la clave `code:<hmac>` de
+ * `login_rate_limit`, con los fallos de código 2FA de una cuenta desde
+ * cualquier IP. La cuenta no se guarda en claro. Sin `AUTH_SECRET`, falla.
+ */
+export function hashCodeCounterKey(userId: string): string {
+  return authHmac("code", userId, "hex");
 }
 
 /** `base64url(JSON) + "." + HMAC-SHA256`. Sin `AUTH_SECRET`, falla. */
