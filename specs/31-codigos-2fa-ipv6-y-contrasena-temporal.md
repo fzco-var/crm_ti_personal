@@ -1,6 +1,6 @@
 # SPEC 31 — Códigos 2FA por cuenta, IPv6 por prefijo y caducidad de la contraseña temporal
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 22, SPEC 26, SPEC 27, SPEC 30
 > **Fecha:** 2026-12-08
 > **Objetivo:** Cerrar los hallazgos 1, 2 y 3 de la auditoría del 2026-12-08. Quien tenga la contraseña no podrá repartir entre muchas IP las pruebas del código 2FA, un bloque IPv6 contará como una sola conexión y una contraseña temporal sin usar dejará de servir a las 72 horas.
@@ -223,45 +223,45 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 **General**
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `createHmac` con `AUTH_SECRET` solo aparece en `authHmac` (`features/auth/session.ts`).
-- [ ] `lib/ip.ts` solo importa de `node:net`, y solo lo importa `features/auth/verification.ts`.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `createHmac` con `AUTH_SECRET` solo aparece en `authHmac` (`features/auth/session.ts`).
+- [x] `lib/ip.ts` solo importa de `node:net`, y solo lo importa `features/auth/verification.ts`.
 
 **Contador de códigos** (con Playwright, cada contexto con su `x-real-ip`; la contraseña correcta de un usuario con la 2FA activa)
 
-- [ ] Cinco códigos erróneos en `/login/verify`, cada uno desde una IP distinta (`203.0.113.1` a `203.0.113.5`), bloquean los códigos: el sexto, desde `203.0.113.6`, responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto." sin comparar.
-- [ ] Tras ese bloqueo, la fila `code:` de la cuenta tiene `failed_login_count = 5` y `locked_until` a 1 minuto, y ninguna fila `pair:` llega a 5.
-- [ ] Cinco contraseñas erróneas desde la IP A no crean ni cambian la fila `code:`; la contraseña y el código correctos desde la IP B entran.
-- [ ] Un código correcto borra la fila `code:` de la cuenta y pone a 0 `users.failed_login_count`.
-- [ ] Un código de respaldo erróneo cuenta en la fila `code:` igual que un TOTP erróneo.
-- [ ] Con la fila `code:` bloqueada, entrar desde un navegador con un dispositivo de confianza vigente no pide código y no responde el aviso de bloqueo.
-- [ ] Con 20 llamadas simultáneas a `submitCode` con un código erróneo sobre una cuenta con los contadores a 0, el contador de la fila `code:` queda como mucho en 5.
-- [ ] En `/login/setup`, cinco códigos erróneos desde IP distintas bloquean los códigos, y "Ahora no" (sin "Exigir 2FA") responde el aviso de bloqueo sin crear la sesión.
-- [ ] En `/account`, tres códigos actuales erróneos en "Cambiar de teléfono" suman 3 a la fila `code:`. El correcto la borra sin cerrar la sesión.
-- [ ] En `/account`, tres contraseñas actuales erróneas no crean ni cambian la fila `code:`.
-- [ ] Ninguna fila `code:` contiene el `id_user` en claro.
+- [x] Cinco códigos erróneos en `/login/verify`, cada uno desde una IP distinta (`203.0.113.1` a `203.0.113.5`), bloquean los códigos: el sexto, desde `203.0.113.6`, responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto." sin comparar.
+- [x] Tras ese bloqueo, la fila `code:` de la cuenta tiene `failed_login_count = 5` y `locked_until` a 1 minuto, y ninguna fila `pair:` llega a 5.
+- [x] Cinco contraseñas erróneas desde la IP A no crean ni cambian la fila `code:`; la contraseña y el código correctos desde la IP B entran.
+- [x] Un código correcto borra la fila `code:` de la cuenta y pone a 0 `users.failed_login_count`.
+- [x] Un código de respaldo erróneo cuenta en la fila `code:` igual que un TOTP erróneo.
+- [x] Con la fila `code:` bloqueada, entrar desde un navegador con un dispositivo de confianza vigente no pide código y no responde el aviso de bloqueo.
+- [x] Con 20 llamadas simultáneas a `submitCode` con un código erróneo sobre una cuenta con los contadores a 0, el contador de la fila `code:` queda como mucho en 5.
+- [x] En `/login/setup`, cinco códigos erróneos desde IP distintas bloquean los códigos, y "Ahora no" (sin "Exigir 2FA") responde el aviso de bloqueo sin crear la sesión.
+- [x] En `/account`, tres códigos actuales erróneos en "Cambiar de teléfono" suman 3 a la fila `code:`. El correcto la borra sin cerrar la sesión.
+- [x] En `/account`, tres contraseñas actuales erróneas no crean ni cambian la fila `code:`.
+- [x] Ninguna fila `code:` contiene el `id_user` en claro.
 
 **IPv6 por prefijo**
 
-- [ ] `getIpPrefix` devuelve `203.0.113.7` para `203.0.113.7`, `2001:db8:0:0::/64` para `2001:db8::1` y para `2001:0DB8:0000:0000:1:2:3:4`, `203.0.113.7` para `::ffff:203.0.113.7`, `0:0:0:0::/64` para `::1`, `abc` para `abc` y `null` para `null`.
-- [ ] 31 llamadas a `startLogin`, cada una con una dirección distinta de `2001:db8:1:2::/64` en `x-real-ip`, hacen que la 31.ª responda "Demasiados intentos desde tu conexión. Vuelve a intentarlo en N minutos.", y solo existe la fila `ip:2001:db8:1:2::/64`.
-- [ ] Con 5 contraseñas erróneas desde direcciones distintas de un mismo `/64`, la sexta desde otra dirección de ese `/64` responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.".
-- [ ] Una contraseña correcta desde otra dirección del mismo `/64` borra esa fila `pair:` al acertar.
-- [ ] Con IPv4, el límite por IP y el par se comportan como antes (la clave `ip:` es la dirección).
-- [ ] `session.ip` y el panel de sesiones de `/users/[id]` y `/account` siguen mostrando la IP completa.
+- [x] `getIpPrefix` devuelve `203.0.113.7` para `203.0.113.7`, `2001:db8:0:0::/64` para `2001:db8::1` y para `2001:0DB8:0000:0000:1:2:3:4`, `203.0.113.7` para `::ffff:203.0.113.7`, `0:0:0:0::/64` para `::1`, `abc` para `abc` y `null` para `null`.
+- [x] 31 llamadas a `startLogin`, cada una con una dirección distinta de `2001:db8:1:2::/64` en `x-real-ip`, hacen que la 31.ª responda "Demasiados intentos desde tu conexión. Vuelve a intentarlo en N minutos.", y solo existe la fila `ip:2001:db8:1:2::/64`.
+- [x] Con 5 contraseñas erróneas desde direcciones distintas de un mismo `/64`, la sexta desde otra dirección de ese `/64` responde "Demasiados intentos fallidos. Vuelve a intentarlo en 1 minuto.".
+- [x] Una contraseña correcta desde otra dirección del mismo `/64` borra esa fila `pair:` al acertar.
+- [x] Con IPv4, el límite por IP y el par se comportan como antes (la clave `ip:` es la dirección).
+- [x] `session.ip` y el panel de sesiones de `/users/[id]` y `/account` siguen mostrando la IP completa.
 
 **Caducidad de la contraseña temporal**
 
-- [ ] Un usuario al que se define una contraseña temporal en `/users/[id]` entra con ella y pasa a `/login/change-password` (o a la 2FA antes, según su estado).
-- [ ] Con `password_changed_at` de hace 73 horas (puesto a mano en ensayo) y la contraseña temporal correcta, `submitPassword` responde "El correo o la contraseña no son correctos." y suma 1 al par y al global.
-- [ ] Con `password_changed_at` de hace 71 horas, la misma contraseña entra.
-- [ ] Con un dispositivo de confianza vigente y la contraseña temporal caducada, `submitPassword` responde el mismo error y no crea la sesión.
-- [ ] Un usuario creado sin "Pedir que la cambie en su primer inicio de sesión" entra con su contraseña aunque `password_changed_at` sea de hace 73 horas.
-- [ ] Valentina Soto, recién sembrada, aparece como "Temporal, vencida" en `/users` y no puede entrar con la contraseña de ejemplo. Tras definirle otra contraseña temporal, aparece "Temporal, aún sin cambiar" y entra.
-- [ ] En `/users/[id]` de un usuario con la contraseña temporal caducada se lee "Temporal, vencida. Define otra contraseña temporal para que pueda entrar.".
-- [ ] Con Playwright, `/users` y `/users/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] Un usuario al que se define una contraseña temporal en `/users/[id]` entra con ella y pasa a `/login/change-password` (o a la 2FA antes, según su estado).
+- [x] Con `password_changed_at` de hace 73 horas (puesto a mano en ensayo) y la contraseña temporal correcta, `submitPassword` responde "El correo o la contraseña no son correctos." y suma 1 al par y al global.
+- [x] Con `password_changed_at` de hace 71 horas, la misma contraseña entra.
+- [x] Con un dispositivo de confianza vigente y la contraseña temporal caducada, `submitPassword` responde el mismo error y no crea la sesión.
+- [x] Un usuario creado sin "Pedir que la cambie en su primer inicio de sesión" entra con su contraseña aunque `password_changed_at` sea de hace 73 horas.
+- [x] Valentina Soto, recién sembrada, aparece como "Temporal, vencida" en `/users` y no puede entrar con la contraseña de ejemplo. Tras definirle otra contraseña temporal, aparece "Temporal, aún sin cambiar" y entra.
+- [x] En `/users/[id]` de un usuario con la contraseña temporal caducada se lee "Temporal, vencida. Define otra contraseña temporal para que pueda entrar.".
+- [x] Con Playwright, `/users` y `/users/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
