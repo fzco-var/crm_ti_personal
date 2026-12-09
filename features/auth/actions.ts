@@ -109,8 +109,9 @@ function rejectedAttempt(
 }
 
 /**
- * Un fallo ya contado por la reserva: con el bloqueo que dejó puesto (del par
- * o el global), "Demasiados intentos…"; si no, el error de la acción.
+ * Un fallo ya contado por la reserva: con el bloqueo que dejó puesto (de los
+ * códigos, del par o el global), "Demasiados intentos…"; si no, el error de la
+ * acción.
  */
 function failedAttempt(
   lockedUntil: Date | null,
@@ -282,6 +283,7 @@ export async function submitPassword(input: {
         { kind: "email", emailHash: hashLoginEmail(pending.email) },
         ip,
         now,
+        "password",
       );
       if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
       if (password.length <= MAX_PASSWORD_LENGTH) {
@@ -297,7 +299,7 @@ export async function submitPassword(input: {
     // El intento cuenta como fallo (en el par cuenta + IP y en el tope
     // global) antes de comparar; bloqueada, no compara.
     const subject: AttemptSubject = { kind: "user", userId: user.id_user };
-    const reservation = await reserveAttempt(subject, ip, now);
+    const reservation = await reserveAttempt(subject, ip, now, "password");
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
     // Una contraseña desmesurada no llega a scrypt. Una cuenta desactivada da
@@ -359,7 +361,7 @@ export async function submitPassword(input: {
       return { ok: true, step };
     }
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "password");
     // Dispositivo de confianza con la contraseña temporal: antes de la
     // sesión, el cambio obligatorio.
     if (user.password_temporary) {
@@ -430,12 +432,14 @@ export async function confirmTwoFactorSetup(input: {
     // contar fallo, porque no se comparó ningún código.
     if (!isPendingSetupSecret(pending, storedSecret)) return LOGIN_EXPIRED;
 
-    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    // El intento cuenta como fallo (también en los códigos de la cuenta, desde
+    // cualquier IP) antes de comparar; bloqueada, no compara.
     const now = new Date();
     const reservation = await reserveAttempt(
       { kind: "user", userId: user.id_user },
       ip,
       now,
+      "code",
     );
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
@@ -478,7 +482,7 @@ export async function confirmTwoFactorSetup(input: {
     });
     if (!confirmed) return LOGIN_EXPIRED;
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "code");
     // Con la contraseña temporal, sin sesión: "Entrar al CRM" lleva al cambio.
     if (user.password_temporary) {
       await requirePasswordChange(pending);
@@ -527,8 +531,8 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
       await clearPendingLogin();
       return { ok: false, error: INACTIVE_ERROR };
     }
-    // Bloqueada (el par cuenta + IP o el tope global) por códigos erróneos en
-    // /login/setup, tampoco se omite.
+    // Bloqueada (los códigos de la cuenta, el par cuenta + IP o el tope
+    // global) por códigos erróneos en /login/setup, tampoco se omite.
     const ip = await getRequestIp();
     const now = new Date();
     const lockedUntil = await getAttemptLock(
@@ -554,7 +558,7 @@ export async function skipTwoFactorSetup(): Promise<LoginActionResult> {
     });
     if (count === 0) return LOGIN_EXPIRED;
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "password");
     if (user.password_temporary) {
       await requirePasswordChange(pending);
       next = "/login/change-password";
@@ -622,12 +626,14 @@ export async function submitCode(input: {
     // Le restablecieron la 2FA entre el paso 2 y este: empezar de nuevo.
     if (!user.two_factor_active || !user.totp_secret) return LOGIN_EXPIRED;
 
-    // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
+    // El intento cuenta como fallo (también en los códigos de la cuenta, desde
+    // cualquier IP) antes de comparar; bloqueada, no compara.
     const now = new Date();
     const reservation = await reserveAttempt(
       { kind: "user", userId: user.id_user },
       ip,
       now,
+      "code",
     );
     if (!reservation.ok) return rejectedAttempt(reservation.lockedUntil, now);
 
@@ -643,7 +649,7 @@ export async function submitCode(input: {
       );
     }
 
-    await resetFailures(user.id_user, ip);
+    await resetFailures(user.id_user, ip, "code");
     if (input.trustDevice === true) await trustDevice(user.id_user);
     if (user.password_temporary) {
       await requirePasswordChange(pending);
