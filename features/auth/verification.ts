@@ -10,7 +10,7 @@ import {
   RATE_LIMIT_CLEANUP_INTERVAL_MS,
   RATE_LIMIT_RETENTION_DAYS,
 } from "@/features/auth/constants";
-import { hashAttemptPair } from "@/features/auth/session";
+import { hashAttemptPair, hashCodeCounterKey } from "@/features/auth/session";
 import { decryptTotpSecret, hashBackupCode } from "@/features/auth/two-factor";
 import type { LoginActionFailure } from "@/features/auth/types/auth";
 import { getLockMinutes } from "@/features/auth/utils";
@@ -25,7 +25,7 @@ import { findTotpStep } from "@/lib/totp";
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-// ── Reserva atómica del intento: par cuenta + IP y tope global──
+// ── Reserva atómica del intento: códigos, par cuenta + IP y tope global ──
 
 /** La condición del compare-and-swap: sin bloqueo vigente en `now`. */
 function notLockedAt(now: Date) {
@@ -44,10 +44,13 @@ function isUniqueViolation(error: unknown) {
 export type AttemptSubject =
   { kind: "user"; userId: string } | { kind: "email"; emailHash: string };
 
+/** Qué se comprueba: la contraseña o un código 2FA (TOTP o de respaldo). */
+export type AttemptFactor = "password" | "code";
+
 /**
  * Un contador de fallos con su bloqueo: el de `users` (el tope global de una
- * cuenta) o una fila de `login_rate_limit` (`pair:<hmac>`, o `email:<hmac>`
- * como tope global de un correo sin cuenta).
+ * cuenta) o una fila de `login_rate_limit` (`pair:<hmac>`, `code:<hmac>`, o
+ * `email:<hmac>` como tope global de un correo sin cuenta).
  */
 type RowCounter = { kind: "row"; key: string };
 type Counter = { kind: "user"; userId: string } | RowCounter;
@@ -69,8 +72,8 @@ interface CounterSnapshot {
 }
 
 /**
- * ok: true trae el bloqueo que dejó puesto esta reserva (el del par, el global
- * o el más tardío de los dos; null si ninguno) y lo necesario para deshacerla.
+ * ok: true trae el bloqueo más tardío que dejó puesto esta reserva (null si
+ * ninguno) y lo necesario para deshacerla; `code` es null si no contó un código.
  * ok: false con lockedUntil es un bloqueo vigente; con null, otra petición se
  * adelantó.
  */
@@ -78,6 +81,7 @@ export type Reservation =
   | {
       ok: true;
       lockedUntil: Date | null;
+      code: CounterSnapshot | null;
       pair: CounterSnapshot;
       global: CounterSnapshot;
     }
@@ -106,6 +110,11 @@ function getPairCounter(
   };
 }
 
+/** La fila `code:<hmac>` de la cuenta: sus códigos 2FA, desde cualquier IP. */
+function getCodeCounter(userId: string): RowCounter {
+  return { kind: "row", key: `code:${hashCodeCounterKey(userId)}` };
+}
+
 /** El tope global: `users` para una cuenta, `email:<hmac>` sin cuenta. */
 function getGlobalCounter(subject: AttemptSubject): Counter {
   return subject.kind === "user"
@@ -113,8 +122,11 @@ function getGlobalCounter(subject: AttemptSubject): Counter {
     : { kind: "row", key: `email:${subject.emailHash}` };
 }
 
-/** Espera creciente del par: el fallo `current + 1`, con su bloqueo si toca. */
-function getNextPairValue(current: number, now: Date): CounterValue {
+/**
+ * Espera creciente del par y de los códigos: el fallo `current + 1`, con su
+ * bloqueo si toca. No vuelve a 0 al bloquear.
+ */
+function getNextBackoffValue(current: number, now: Date): CounterValue {
   const minutes = getLockMinutes(current + 1);
   return {
     count: Math.min(current + 1, MAX_FAILED_COUNT),
@@ -286,29 +298,45 @@ async function undoCounter(
   await writeCounter(counter, where, snapshot.previous, now);
 }
 
-/** El más tardío de dos bloqueos, o `null` si no hay ninguno. */
-function getLatestLock(a: Date | null, b: Date | null): Date | null {
-  if (!a) return b;
-  if (!b) return a;
-  return a.getTime() >= b.getTime() ? a : b;
+/** El más tardío de los bloqueos, o `null` si no hay ninguno. */
+function getLatestLock(...locks: (Date | null)[]): Date | null {
+  return locks.reduce(
+    (latest, lock) => (lock && (!latest || lock > latest) ? lock : latest),
+    null,
+  );
 }
 
 /**
  * Cuenta el intento como fallo ANTES de comparar la contraseña o el código,
- * en dos pasos: el par cuenta (o correo sin cuenta) + IP, con la espera
- * creciente, y el tope global de la cuenta (o de la fila `email:`), con
- * GLOBAL_MAX_FAILED_LOGINS. Si el global está bloqueado o falla, deshace el
- * par. Cada paso es un compare-and-swap: con muchas peticiones a la vez, como
- * mucho una por valor del contador llega a comparar.
+ * en hasta tres pasos: con `factor: "code"`, los códigos de la cuenta desde
+ * cualquier IP, con la espera creciente; el par cuenta (o correo sin cuenta) +
+ * IP, con la misma espera; y el tope global de la cuenta (o de la fila
+ * `email:`), con GLOBAL_MAX_FAILED_LOGINS. Si un paso está bloqueado o falla,
+ * deshace los anteriores. Cada paso es un compare-and-swap: con muchas
+ * peticiones a la vez, como mucho una por valor del contador llega a comparar.
  */
 export async function reserveAttempt(
   subject: AttemptSubject,
   ip: string | null,
   now: Date,
+  factor: AttemptFactor,
 ): Promise<Reservation> {
+  // Un correo sin cuenta nunca llega a un código.
+  const codeCounter =
+    factor === "code" && subject.kind === "user"
+      ? getCodeCounter(subject.userId)
+      : null;
+  const code = codeCounter
+    ? await reserveCounter(codeCounter, now, getNextBackoffValue)
+    : null;
+  if (code && !code.ok) return code;
+
   const pairCounter = getPairCounter(subject, ip);
-  const pair = await reserveCounter(pairCounter, now, getNextPairValue);
-  if (!pair.ok) return pair;
+  const pair = await reserveCounter(pairCounter, now, getNextBackoffValue);
+  if (!pair.ok) {
+    if (codeCounter && code) await undoCounter(codeCounter, code.snapshot, now);
+    return pair;
+  }
 
   const global = await reserveCounter(
     getGlobalCounter(subject),
@@ -317,12 +345,18 @@ export async function reserveAttempt(
   );
   if (!global.ok) {
     await undoCounter(pairCounter, pair.snapshot, now);
+    if (codeCounter && code) await undoCounter(codeCounter, code.snapshot, now);
     return global;
   }
 
   return {
     ok: true,
-    lockedUntil: getLatestLock(pair.lockedUntil, global.lockedUntil),
+    lockedUntil: getLatestLock(
+      code?.lockedUntil ?? null,
+      pair.lockedUntil,
+      global.lockedUntil,
+    ),
+    code: code?.snapshot ?? null,
     pair: pair.snapshot,
     global: global.snapshot,
   };
@@ -330,8 +364,8 @@ export async function reserveAttempt(
 
 /**
  * Deshace la reserva de una contraseña correcta que lleva al paso 3 o a
- * `/login/setup`: vuelve el par y el global a su contador y su bloqueo de
- * antes, cada uno condicionado a lo que escribió la reserva.
+ * `/login/setup`: vuelve cada contador que tocó la reserva a su valor y su
+ * bloqueo de antes, condicionado a lo que escribió.
  */
 export async function undoReservation(
   subject: AttemptSubject,
@@ -339,28 +373,30 @@ export async function undoReservation(
   reservation: Reservation & { ok: true },
 ): Promise<void> {
   const now = new Date();
+  if (reservation.code && subject.kind === "user") {
+    await undoCounter(getCodeCounter(subject.userId), reservation.code, now);
+  }
   await undoCounter(getPairCounter(subject, ip), reservation.pair, now);
   await undoCounter(getGlobalCounter(subject), reservation.global, now);
 }
 
 /**
- * El bloqueo vigente más tardío del par y del global, o `null`, sin
- * escribir. Lo usa `skipTwoFactorSetup`.
+ * El bloqueo vigente más tardío del par, del global y, con una cuenta, de sus
+ * códigos, o `null`, sin escribir. Lo usa `skipTwoFactorSetup`.
  */
 export async function getAttemptLock(
   subject: AttemptSubject,
   ip: string | null,
   now: Date,
 ): Promise<Date | null> {
-  const [pair, global] = await Promise.all([
-    readCounter(getPairCounter(subject, ip)),
-    readCounter(getGlobalCounter(subject)),
-  ]);
-  const pairLock =
-    pair && isLocked(pair.lockedUntil, now) ? pair.lockedUntil : null;
-  const globalLock =
-    global && isLocked(global.lockedUntil, now) ? global.lockedUntil : null;
-  return getLatestLock(pairLock, globalLock);
+  const counters = [getPairCounter(subject, ip), getGlobalCounter(subject)];
+  if (subject.kind === "user") counters.push(getCodeCounter(subject.userId));
+  const values = await Promise.all(counters.map(readCounter));
+  return getLatestLock(
+    ...values.map((value) =>
+      value && isLocked(value.lockedUntil, now) ? value.lockedUntil : null,
+    ),
+  );
 }
 
 // ── Límite por IP ───────────────────────────────────────────────
@@ -522,16 +558,23 @@ export function ipLimitError(windowEnd: Date, now: Date): LoginActionFailure {
 /**
  * Al acertar: el contador global de la cuenta vuelve a 0, se quita su bloqueo
  * y se borra la fila del par de esa cuenta con esa IP. Las filas de par de
- * otras IP se quedan: un acierto de la víctima no desbloquea al atacante.
+ * otras IP se quedan: un acierto de la víctima no desbloquea al atacante. Con
+ * `factor: "code"`, borra también la fila de códigos de la cuenta; con
+ * `"password"` se queda, porque la contraseña no demuestra el segundo factor.
  */
-export async function resetFailures(userId: string, ip: string | null) {
+export async function resetFailures(
+  userId: string,
+  ip: string | null,
+  factor: AttemptFactor,
+): Promise<void> {
   await db.users.update({
     where: { id_user: userId },
     data: { failed_login_count: 0, locked_until: null },
     select: { id_user: true },
   });
-  const { key } = getPairCounter({ kind: "user", userId }, ip);
-  await db.login_rate_limit.deleteMany({ where: { key } });
+  const keys = [getPairCounter({ kind: "user", userId }, ip).key];
+  if (factor === "code") keys.push(getCodeCounter(userId).key);
+  await db.login_rate_limit.deleteMany({ where: { key: { in: keys } } });
 }
 
 // ── Códigos ───────────────────────────────────────────────────────────────
