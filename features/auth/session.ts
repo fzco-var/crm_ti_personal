@@ -583,9 +583,9 @@ export async function readTrustedDevices(): Promise<TrustedTokens> {
 
 /**
  * Confía en este dispositivo para el usuario durante TRUST_DEVICE_DAYS: borra
- * la fila del token que este navegador ya tenía para él, crea la nueva con IP
- * y navegador, y escribe su token en `crm_trusted` (conserva los de las otras
- * cuentas). Si la base falla, lo registra y no escribe la cookie. Nunca lanza.
+ * la fila del token que este navegador ya tenía para él y sus filas vencidas,
+ * crea la nueva con IP y navegador, y escribe su token en `crm_trusted`
+ * (conserva los de las otras cuentas). Si la base falla, lo registra y no escribe la cookie. Nunca lanza.
  */
 export async function trustDevice(userId: string): Promise<void> {
   try {
@@ -606,6 +606,9 @@ export async function trustDevice(userId: string): Promise<void> {
             }),
           ]
         : []),
+      db.trusted_device.deleteMany({
+        where: { id_user: userId, expires_at: { lte: now } },
+      }),
       db.trusted_device.create({
         data: {
           id_user: userId,
