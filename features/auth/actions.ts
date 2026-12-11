@@ -12,14 +12,15 @@ import {
   createSession,
   deleteSession,
   deleteUserSessions,
+  findTrustedDevice,
   getRequestIp,
   getSafeNext,
   hashLoginEmail,
   hashSetupSecret,
   isAuthSecretConfigured,
   isPendingSetupSecret,
+  markTrustedDeviceUsed,
   readPendingLogin,
-  readTrustedDevices,
   requireActionSession,
   trustDevice,
   writePendingLogin,
@@ -270,8 +271,6 @@ export async function submitPassword(input: {
             password: true,
             active: true,
             two_factor_active: true,
-            two_factor_reset_at: true,
-            trust_reset_at: true,
             password_temporary: true,
             password_changed_at: true,
           },
@@ -327,16 +326,15 @@ export async function submitPassword(input: {
       await rehashPassword(user.id_user, user.password, password);
     }
 
+    // Con la 2FA activa, la fila vigente del token de crm_trusted.
+    const deviceId = user.two_factor_active
+      ? await findTrustedDevice(user.id_user, now)
+      : null;
     const step = getNextLoginStep(
-      {
-        id: user.id_user,
-        twoFactorActive: user.two_factor_active,
-        twoFactorResetAt: user.two_factor_reset_at?.toISOString() ?? null,
-        trustResetAt: user.trust_reset_at?.toISOString() ?? null,
-      },
-      await readTrustedDevices(),
-      now,
+      { twoFactorActive: user.two_factor_active },
+      deviceId !== null,
     );
+    if (deviceId !== null) await markTrustedDeviceUsed(deviceId, now);
 
     // Con "setup" o "code", los contadores del par y global se conservan (se
     // deshace la reserva): los reinicia el código.
@@ -682,8 +680,8 @@ export async function submitCode(input: {
  * y rechaza la temporal sin contar fallo: la contraseña y la 2FA ya se
  * demostraron, así que no reserva intentos. En una transacción, condicionada
  * a la temporal leída, guarda la nueva y cierra todas sus sesiones; luego
- * crea la sesión, borra `crm_login` y redirige a `next`. No escribe
- * `trust_reset_at`.
+ * crea la sesión, borra `crm_login` y redirige a `next`. No anula los
+ * dispositivos de confianza: la concedida en este mismo login es legítima.
  */
 export async function changeTemporaryPassword(input: {
   newPassword: unknown;

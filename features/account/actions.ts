@@ -16,7 +16,11 @@ import type {
   StartTwoFactorChangeResult,
 } from "@/features/account/types/account";
 import { getChangePasswordErrors } from "@/features/account/utils";
-import { getRequestIp, requireActionSession } from "@/features/auth/session";
+import {
+  deleteUserTrustedDevices,
+  getRequestIp,
+  requireActionSession,
+} from "@/features/auth/session";
 import {
   decryptTotpSecret,
   encryptTotpSecret,
@@ -110,8 +114,8 @@ function reserveOwnAttempt(
  * Cambia la contraseña propia con la actual. Bloqueada, no compara. Una
  * actual errónea cuenta para el bloqueo; una nueva igual a la actual se
  * rechaza sin contar. Si acierta, en una transacción guarda la nueva, quita
- * "Temporal", fecha el cambio, anula los dispositivos de confianza
- * (`trust_reset_at`) y cierra las otras sesiones.
+ * "Temporal", fecha el cambio, borra todos los dispositivos de confianza
+ * (también el de este navegador) y cierra las otras sesiones.
  */
 export async function changePassword(
   input: unknown,
@@ -187,11 +191,11 @@ export async function changePassword(
           password: hash,
           password_temporary: false,
           password_changed_at: changedAt,
-          // Anula todos los dispositivos de confianza, también este.
-          trust_reset_at: changedAt,
         },
         select: { id_user: true },
       });
+      // Anula todos los dispositivos de confianza, también este.
+      await deleteUserTrustedDevices(tx, session.userId);
       const { count } = await tx.session.deleteMany({
         where: {
           id_user: session.userId,
@@ -317,7 +321,7 @@ export async function startTwoFactorChange(
 /**
  * Fase 2: comprueba el código del teléfono nuevo contra el secreto pendiente
  * (el actual no sirve). Si acierta, en una transacción condicionada a ese
- * secreto lo pasa a `totp_secret`, anula los dispositivos de confianza,
+ * secreto lo pasa a `totp_secret`, borra todos los dispositivos de confianza,
  * reemplaza los 10 códigos de respaldo y cierra las otras sesiones. Los
  * códigos solo existen en claro en esta respuesta.
  */
@@ -382,6 +386,7 @@ export async function confirmTwoFactorChange(
         },
       });
       if (count === 0) return null;
+      await deleteUserTrustedDevices(tx, session.userId);
       await tx.user_backup_code.deleteMany({
         where: { id_user: session.userId },
       });

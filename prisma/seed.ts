@@ -135,7 +135,8 @@ async function main() {
 
     // Crea los usuarios con la 2FA "Pendiente". Al actualizarlos no toca la
     // 2FA (two_factor_active, totp_secret, totp_last_step, two_factor_reset_at
-    // ni user_backup_code): volver a sembrar conserva la 2FA configurada.
+    // ni user_backup_code) ni trusted_device: volver a sembrar conserva la 2FA
+    // configurada y los dispositivos de confianza.
     for (const user of users) {
       const data = {
         first_name: user.firstName,

@@ -12,8 +12,9 @@ export interface PendingLogin {
   setupSecretHash?: string;
 }
 
-// userId → fecha ISO de vencimiento.
-export type TrustedDevices = Record<string, string>;
+// Cookie firmada crm_trusted: userId → token (32 bytes aleatorios en
+// base64url, 43 caracteres). La base guarda solo su SHA-256.
+export type TrustedTokens = Record<string, string>;
 
 // La sesión validada que devuelven getSession y requireSession.
 export interface ServerSession {

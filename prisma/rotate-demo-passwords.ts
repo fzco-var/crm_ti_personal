@@ -1,6 +1,6 @@
 // Script de un solo uso: en la base de `DIRECT_URL`, da una
 // contraseña temporal aleatoria a cada usuario que aún use la contraseña de
-// ejemplo, cierra sus sesiones y anula sus dispositivos de confianza.
+// ejemplo, cierra sus sesiones y borra sus dispositivos de confianza.
 //
 //   npx tsx prisma/rotate-demo-passwords.ts           # solo lista
 //   npx tsx prisma/rotate-demo-passwords.ts --apply   # cambia las contraseñas
@@ -97,11 +97,13 @@ async function main() {
             password: hash,
             password_temporary: true,
             password_changed_at: now,
-            trust_reset_at: now,
           },
         });
         if (count === 0) return false;
         await tx.session.deleteMany({ where: { id_user: user.id_user } });
+        await tx.trusted_device.deleteMany({
+          where: { id_user: user.id_user },
+        });
         return true;
       });
 

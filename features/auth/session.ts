@@ -4,7 +4,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -19,7 +19,7 @@ import {
 import type {
   PendingLogin,
   ServerSession,
-  TrustedDevices,
+  TrustedTokens,
 } from "@/features/auth/types/auth";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { db } from "@/lib/db";
@@ -35,6 +35,8 @@ const MAX_USER_AGENT_LENGTH = 255;
 const DEFAULT_NEXT = "/dashboard";
 // crm_login.setupSecretHash: SHA-256 en hexadecimal (64 caracteres).
 const SETUP_SECRET_HASH_PATTERN = /^[0-9a-f]{64}$/;
+// Token de crm_trusted: 32 bytes en base64url (43 caracteres).
+const TRUSTED_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -459,7 +461,6 @@ export interface PendingLoginUser {
   lastName: string;
   email: string;
   twoFactorActive: boolean;
-  twoFactorResetAt: string | null; // ISO 8601; último "Restablecer 2FA"
 }
 
 /** El usuario activo con ese id, o `null` si no existe o está desactivado. */
@@ -475,7 +476,6 @@ export async function getLoginUser(
       email: true,
       active: true,
       two_factor_active: true,
-      two_factor_reset_at: true,
     },
   });
   if (!row?.active) return null;
@@ -485,7 +485,6 @@ export async function getLoginUser(
     lastName: row.last_name,
     email: row.email,
     twoFactorActive: row.two_factor_active,
-    twoFactorResetAt: row.two_factor_reset_at?.toISOString() ?? null,
   };
 }
 
@@ -550,37 +549,129 @@ export async function clearPendingLogin() {
 
 // ── Dispositivos de confianza (crm_trusted) ───────────────────────────────
 
-/** userId → vencimiento ISO; se descartan las entradas inválidas o vencidas. */
-function parseTrustedDevices(
-  raw: string | undefined,
-  now: Date,
-): TrustedDevices {
+/** Sin valores ni URL de la base: el código de Prisma o el nombre del error. */
+function logAuthError(action: string, error: unknown) {
+  const detail =
+    error instanceof Prisma.PrismaClientKnownRequestError
+      ? `Prisma ${error.code}`
+      : error instanceof Error
+        ? error.name
+        : typeof error;
+  console.error(`[auth] ${action} falló: ${detail}`);
+}
+
+/**
+ * userId → token. Se descartan las entradas cuyo valor no tiene el formato de
+ * token: una cookie del formato anterior (fechas ISO) queda vacía.
+ */
+function parseTrustedDevices(raw: string | undefined): TrustedTokens {
   const value = unsign("trusted", raw);
   if (!isRecord(value)) return {};
-  const devices: TrustedDevices = {};
-  for (const [userId, expiresAt] of Object.entries(value)) {
-    if (isFutureIso(expiresAt, now)) devices[userId] = expiresAt;
+  const tokens: TrustedTokens = {};
+  for (const [userId, token] of Object.entries(value)) {
+    if (typeof token === "string" && TRUSTED_TOKEN_PATTERN.test(token)) {
+      tokens[userId] = token;
+    }
   }
-  return devices;
+  return tokens;
 }
 
-export async function readTrustedDevices(): Promise<TrustedDevices> {
+export async function readTrustedDevices(): Promise<TrustedTokens> {
   const raw = (await cookies()).get(TRUSTED_COOKIE)?.value;
-  return parseTrustedDevices(raw, new Date());
+  return parseTrustedDevices(raw);
 }
 
-/** Confía en este dispositivo para el usuario durante TRUST_DEVICE_DAYS. */
-export async function trustDevice(userId: string) {
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + TRUST_DEVICE_DAYS * DAY_MS);
-  const cookieStore = await cookies();
-  const devices = parseTrustedDevices(
-    cookieStore.get(TRUSTED_COOKIE)?.value,
-    now,
-  );
-  devices[userId] = expiresAt.toISOString();
-  cookieStore.set(TRUSTED_COOKIE, sign("trusted", devices), {
-    ...COOKIE_OPTIONS,
-    expires: expiresAt,
+/**
+ * Confía en este dispositivo para el usuario durante TRUST_DEVICE_DAYS: borra
+ * la fila del token que este navegador ya tenía para él, crea la nueva con IP
+ * y navegador, y escribe su token en `crm_trusted` (conserva los de las otras
+ * cuentas). Si la base falla, lo registra y no escribe la cookie. Nunca lanza.
+ */
+export async function trustDevice(userId: string): Promise<void> {
+  try {
+    const cookieStore = await cookies();
+    const requestHeaders = await headers();
+    const ip = await getRequestIp();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + TRUST_DEVICE_DAYS * DAY_MS);
+    const tokens = parseTrustedDevices(cookieStore.get(TRUSTED_COOKIE)?.value);
+    const previous = tokens[userId];
+    const token = randomBytes(32).toString("base64url");
+
+    await db.$transaction([
+      ...(previous
+        ? [
+            db.trusted_device.deleteMany({
+              where: { token_hash: hashToken(previous), id_user: userId },
+            }),
+          ]
+        : []),
+      db.trusted_device.create({
+        data: {
+          id_user: userId,
+          token_hash: hashToken(token),
+          ip,
+          user_agent:
+            requestHeaders.get("user-agent")?.slice(0, MAX_USER_AGENT_LENGTH) ||
+            null,
+          created_at: now,
+          expires_at: expiresAt,
+        },
+        select: { id_trusted_device: true },
+      }),
+    ]);
+
+    tokens[userId] = token;
+    cookieStore.set(TRUSTED_COOKIE, sign("trusted", tokens), {
+      ...COOKIE_OPTIONS,
+      expires: expiresAt,
+    });
+  } catch (error) {
+    logAuthError("trustDevice", error);
+  }
+}
+
+/**
+ * El `id_trusted_device` vigente (`expires_at > now`) del token de
+ * `crm_trusted` para ese usuario, o `null`. Una cookie manipulada se descarta
+ * sin consultar la base.
+ */
+export async function findTrustedDevice(
+  userId: string,
+  now: Date,
+): Promise<string | null> {
+  const token = (await readTrustedDevices())[userId];
+  if (!token) return null;
+  const row = await db.trusted_device.findFirst({
+    where: {
+      token_hash: hashToken(token),
+      id_user: userId,
+      expires_at: { gt: now },
+    },
+    select: { id_trusted_device: true },
   });
+  return row?.id_trusted_device ?? null;
+}
+
+/** Escribe `last_used_at`; no alarga el vencimiento. Nunca lanza. */
+export async function markTrustedDeviceUsed(
+  deviceId: string,
+  now: Date,
+): Promise<void> {
+  try {
+    await db.trusted_device.updateMany({
+      where: { id_trusted_device: deviceId },
+      data: { last_used_at: now },
+    });
+  } catch (error) {
+    logAuthError("markTrustedDeviceUsed", error);
+  }
+}
+
+/** Borra todos los dispositivos de confianza del usuario, dentro de la transacción recibida. */
+export async function deleteUserTrustedDevices(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<void> {
+  await tx.trusted_device.deleteMany({ where: { id_user: userId } });
 }
