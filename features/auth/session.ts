@@ -643,17 +643,28 @@ export async function findTrustedDevice(
   userId: string,
   now: Date,
 ): Promise<string | null> {
-  const token = (await readTrustedDevices())[userId];
-  if (!token) return null;
+  const tokenHash = await getTrustedTokenHash(userId);
+  if (!tokenHash) return null;
   const row = await db.trusted_device.findFirst({
     where: {
-      token_hash: hashToken(token),
+      token_hash: tokenHash,
       id_user: userId,
       expires_at: { gt: now },
     },
     select: { id_trusted_device: true },
   });
   return row?.id_trusted_device ?? null;
+}
+
+/**
+ * El SHA-256 del token de `crm_trusted` para ese usuario, o `null`: para
+ * marcar "Este navegador" en la lista de dispositivos.
+ */
+export async function getTrustedTokenHash(
+  userId: string,
+): Promise<string | null> {
+  const token = (await readTrustedDevices())[userId];
+  return token ? hashToken(token) : null;
 }
 
 /** Escribe `last_used_at`; no alarga el vencimiento. Nunca lanza. */
