@@ -22,10 +22,14 @@ import {
   resetTwoFactor,
   revokeUserSession,
   revokeUserSessions,
+  revokeUserTrustedDevice,
+  revokeUserTrustedDevices,
   setUserActive,
   updateUser,
 } from "@/features/users/actions";
 import type {
+  TrustedDevice,
+  TrustedDevicesResult,
   User,
   UserActionField,
   UserActionResult,
@@ -41,6 +45,7 @@ import {
   formatPasswordAge,
   getFullName,
   getPasswordError,
+  getRevokedDevicesText,
   getUserFieldErrors,
   getUserRole,
   isTemporaryPasswordExpired,
@@ -219,6 +224,7 @@ export function UserEditForm({
   roles,
   sessionUserId,
   sessions,
+  trustedDevices,
   minPasswordLength,
   created = false,
   permissions,
@@ -229,6 +235,8 @@ export function UserEditForm({
   sessionUserId: string;
   /** Las sesiones vigentes del usuario. */
   sessions: UserSession[];
+  /** Sus dispositivos de confianza vigentes. */
+  trustedDevices: TrustedDevice[];
   /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
   minPasswordLength: number;
   /** Viene del alta: muestra "Usuario @… creado con el rol …". */
@@ -255,6 +263,7 @@ export function UserEditForm({
       roles={roles}
       sessionUserId={sessionUserId}
       sessions={sessions}
+      trustedDevices={trustedDevices}
       minPasswordLength={minPasswordLength}
       today={today}
       created={created}
@@ -268,6 +277,7 @@ function EditForm({
   roles,
   sessionUserId,
   sessions: initialSessions,
+  trustedDevices: initialTrustedDevices,
   minPasswordLength,
   today,
   created,
@@ -277,6 +287,7 @@ function EditForm({
   roles: Role[];
   sessionUserId: string;
   sessions: UserSession[];
+  trustedDevices: TrustedDevice[];
   minPasswordLength: number;
   today: string;
   created: boolean;
@@ -288,6 +299,8 @@ function EditForm({
   const [account, setAccount] = useState(user);
   // Las sesiones vigentes; "Cerrar" las reemplaza por la lista devuelta.
   const [sessions, setSessions] = useState(initialSessions);
+  // Los dispositivos de confianza; "Revocar" los reemplaza por la lista devuelta.
+  const [trustedDevices, setTrustedDevices] = useState(initialTrustedDevices);
   const original = toFormValues(account);
   const [values, setValues] = useState(original);
   const [tempOpen, setTempOpen] = useState(false);
@@ -365,6 +378,8 @@ function EditForm({
         setAccount(result.user);
         setValues(toFormValues(result.user));
       }
+      // La contraseña temporal borró sus dispositivos de confianza.
+      if (activeTempPassword) setTrustedDevices([]);
       setServerResult(null);
       setNotice(`Cambios guardados (${count}).`);
       closeTempPassword();
@@ -379,7 +394,8 @@ function EditForm({
   function runImmediate(
     action: () => Promise<UserActionResult>,
     successNotice: string,
-    // Desactivar y restablecer la 2FA también borran sus sesiones.
+    // Desactivar y restablecer la 2FA también borran sus sesiones y sus
+    // dispositivos de confianza.
     closesSessions = false,
   ) {
     if (pending) return;
@@ -391,8 +407,36 @@ function EditForm({
         return;
       }
       if (result.user) setAccount(result.user);
-      if (closesSessions) setSessions([]);
+      if (closesSessions) {
+        setSessions([]);
+        setTrustedDevices([]);
+      }
       setNotice(successNotice);
+    });
+  }
+
+  /**
+   * "Revocar" un dispositivo de confianza o todos: inmediato, sin pasar por
+   * "Guardar". Pinta la lista devuelta y el aviso.
+   */
+  function runTrustedDevices(
+    action: () => Promise<TrustedDevicesResult>,
+    getNotice: (revoked: number) => string,
+  ) {
+    if (pending) return;
+    setFormError("");
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) {
+        setFormError(result.formError);
+        return;
+      }
+      const revoked = Math.max(
+        0,
+        trustedDevices.length - result.trustedDevices.length,
+      );
+      setTrustedDevices(result.trustedDevices);
+      setNotice(getNotice(revoked));
     });
   }
 
@@ -735,6 +779,7 @@ function EditForm({
           account={account}
           isCurrentUser={isCurrentUser}
           sessions={sessions}
+          trustedDevices={trustedDevices}
           disabled={deleted || pending}
           canManage={canEdit}
           onRevokeSession={(sessionId) =>
@@ -750,6 +795,18 @@ function EditForm({
                 closed === 1
                   ? "Cerramos 1 sesión."
                   : `Cerramos ${closed} sesiones.`,
+            )
+          }
+          onRevokeTrustedDevice={(deviceId) =>
+            runTrustedDevices(
+              () => revokeUserTrustedDevice(account.id, deviceId),
+              () => "Dispositivo revocado.",
+            )
+          }
+          onRevokeAllTrustedDevices={() =>
+            runTrustedDevices(
+              () => revokeUserTrustedDevices(account.id),
+              getRevokedDevicesText,
             )
           }
           onResetTwoFactor={() =>

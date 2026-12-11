@@ -4,14 +4,20 @@ import Link from "next/link";
 import { useId } from "react";
 import { TONE_CLASSES } from "@/components/tone";
 import { SessionList } from "@/features/users/components/session-list";
-import type { User, UserSession } from "@/features/users/types/user";
+import { TrustedDeviceList } from "@/features/users/components/trusted-device-list";
+import type {
+  TrustedDevice,
+  User,
+  UserSession,
+} from "@/features/users/types/user";
 import { getBackupCodesText } from "@/features/users/utils";
 
 /**
- * 2FA, sesiones y actividad. "Restablecer 2FA" y los botones de sesiones son
- * inmediatos: no pasan por "Guardar" ni piden confirmación. En la cuenta
- * propia, "Restablecer 2FA" está deshabilitado (la 2FA propia se cambia en
- * `/account`) y la sesión actual no se cierra. La base todavía no guarda actividad.
+ * 2FA, sesiones, dispositivos de confianza y actividad. "Restablecer 2FA" y
+ * los botones de sesiones y dispositivos son inmediatos: no pasan por
+ * "Guardar" ni piden confirmación. En la cuenta propia, "Restablecer 2FA"
+ * está deshabilitado (la 2FA propia se cambia en `/account`) y la sesión
+ * actual no se cierra, pero el dispositivo de este navegador sí se revoca. La base todavía no guarda actividad.
  * Sin `canManage` (`usuarios.editar` y la regla contra la escalada), no hay
  * botones.
  */
@@ -19,20 +25,26 @@ export function UserSecurity({
   account,
   isCurrentUser,
   sessions,
+  trustedDevices,
   disabled,
   canManage,
   onResetTwoFactor,
   onRevokeSession,
   onRevokeAllSessions,
+  onRevokeTrustedDevice,
+  onRevokeAllTrustedDevices,
 }: {
   account: Pick<User, "twoFactorActive" | "backupCodesRemaining">;
   isCurrentUser: boolean;
   sessions: UserSession[];
+  trustedDevices: TrustedDevice[];
   disabled: boolean;
   canManage: boolean;
   onResetTwoFactor: () => void;
   onRevokeSession: (sessionId: string) => void;
   onRevokeAllSessions: () => void;
+  onRevokeTrustedDevice: (deviceId: string) => void;
+  onRevokeAllTrustedDevices: () => void;
 }) {
   const headingId = useId();
   const { twoFactorActive, backupCodesRemaining } = account;
@@ -101,6 +113,15 @@ export function UserSecurity({
         readOnly={!canManage}
         onRevokeSession={onRevokeSession}
         onRevokeAllSessions={onRevokeAllSessions}
+      />
+
+      <TrustedDeviceList
+        className="border-t border-line-soft pt-[18px]"
+        devices={trustedDevices}
+        disabled={disabled}
+        readOnly={!canManage}
+        onRevokeDevice={onRevokeTrustedDevice}
+        onRevokeAllDevices={onRevokeAllTrustedDevices}
       />
 
       <div className="flex flex-col gap-2 border-t border-line-soft pt-[18px]">

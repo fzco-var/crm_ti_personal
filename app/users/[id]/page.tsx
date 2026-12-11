@@ -12,7 +12,11 @@ import { can } from "@/features/auth/utils";
 import { listRoles } from "@/features/roles/queries";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { UserEditForm } from "@/features/users/components/user-edit-form";
-import { getUserById, listUserSessions } from "@/features/users/queries";
+import {
+  getUserById,
+  listTrustedDevices,
+  listUserSessions,
+} from "@/features/users/queries";
 
 // Lee `params` y la base, así que se resuelve en cada petición, junto con la
 // página. `getUserById` usa `cache`: la página no repite la consulta.
@@ -53,13 +57,15 @@ async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
   await connection();
   const permissions = await getSessionPermissions();
   if (!can(permissions, "usuarios.ver")) return <ForbiddenNotice />;
-  const [user, roles, policy, sessionUserId, sessions] = await Promise.all([
-    getUserById(id),
-    listRoles(),
-    getSecurityPolicy(),
-    getSessionUserId(),
-    listUserSessions(id),
-  ]);
+  const [user, roles, policy, sessionUserId, sessions, trustedDevices] =
+    await Promise.all([
+      getUserById(id),
+      listRoles(),
+      getSecurityPolicy(),
+      getSessionUserId(),
+      listUserSessions(id),
+      listTrustedDevices(id),
+    ]);
   if (!user) notFound();
 
   return (
@@ -68,6 +74,7 @@ async function UserData({ params, searchParams }: PageProps<"/users/[id]">) {
       roles={roles}
       sessionUserId={sessionUserId}
       sessions={sessions}
+      trustedDevices={trustedDevices}
       minPasswordLength={policy.minPasswordLength}
       permissions={permissions}
       created={created === "1"}
