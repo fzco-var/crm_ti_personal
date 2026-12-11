@@ -24,6 +24,7 @@ import type { PermissionKey } from "@/features/roles/types/role";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import {
   USER_SELECT,
+  listTrustedDevices,
   listUserSessions,
   toUser,
 } from "@/features/users/queries";
@@ -34,6 +35,7 @@ import {
   userIdSchema,
 } from "@/features/users/schemas";
 import type {
+  TrustedDevicesResult,
   UserActionField,
   UserActionResult,
   UserCreateValues,
@@ -470,6 +472,82 @@ export async function revokeUserSessions(
     return { ok: true, sessions };
   } catch (error) {
     logError("revokeUserSessions", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/**
+ * Revoca un dispositivo de confianza del usuario: lo borra si es suyo. En la
+ * cuenta propia también el de este navegador, sin cerrar la sesión. Un
+ * dispositivo que ya no existe no es un error: devuelve la lista actual.
+ */
+export async function revokeUserTrustedDevice(
+  userId: string,
+  deviceId: string,
+): Promise<TrustedDevicesResult> {
+  await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
+  const parsedUser = userIdSchema.safeParse(userId);
+  const parsedDevice = userIdSchema.safeParse(deviceId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+  if (!parsedDevice.success) return { ok: false, formError: SAVE_ERROR };
+  const rejected = await checkTargetUser(
+    "revokeUserTrustedDevice",
+    mine,
+    parsedUser.data,
+  );
+  if (rejected) return rejected;
+
+  try {
+    await db.trusted_device.deleteMany({
+      where: {
+        id_trusted_device: parsedDevice.data,
+        id_user: parsedUser.data,
+      },
+    });
+    const trustedDevices = await listTrustedDevices(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, trustedDevices };
+  } catch (error) {
+    logError("revokeUserTrustedDevice", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/**
+ * Revoca todos los dispositivos de confianza del usuario (en la cuenta
+ * propia, también el de este navegador, sin cerrar la sesión). Devuelve la
+ * lista nueva.
+ */
+export async function revokeUserTrustedDevices(
+  userId: string,
+): Promise<TrustedDevicesResult> {
+  await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
+  const parsedUser = userIdSchema.safeParse(userId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+  const rejected = await checkTargetUser(
+    "revokeUserTrustedDevices",
+    mine,
+    parsedUser.data,
+  );
+  if (rejected) return rejected;
+
+  try {
+    await db.trusted_device.deleteMany({
+      where: { id_user: parsedUser.data },
+    });
+    const trustedDevices = await listTrustedDevices(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, trustedDevices };
+  } catch (error) {
+    logError("revokeUserTrustedDevices", error);
     return { ok: false, formError: SAVE_ERROR };
   }
 }
