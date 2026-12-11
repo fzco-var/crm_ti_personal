@@ -16,6 +16,7 @@ import {
 } from "@/features/auth/permissions";
 import {
   deleteUserSessions,
+  deleteUserTrustedDevices,
   requireActionSession,
 } from "@/features/auth/session";
 import { includesAll } from "@/features/auth/utils";
@@ -23,6 +24,7 @@ import type { PermissionKey } from "@/features/roles/types/role";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import {
   USER_SELECT,
+  listTrustedDevices,
   listUserSessions,
   toUser,
 } from "@/features/users/queries";
@@ -33,6 +35,7 @@ import {
   userIdSchema,
 } from "@/features/users/schemas";
 import type {
+  TrustedDevicesResult,
   UserActionField,
   UserActionResult,
   UserCreateValues,
@@ -258,7 +261,8 @@ async function updateFlags(
 
 /**
  * Desactiva o reactiva la cuenta. La propia no se puede desactivar. Al
- * desactivar, borra sus sesiones: su siguiente navegación lleva a /login.
+ * desactivar, borra sus sesiones (su siguiente navegación lleva a /login) y
+ * sus dispositivos de confianza.
  */
 export async function setUserActive(
   id: string,
@@ -283,16 +287,21 @@ export async function setUserActive(
     "setUserActive",
     userId,
     { active: parsedActive.data },
-    parsedActive.data ? undefined : (tx) => deleteUserSessions(tx, userId),
+    parsedActive.data
+      ? undefined
+      : async (tx) => {
+          await deleteUserSessions(tx, userId);
+          await deleteUserTrustedDevices(tx, userId);
+        },
   );
 }
 
 /**
  * La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. En una
  * transacción borra el secreto, el secreto de un cambio de teléfono en curso,
- * el último intervalo y los códigos de respaldo, escribe
- * `two_factor_reset_at` (anula los dispositivos de confianza anteriores) y
- * borra sus sesiones. La propia no se puede restablecer: el usuario cambia
+ * el último intervalo, los códigos de respaldo y los dispositivos de
+ * confianza, escribe `two_factor_reset_at` (solo como registro) y borra sus
+ * sesiones. La propia no se puede restablecer: el usuario cambia
  * su teléfono desde `/account`.
  */
 export async function resetTwoFactor(id: string): Promise<UserActionResult> {
@@ -321,14 +330,15 @@ export async function resetTwoFactor(id: string): Promise<UserActionResult> {
     },
     async (tx) => {
       await tx.user_backup_code.deleteMany({ where: { id_user: userId } });
+      await deleteUserTrustedDevices(tx, userId);
       await deleteUserSessions(tx, userId);
     },
   );
 }
 
 /**
- * Borra al usuario. En una transacción, primero borra sus sesiones y sus
- * códigos de respaldo, y deja sin usuario sus tickets asignados, los que
+ * Borra al usuario. En una transacción, primero borra sus sesiones, sus
+ * dispositivos de confianza y sus códigos de respaldo, y deja sin usuario sus tickets asignados, los que
  * reportó y sus entradas de actividad (todas las relaciones son `NoAction`),
  * y así los conserva. En los que reportó y en sus entradas guarda antes su
  * nombre, que se muestra como "<Nombre> (eliminado)". La cuenta propia no se
@@ -358,6 +368,7 @@ export async function deleteUser(id: string): Promise<UserActionResult> {
       // Sin fila, `delete` responde `P2025` ("Este usuario ya no existe.").
       const name = user ? `${user.first_name} ${user.last_name}` : "";
       await deleteUserSessions(tx, userId);
+      await deleteUserTrustedDevices(tx, userId);
       await tx.user_backup_code.deleteMany({ where: { id_user: userId } });
       await tx.tickets.updateMany({
         where: { assignee_id: userId },
@@ -466,10 +477,85 @@ export async function revokeUserSessions(
 }
 
 /**
+ * Revoca un dispositivo de confianza del usuario: lo borra si es suyo. En la
+ * cuenta propia también el de este navegador, sin cerrar la sesión. Un
+ * dispositivo que ya no existe no es un error: devuelve la lista actual.
+ */
+export async function revokeUserTrustedDevice(
+  userId: string,
+  deviceId: string,
+): Promise<TrustedDevicesResult> {
+  await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
+  const parsedUser = userIdSchema.safeParse(userId);
+  const parsedDevice = userIdSchema.safeParse(deviceId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+  if (!parsedDevice.success) return { ok: false, formError: SAVE_ERROR };
+  const rejected = await checkTargetUser(
+    "revokeUserTrustedDevice",
+    mine,
+    parsedUser.data,
+  );
+  if (rejected) return rejected;
+
+  try {
+    await db.trusted_device.deleteMany({
+      where: {
+        id_trusted_device: parsedDevice.data,
+        id_user: parsedUser.data,
+      },
+    });
+    const trustedDevices = await listTrustedDevices(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, trustedDevices };
+  } catch (error) {
+    logError("revokeUserTrustedDevice", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/**
+ * Revoca todos los dispositivos de confianza del usuario (en la cuenta
+ * propia, también el de este navegador, sin cerrar la sesión). Devuelve la
+ * lista nueva.
+ */
+export async function revokeUserTrustedDevices(
+  userId: string,
+): Promise<TrustedDevicesResult> {
+  await requireActionSession();
+  if (!(await hasPermission("usuarios.editar"))) {
+    return { ok: false, formError: FORBIDDEN_ERROR };
+  }
+  const mine = await getSessionPermissions();
+  const parsedUser = userIdSchema.safeParse(userId);
+  if (!parsedUser.success) return { ok: false, formError: USER_GONE };
+  const rejected = await checkTargetUser(
+    "revokeUserTrustedDevices",
+    mine,
+    parsedUser.data,
+  );
+  if (rejected) return rejected;
+
+  try {
+    await db.trusted_device.deleteMany({
+      where: { id_user: parsedUser.data },
+    });
+    const trustedDevices = await listTrustedDevices(parsedUser.data);
+    revalidatePath("/users", "layout");
+    return { ok: true, trustedDevices };
+  } catch (error) {
+    logError("revokeUserTrustedDevices", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/**
  * Con una contraseña temporal para otro usuario, en una
  * transacción: guarda los campos y el hash, la marca como temporal desde
- * ahora, anula sus dispositivos de confianza (`trust_reset_at`) y borra todas
- * sus sesiones.
+ * ahora y borra todos sus dispositivos de confianza y todas sus sesiones.
  */
 async function updateWithTemporaryPassword(
   id: string,
@@ -485,10 +571,10 @@ async function updateWithTemporaryPassword(
         password: hash,
         password_temporary: true,
         password_changed_at: now,
-        trust_reset_at: now,
       },
       select: USER_SELECT,
     });
+    await deleteUserTrustedDevices(tx, id);
     await deleteUserSessions(tx, id);
     return row;
   });

@@ -2,11 +2,15 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { cache } from "react";
-import { requireSession } from "@/features/auth/session";
+import { getTrustedTokenHash, requireSession } from "@/features/auth/session";
 import type { RoleUser } from "@/features/roles/types/role";
 import { getSecurityPolicy } from "@/features/settings/queries";
 import { userIdSchema } from "@/features/users/schemas";
-import type { User, UserSession } from "@/features/users/types/user";
+import type {
+  TrustedDevice,
+  User,
+  UserSession,
+} from "@/features/users/types/user";
 import { getDeviceLabel } from "@/features/users/utils";
 import { db } from "@/lib/db";
 
@@ -124,6 +128,45 @@ export async function listUserSessions(userId: string): Promise<UserSession[]> {
     createdAt: row.created_at.toISOString(),
     lastSeenAt: row.last_seen_at.toISOString(),
     isCurrent: row.id_session === session.sessionId,
+  }));
+}
+
+/**
+ * Los dispositivos de confianza vigentes (`expires_at > now`) del usuario, del
+ * más reciente al más antiguo. `[]` si el `id` no es un UUID, sin consultar la
+ * base. `isCurrent` compara con el token de `crm_trusted` de este navegador;
+ * nunca devuelve `token_hash`.
+ */
+export async function listTrustedDevices(
+  userId: string,
+): Promise<TrustedDevice[]> {
+  await requireSession();
+  const parsed = userIdSchema.safeParse(userId);
+  if (!parsed.success) return [];
+  const [rows, currentHash] = await Promise.all([
+    db.trusted_device.findMany({
+      where: { id_user: parsed.data, expires_at: { gt: new Date() } },
+      select: {
+        id_trusted_device: true,
+        token_hash: true,
+        ip: true,
+        user_agent: true,
+        created_at: true,
+        last_used_at: true,
+        expires_at: true,
+      },
+      orderBy: [{ created_at: "desc" }, { id_trusted_device: "asc" }],
+    }),
+    getTrustedTokenHash(parsed.data),
+  ]);
+  return rows.map((row) => ({
+    id: row.id_trusted_device,
+    device: getDeviceLabel(row.user_agent),
+    ip: row.ip ?? "",
+    createdAt: row.created_at.toISOString(),
+    expiresAt: row.expires_at.toISOString(),
+    lastUsedAt: row.last_used_at?.toISOString() ?? null,
+    isCurrent: currentHash !== null && row.token_hash === currentHash,
   }));
 }
 

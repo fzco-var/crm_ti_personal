@@ -1,4 +1,8 @@
-import type { UserSession } from "@/features/users/types/user";
+import type { TrustedDevice, UserSession } from "@/features/users/types/user";
+
+// Resultado de revokeOwnTrustedDevice y revokeOwnTrustedDevices: el mismo que
+// el de las acciones de /users/[id].
+export type { TrustedDevicesResult } from "@/features/users/types/user";
 
 // El usuario de la sesión, tal como lo muestra `/account`. Nunca lleva la
 // contraseña ni los secretos TOTP.
@@ -21,12 +25,18 @@ export interface TwoFactorChangeSetup {
 }
 
 // Resultados de features/account/actions.ts. `formError` y `fieldErrors` van
-// ya en texto; `sessions` es la lista nueva, para repintar "Sesiones".
+// ya en texto; `sessions` y `trustedDevices` son las listas nuevas, para
+// repintar "Sesiones" (tras escribir, `trustedDevices` es `[]`).
 
 export type ChangePasswordField = "currentPassword" | "newPassword";
 
 export type ChangePasswordResult =
-  | { ok: true; closedSessions: number; sessions: UserSession[] }
+  | {
+      ok: true;
+      closedSessions: number;
+      sessions: UserSession[];
+      trustedDevices: TrustedDevice[];
+    }
   | {
       ok: false;
       fieldErrors?: Partial<Record<ChangePasswordField, string>>;
@@ -43,6 +53,7 @@ export type ConfirmTwoFactorChangeResult =
       backupCodes: string[];
       closedSessions: number;
       sessions: UserSession[];
+      trustedDevices: TrustedDevice[];
     }
   | { ok: false; fieldErrors?: { code?: string }; formError?: string };
 

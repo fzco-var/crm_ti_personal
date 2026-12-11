@@ -15,7 +15,7 @@ import {
   getClosedSessionsText,
 } from "@/features/account/utils";
 import { PasswordField } from "@/features/users/components/password-field";
-import type { UserSession } from "@/features/users/types/user";
+import type { TrustedDevice, UserSession } from "@/features/users/types/user";
 import { daysSince, formatPasswordAge } from "@/features/users/utils";
 
 type Values = Record<ChangePasswordField, string>;
@@ -32,17 +32,20 @@ interface ServerResult {
 
 /**
  * Tarjeta "Contraseña": cambiar la propia con la actual. El largo mínimo lo
- * comprueba también el servidor. Al cambiarla cierra las otras sesiones, así
- * que repinta "Sesiones" con la lista devuelta.
+ * comprueba también el servidor. Al cambiarla cierra las otras sesiones y
+ * borra los dispositivos de confianza, así que repinta "Sesiones" con las
+ * listas devueltas.
  */
 export function PasswordCard({
   account,
   minPasswordLength,
   onSessionsChange,
+  onTrustedDevicesChange,
 }: {
   account: Pick<Account, "passwordTemporary" | "passwordChangedAt">;
   minPasswordLength: number;
   onSessionsChange: (sessions: UserSession[]) => void;
+  onTrustedDevicesChange: (devices: TrustedDevice[]) => void;
 }) {
   const id = useId();
   const today = useToday();
@@ -98,6 +101,7 @@ export function PasswordCard({
       setShown(false);
       setServerResult(null);
       onSessionsChange(result.sessions);
+      onTrustedDevicesChange(result.trustedDevices);
       setNotice(
         result.closedSessions > 0
           ? `Contraseña cambiada. ${getClosedSessionsText(result.closedSessions)}`

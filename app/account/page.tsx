@@ -5,7 +5,7 @@ import { AccountView } from "@/features/account/components/account-view";
 import { getAccount } from "@/features/account/queries";
 import { getSessionUserId } from "@/features/auth/session";
 import { getSecurityPolicy } from "@/features/settings/queries";
-import { listUserSessions } from "@/features/users/queries";
+import { listTrustedDevices, listUserSessions } from "@/features/users/queries";
 
 export const metadata: Metadata = { title: "Mi cuenta" };
 
@@ -29,15 +29,17 @@ export default function AccountPage() {
 async function AccountData() {
   await connection();
   const userId = await getSessionUserId();
-  const [account, sessions, policy] = await Promise.all([
+  const [account, sessions, trustedDevices, policy] = await Promise.all([
     getAccount(),
     listUserSessions(userId),
+    listTrustedDevices(userId),
     getSecurityPolicy(),
   ]);
   return (
     <AccountView
       account={account}
       sessions={sessions}
+      trustedDevices={trustedDevices}
       minPasswordLength={policy.minPasswordLength}
     />
   );

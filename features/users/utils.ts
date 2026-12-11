@@ -144,6 +144,38 @@ export function formatSessionActivity(lastSeenAt: string, now: number) {
   return minutes < 1 ? "Activa ahora" : `Activa hace ${minutes} min`;
 }
 
+// Dispositivos de confianza
+
+/**
+ * "Sin usar todavía", "Usado hace un momento" (menos de un minuto), "Usado
+ * hace N min", "Usado hace N h" o "Usado hace N días" ("1 día").
+ */
+export function formatTrustedDeviceUse(lastUsedAt: string | null, now: number) {
+  if (!lastUsedAt) return "Sin usar todavía";
+  const minutes = Math.floor((now - Date.parse(lastUsedAt)) / 60_000);
+  if (minutes < 1) return "Usado hace un momento";
+  if (minutes < 60) return `Usado hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Usado hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `Usado hace ${days} ${days === 1 ? "día" : "días"}`;
+}
+
+/** "Desde el 03 dic 2026 · vence el 02 ene 2027". */
+export function formatTrustedDevicePeriod(
+  createdAt: string,
+  expiresAt: string,
+) {
+  return `Desde el ${formatDate(createdAt)} · vence el ${formatDate(expiresAt)}`;
+}
+
+/** "Revocamos 1 dispositivo." o "Revocamos N dispositivos." */
+export function getRevokedDevicesText(count: number) {
+  return count === 1
+    ? "Revocamos 1 dispositivo."
+    : `Revocamos ${count} dispositivos.`;
+}
+
 // Validación
 
 export type UserField = "firstName" | "lastName" | "username" | "email";

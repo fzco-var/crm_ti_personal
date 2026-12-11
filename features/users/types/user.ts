@@ -27,6 +27,22 @@ export interface UserSession {
 export type UserSessionsResult =
   { ok: true; sessions: UserSession[] } | { ok: false; formError: string };
 
+// Un dispositivo de confianza vigente, para /users/[id] y /account.
+export interface TrustedDevice {
+  id: string; // id_trusted_device
+  device: string; // getDeviceLabel(user_agent): "Chrome en Windows", "Dispositivo desconocido"
+  ip: string; // "" si no se conoce
+  createdAt: string; // ISO 8601
+  expiresAt: string; // ISO 8601
+  lastUsedAt: string | null; // null si no se usó
+  isCurrent: boolean; // su token es el de crm_trusted de este navegador
+}
+
+// Resultado de las acciones de revocar: la lista nueva, para pintarla sin recargar.
+export type TrustedDevicesResult =
+  | { ok: true; trustedDevices: TrustedDevice[] }
+  | { ok: false; formError: string };
+
 export interface UserActivity {
   text: string; // "Inició sesión"
   daysAgo: number;

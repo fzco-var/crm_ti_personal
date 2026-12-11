@@ -465,12 +465,20 @@ export async function consumeIpAttempt(
 // Última limpieza de este proceso (ms desde la época); null si nunca.
 let lastCleanupAt: number | null = null;
 
+/** El código de Prisma o el nombre del error, sin valores. */
+function getErrorDetail(error: unknown): string {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    return `Prisma ${error.code}`;
+  }
+  return error instanceof Error ? error.name : typeof error;
+}
+
 /**
  * Borra las filas de `login_rate_limit` sin cambios en RATE_LIMIT_RETENTION_DAYS
- * y sin bloqueo vigente, como mucho una vez cada
- * RATE_LIMIT_CLEANUP_INTERVAL_MS por proceso (la hora se escribe antes de
- * borrar). Si el borrado falla, lo registra y sigue: nunca hace fallar el
- * login.
+ * y sin bloqueo vigente, y las de `trusted_device` vencidas, como mucho una
+ * vez cada RATE_LIMIT_CLEANUP_INTERVAL_MS por proceso (la hora se escribe
+ * antes de borrar). Si un borrado falla, lo registra y sigue: nunca hace
+ * fallar el login.
  */
 async function cleanupRateLimits(now: Date): Promise<void> {
   if (
@@ -490,13 +498,18 @@ async function cleanupRateLimits(now: Date): Promise<void> {
       },
     });
   } catch (error) {
-    const detail =
-      error instanceof Prisma.PrismaClientKnownRequestError
-        ? `Prisma ${error.code}`
-        : error instanceof Error
-          ? error.name
-          : typeof error;
-    console.error(`[auth] limpieza de login_rate_limit falló: ${detail}`);
+    console.error(
+      `[auth] limpieza de login_rate_limit falló: ${getErrorDetail(error)}`,
+    );
+  }
+  try {
+    await db.trusted_device.deleteMany({
+      where: { expires_at: { lte: now } },
+    });
+  } catch (error) {
+    console.error(
+      `[auth] limpieza de trusted_device falló: ${getErrorDetail(error)}`,
+    );
   }
 }
 

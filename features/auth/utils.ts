@@ -2,17 +2,10 @@ import {
   LOCK_BASE_MINUTES,
   LOCK_MAX_MINUTES,
   MAX_FAILED_LOGINS,
-  TRUST_DEVICE_DAYS,
 } from "@/features/auth/constants";
-import type {
-  CodeMode,
-  NextLoginStep,
-  TrustedDevices,
-} from "@/features/auth/types/auth";
+import type { CodeMode, NextLoginStep } from "@/features/auth/types/auth";
 import type { PermissionKey } from "@/features/roles/types/role";
 import { getFullName, getPasswordError } from "@/features/users/utils";
-
-const DAY_MS = 24 * 60 * 60_000;
 
 // ── Permisos ────────────────────────────────────────────────────
 
@@ -70,56 +63,18 @@ export const WRONG_CODE_ERRORS: Record<CodeMode, string> = {
   backup: "Código de respaldo inválido. Revisa que lo hayas copiado bien.",
 };
 
-/** El dispositivo es de confianza si su vencimiento es posterior a `now`. */
-export function isTrustedDevice(
-  userId: string,
-  devices: TrustedDevices,
-  now: Date,
-) {
-  const expiresAt = devices[userId];
-  if (!expiresAt) return false;
-  const time = new Date(expiresAt).getTime();
-  return !Number.isNaN(time) && time > now.getTime();
-}
-
 /**
- * La confianza vigente que se concedió después del último "Restablecer 2FA"
- * (`twoFactorResetAt`) y del último cambio de contraseña que la anula
- * (`trustResetAt`). Se concedió en `vencimiento − TRUST_DEVICE_DAYS`.
- */
-function hasValidTrust(
-  userId: string,
-  resets: { twoFactorResetAt: string | null; trustResetAt: string | null },
-  devices: TrustedDevices,
-  now: Date,
-) {
-  if (!isTrustedDevice(userId, devices, now)) return false;
-  const grantedAt =
-    new Date(devices[userId]).getTime() - TRUST_DEVICE_DAYS * DAY_MS;
-  return [resets.twoFactorResetAt, resets.trustResetAt].every(
-    (resetAt) => !resetAt || grantedAt > new Date(resetAt).getTime(),
-  );
-}
-
-/**
- * Tras una contraseña correcta: con la 2FA activa, entra si el
- * dispositivo es de confianza (concedida después de `twoFactorResetAt` y de
- * `trustResetAt`) y si no pide el código; con la 2FA "Pendiente", la
- * configura. "Exigir 2FA" no decide el paso: solo si `/login/setup` ofrece
- * "Ahora no".
+ * Tras una contraseña correcta: con la 2FA "Pendiente", la configura; con la
+ * 2FA activa, entra si el dispositivo es de confianza (`trusted`: su fila
+ * vigente en `trusted_device`) y si no pide el código. "Exigir 2FA" no decide
+ * el paso: solo si `/login/setup` ofrece "Ahora no".
  */
 export function getNextLoginStep(
-  user: {
-    id: string;
-    twoFactorActive: boolean;
-    twoFactorResetAt: string | null;
-    trustResetAt: string | null;
-  },
-  devices: TrustedDevices,
-  now: Date,
+  user: { twoFactorActive: boolean },
+  trusted: boolean,
 ): NextLoginStep {
   if (!user.twoFactorActive) return "setup";
-  return hasValidTrust(user.id, user, devices, now) ? "session" : "code";
+  return trusted ? "session" : "code";
 }
 
 // ── Inactividad ───────────────────────────────────────────────────────────

@@ -20,7 +20,7 @@ import {
 } from "@/features/auth/components/backup-codes-panel";
 import type { CodeMode } from "@/features/auth/types/auth";
 import { getCodeFormatError } from "@/features/auth/utils";
-import type { UserSession } from "@/features/users/types/user";
+import type { TrustedDevice, UserSession } from "@/features/users/types/user";
 import { getBackupCodesText } from "@/features/users/utils";
 
 const BACKUP_CODE_TOTAL = 10; // BACKUP_CODE_COUNT de features/auth/constants.ts
@@ -55,6 +55,7 @@ type Phase =
 export function TwoFactorCard({
   account,
   onSessionsChange,
+  onTrustedDevicesChange,
 }: {
   account: Pick<
     Account,
@@ -64,6 +65,7 @@ export function TwoFactorCard({
     | "twoFactorChangePending"
   >;
   onSessionsChange: (sessions: UserSession[]) => void;
+  onTrustedDevicesChange: (devices: TrustedDevice[]) => void;
 }) {
   const headingId = useId();
   const [remaining, setRemaining] = useState(account.backupCodesRemaining);
@@ -158,9 +160,10 @@ export function TwoFactorCard({
               cancelling={pending}
               onFormError={setFormError}
               onCancel={cancel}
-              onConfirmed={(backupCodes, closed, newSessions) => {
+              onConfirmed={(backupCodes, closed, newSessions, newDevices) => {
                 setChangePending(false);
                 onSessionsChange(newSessions);
+                onTrustedDevicesChange(newDevices);
                 setPhase({ name: "codes", backupCodes, closed });
               }}
             />
@@ -342,6 +345,7 @@ function ScanPhase({
     backupCodes: string[],
     closed: number,
     sessions: UserSession[],
+    trustedDevices: TrustedDevice[],
   ) => void;
 }) {
   const id = useId();
@@ -370,7 +374,12 @@ function ScanPhase({
         onFormError(result.formError ?? "");
         return;
       }
-      onConfirmed(result.backupCodes, result.closedSessions, result.sessions);
+      onConfirmed(
+        result.backupCodes,
+        result.closedSessions,
+        result.sessions,
+        result.trustedDevices,
+      );
     });
   }
 

@@ -216,15 +216,15 @@ model users {
   locked_until        DateTime?          @db.Timestamp(6) // NULL es sin bloqueo
   totp_secret         String?            @db.VarChar(255) // secreto cifrado ("v1.<iv>.<tag>.<cifrado>"); NULL sin configurar
   totp_last_step      Int? // último intervalo TOTP aceptado; NULL si ninguno
-  two_factor_reset_at DateTime?          @db.Timestamp(6) // último "Restablecer 2FA"; anula confianzas anteriores
+  two_factor_reset_at DateTime?          @db.Timestamp(6) // último "Restablecer 2FA" o cambio de teléfono; solo registro
   totp_pending_secret String?            @db.VarChar(255) // secreto nuevo sin confirmar de "Cambiar de teléfono", cifrado como totp_secret; NULL si no hay cambio en curso
-  trust_reset_at      DateTime?          @db.Timestamp(6) // último cambio de contraseña que anula los dispositivos de confianza
   tickets          tickets[]          @relation("ticket_assignee")
   requested_tickets   tickets[]          @relation("ticket_requester")
   rol                 rol?               @relation(fields: [id_rol], references: [id_rol], onDelete: NoAction, onUpdate: NoAction)
   ticket_activity     ticket_activity[]
   session             session[]
   user_backup_code    user_backup_code[]
+  trusted_device      trusted_device[]
 }
 
 // Un código de respaldo por fila; 10 por usuario con la 2FA activa.
@@ -251,6 +251,21 @@ model session {
   last_seen_at DateTime @default(now()) @db.Timestamp(6)
   expires_at   DateTime @db.Timestamp(6) // created_at + 7 días
   users        users    @relation(fields: [id_user], references: [id_user], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([id_user])
+}
+
+// Un dispositivo de confianza por fila: entra sin código 2FA hasta expires_at.
+model trusted_device {
+  id_trusted_device String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id_user           String    @db.Uuid
+  token_hash        String    @unique @db.Char(64) // SHA-256 en hexadecimal del token de crm_trusted
+  ip                String?   @db.VarChar(45) // IP completa al concederla; NULL si no se conoce
+  user_agent        String?   @db.VarChar(255) // cortado a 255
+  created_at        DateTime  @default(now()) @db.Timestamp(6) // cuándo se concedió
+  last_used_at      DateTime? @db.Timestamp(6) // último login sin código; NULL si no se usó
+  expires_at        DateTime  @db.Timestamp(6) // created_at + 30 días, fijo
+  users             users     @relation(fields: [id_user], references: [id_user], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([id_user])
 }
