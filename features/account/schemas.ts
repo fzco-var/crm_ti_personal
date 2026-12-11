@@ -10,6 +10,9 @@ export const CURRENT_PASSWORD_MAX_LENGTH = 1024;
 /** El id de una sesión propia, para "Cerrar". */
 export const sessionIdSchema = z.uuid("invalid");
 
+/** El id de un dispositivo de confianza propio, para "Revocar". */
+export const trustedDeviceIdSchema = z.uuid("invalid");
+
 /** Un código desmesurado no se compara, como en el login. */
 const CODE_MAX_LENGTH = 20;
 

@@ -7,6 +7,7 @@ import {
   getChangePasswordSchema,
   newPhoneCodeSchema,
   sessionIdSchema,
+  trustedDeviceIdSchema,
 } from "@/features/account/schemas";
 import type {
   AccountSessionsResult,
@@ -14,6 +15,7 @@ import type {
   ChangePasswordResult,
   ConfirmTwoFactorChangeResult,
   StartTwoFactorChangeResult,
+  TrustedDevicesResult,
 } from "@/features/account/types/account";
 import { getChangePasswordErrors } from "@/features/account/utils";
 import {
@@ -40,7 +42,7 @@ import {
   spendBackupCode,
 } from "@/features/auth/verification";
 import { getSecurityPolicy } from "@/features/settings/queries";
-import { listUserSessions } from "@/features/users/queries";
+import { listTrustedDevices, listUserSessions } from "@/features/users/queries";
 import { db } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { buildOtpauthUri, findTotpStep, generateTotpSecret } from "@/lib/totp";
@@ -207,7 +209,8 @@ export async function changePassword(
 
     revalidateAccount();
     const sessions = await listUserSessions(session.userId);
-    return { ok: true, closedSessions, sessions };
+    // La transacción borró todos los dispositivos de confianza.
+    return { ok: true, closedSessions, sessions, trustedDevices: [] };
   } catch (error) {
     logError("changePassword", error);
     return { ok: false, formError: SAVE_ERROR };
@@ -409,7 +412,14 @@ export async function confirmTwoFactorChange(
     await resetFailures(session.userId, ip, "code");
     revalidateAccount();
     const sessions = await listUserSessions(session.userId);
-    return { ok: true, backupCodes, closedSessions, sessions };
+    // La transacción borró todos los dispositivos de confianza.
+    return {
+      ok: true,
+      backupCodes,
+      closedSessions,
+      sessions,
+      trustedDevices: [],
+    };
   } catch (error) {
     logError("confirmTwoFactorChange", error);
     return { ok: false, formError: SAVE_ERROR };
@@ -481,6 +491,49 @@ export async function revokeOtherSessions(): Promise<AccountSessionsResult> {
     return { ok: true, sessions };
   } catch (error) {
     logError("revokeOtherSessions", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+// ── Dispositivos de confianza ─────────────────────────────────────────────
+
+/**
+ * Revoca un dispositivo de confianza propio: lo borra si es del usuario de la
+ * sesión, también el de este navegador (no cierra la sesión). No pide código:
+ * revocar nunca da acceso. Un dispositivo que ya no existe no es un error:
+ * devuelve la lista actual.
+ */
+export async function revokeOwnTrustedDevice(
+  deviceId: unknown,
+): Promise<TrustedDevicesResult> {
+  const session = await requireActionSession();
+  const parsed = trustedDeviceIdSchema.safeParse(deviceId);
+  if (!parsed.success) return { ok: false, formError: SAVE_ERROR };
+
+  try {
+    await db.trusted_device.deleteMany({
+      where: { id_trusted_device: parsed.data, id_user: session.userId },
+    });
+    const trustedDevices = await listTrustedDevices(session.userId);
+    revalidateAccount();
+    return { ok: true, trustedDevices };
+  } catch (error) {
+    logError("revokeOwnTrustedDevice", error);
+    return { ok: false, formError: SAVE_ERROR };
+  }
+}
+
+/** Revoca todos los dispositivos de confianza propios, también este. */
+export async function revokeOwnTrustedDevices(): Promise<TrustedDevicesResult> {
+  const session = await requireActionSession();
+
+  try {
+    await db.trusted_device.deleteMany({ where: { id_user: session.userId } });
+    const trustedDevices = await listTrustedDevices(session.userId);
+    revalidateAccount();
+    return { ok: true, trustedDevices };
+  } catch (error) {
+    logError("revokeOwnTrustedDevices", error);
     return { ok: false, formError: SAVE_ERROR };
   }
 }
