@@ -1,6 +1,6 @@
 # SPEC 32 — Dispositivos de confianza en la base, con lista y revocación
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 22, SPEC 23, SPEC 24, SPEC 25, SPEC 27, SPEC 30
 > **Fecha:** 2026-12-11
 > **Objetivo:** Cerrar el hallazgo 5 de la auditoría del 2026-12-08: cada dispositivo de confianza será una fila de la base, que el usuario verá y revocará uno a uno en `/account` y un administrador en `/users/[id]`.
@@ -304,50 +304,50 @@ Las pruebas y la migración se hacen con `.env.ensayo`, comprobando antes que su
 
 **General**
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `npx prisma validate` termina sin errores y `trust_reset_at` no aparece en `prisma/schema.prisma` ni en `app/`, `features/` ni `prisma/*.ts`.
-- [ ] `19_trusted_devices` está aplicada en la rama de ensayo, y `users` ya no tiene la columna `trust_reset_at`.
-- [ ] Las cuatro acciones nuevas empiezan con `requireActionSession()`, y las dos de `features/users/actions.ts` siguen con `hasPermission("usuarios.editar")`, fuera de cualquier `try`. `listTrustedDevices` empieza con `requireSession()`.
-- [ ] `createHmac` con `AUTH_SECRET` solo aparece en `authHmac` (`features/auth/session.ts`).
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `npx prisma validate` termina sin errores y `trust_reset_at` no aparece en `prisma/schema.prisma` ni en `app/`, `features/` ni `prisma/*.ts`.
+- [x] `19_trusted_devices` está aplicada en la rama de ensayo, y `users` ya no tiene la columna `trust_reset_at`.
+- [x] Las cuatro acciones nuevas empiezan con `requireActionSession()`, y las dos de `features/users/actions.ts` siguen con `hasPermission("usuarios.editar")`, fuera de cualquier `try`. `listTrustedDevices` empieza con `requireSession()`.
+- [x] `createHmac` con `AUTH_SECRET` solo aparece en `authHmac` (`features/auth/session.ts`).
 
 **Conceder y usar** (con Playwright, un usuario con la 2FA activa)
 
-- [ ] Entrar con "Recordar este dispositivo" crea una fila en `trusted_device` con `expires_at` a 30 días, la IP y el navegador. La cookie `crm_trusted` no contiene el `token_hash` de la fila.
-- [ ] El siguiente login desde ese navegador no pide código y escribe `last_used_at`. `expires_at` no cambia.
-- [ ] Volver a marcar "Recordar este dispositivo" desde el mismo navegador (tras revocarlo) deja una sola fila de ese usuario para ese navegador.
-- [ ] Un `crm_trusted` con el formato anterior (`userId → fecha ISO`, firmado con `"trusted"`) no salta el código.
-- [ ] Con `expires_at` en el pasado (puesto a mano en ensayo), el login pide el código y la lista no muestra la fila.
-- [ ] Copiar el valor de `crm_trusted` en otro contexto de Playwright con otra cuenta no salta el código de esa otra cuenta.
+- [x] Entrar con "Recordar este dispositivo" crea una fila en `trusted_device` con `expires_at` a 30 días, la IP y el navegador. La cookie `crm_trusted` no contiene el `token_hash` de la fila.
+- [x] El siguiente login desde ese navegador no pide código y escribe `last_used_at`. `expires_at` no cambia.
+- [x] Volver a marcar "Recordar este dispositivo" desde el mismo navegador (tras revocarlo) deja una sola fila de ese usuario para ese navegador.
+- [x] Un `crm_trusted` con el formato anterior (`userId → fecha ISO`, firmado con `"trusted"`) no salta el código.
+- [x] Con `expires_at` en el pasado (puesto a mano en ensayo), el login pide el código y la lista no muestra la fila.
+- [x] Copiar el valor de `crm_trusted` en otro contexto de Playwright con otra cuenta no salta el código de esa otra cuenta.
 
 **Anular**
 
-- [ ] Cambiar la contraseña en `/account` borra todas las filas del usuario, y la lista queda vacía sin recargar.
-- [ ] "Definir contraseña temporal", "Restablecer 2FA" y "Desactivar" en `/users/[id]` borran las filas de ese usuario.
-- [ ] "Cambiar de teléfono" en `/account` borra todas las filas, y la lista queda vacía sin recargar.
-- [ ] Eliminar un usuario con filas en `trusted_device` funciona y no deja filas suyas.
-- [ ] `npx tsx prisma/rotate-demo-passwords.ts --apply` (en ensayo, sobre una base recién sembrada) borra las filas de los usuarios rotados.
-- [ ] Una fila con `expires_at` de hace un día desaparece tras la siguiente `startLogin`, en un proceso que no haya limpiado en los últimos 10 minutos.
+- [x] Cambiar la contraseña en `/account` borra todas las filas del usuario, y la lista queda vacía sin recargar.
+- [x] "Definir contraseña temporal", "Restablecer 2FA" y "Desactivar" en `/users/[id]` borran las filas de ese usuario.
+- [x] "Cambiar de teléfono" en `/account` borra todas las filas, y la lista queda vacía sin recargar.
+- [x] Eliminar un usuario con filas en `trusted_device` funciona y no deja filas suyas.
+- [x] `npx tsx prisma/rotate-demo-passwords.ts --apply` (en ensayo, sobre una base recién sembrada) borra las filas de los usuarios rotados.
+- [x] Una fila con `expires_at` de hace un día desaparece tras la siguiente `startLogin`, en un proceso que no haya limpiado en los últimos 10 minutos.
 
 **Lista y revocación en `/account`** (con dos navegadores A y B de confianza para el mismo usuario)
 
-- [ ] En A, "Sesiones" muestra bajo las sesiones "Dispositivos de confianza" con 2 filas: la de A con "Este navegador", y cada una con dispositivo, IP, "Desde el … · vence el …" y "Usado hace …" o "Sin usar todavía".
-- [ ] "Revocar" en la fila de B muestra "Dispositivo revocado." y deja 1 fila. El siguiente login desde B pide el código. La sesión abierta en B sigue abierta.
-- [ ] "Revocar" en la fila "Este navegador" no cierra la sesión de A, y el siguiente login desde A pide el código.
-- [ ] "Revocar todos" con 2 filas muestra "Revocamos 2 dispositivos." y queda deshabilitado.
-- [ ] `revokeOwnTrustedDevice` con el id de un dispositivo de otro usuario (desde Playwright) no borra la fila.
+- [x] En A, "Sesiones" muestra bajo las sesiones "Dispositivos de confianza" con 2 filas: la de A con "Este navegador", y cada una con dispositivo, IP, "Desde el … · vence el …" y "Usado hace …" o "Sin usar todavía".
+- [x] "Revocar" en la fila de B muestra "Dispositivo revocado." y deja 1 fila. El siguiente login desde B pide el código. La sesión abierta en B sigue abierta.
+- [x] "Revocar" en la fila "Este navegador" no cierra la sesión de A, y el siguiente login desde A pide el código.
+- [x] "Revocar todos" con 2 filas muestra "Revocamos 2 dispositivos." y queda deshabilitado.
+- [x] `revokeOwnTrustedDevice` con el id de un dispositivo de otro usuario (desde Playwright) no borra la fila.
 
 **Lista y revocación en `/users/[id]`**
 
-- [ ] Con el rol Administrador, la tarjeta de seguridad de otro usuario lista sus dispositivos, y "Revocar" y "Revocar todos" los borran.
-- [ ] Con un rol con `usuarios.ver` sin `usuarios.editar`, la lista aparece sin botones. `revokeUserTrustedDevice` (desde Playwright) responde "No tienes permiso para hacer esto." y no borra.
-- [ ] Sobre un usuario con permisos que el rol propio no tiene, `revokeUserTrustedDevices` responde el error de escalada y no borra.
-- [ ] Ninguna respuesta de `listTrustedDevices` ni de las acciones lleva `token_hash`.
+- [x] Con el rol Administrador, la tarjeta de seguridad de otro usuario lista sus dispositivos, y "Revocar" y "Revocar todos" los borran.
+- [x] Con un rol con `usuarios.ver` sin `usuarios.editar`, la lista aparece sin botones. `revokeUserTrustedDevice` (desde Playwright) responde "No tienes permiso para hacer esto." y no borra.
+- [x] Sobre un usuario con permisos que el rol propio no tiene, `revokeUserTrustedDevices` responde el error de escalada y no borra.
+- [x] Ninguna respuesta de `listTrustedDevices` ni de las acciones lleva `token_hash`.
 
 **Pantallas**
 
-- [ ] Con Playwright, `/account` y `/users/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
+- [x] Con Playwright, `/account` y `/users/[id]` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro.
 
 ## Decisiones
 
