@@ -5,26 +5,30 @@ import { PasswordCard } from "@/features/account/components/password-card";
 import { SessionsCard } from "@/features/account/components/sessions-card";
 import { TwoFactorCard } from "@/features/account/components/two-factor-card";
 import type { Account } from "@/features/account/types/account";
-import type { UserSession } from "@/features/users/types/user";
+import type { TrustedDevice, UserSession } from "@/features/users/types/user";
 import { getFullName } from "@/features/users/utils";
 import { getInitials } from "@/lib/text";
 
 /**
  * `/account`: la cabecera y las tarjetas de la cuenta propia. Sin miga de pan
- * ni "Guardar" común: cada botón es inmediato. Guarda la lista de sesiones,
- * que repintan "Sesiones", "Contraseña" y "Verificación en dos pasos".
+ * ni "Guardar" común: cada botón es inmediato. Guarda las listas de sesiones
+ * y de dispositivos de confianza, que repintan "Sesiones", "Contraseña" y
+ * "Verificación en dos pasos".
  */
 export function AccountView({
   account,
   sessions: initialSessions,
+  trustedDevices: initialTrustedDevices,
   minPasswordLength,
 }: {
   account: Account;
   sessions: UserSession[];
+  trustedDevices: TrustedDevice[];
   /** El de la política de Seguridad; el servidor vuelve a comprobarlo. */
   minPasswordLength: number;
 }) {
   const [sessions, setSessions] = useState(initialSessions);
+  const [trustedDevices, setTrustedDevices] = useState(initialTrustedDevices);
   const fullName = getFullName(account);
 
   return (
@@ -52,9 +56,19 @@ export function AccountView({
           account={account}
           minPasswordLength={minPasswordLength}
           onSessionsChange={setSessions}
+          onTrustedDevicesChange={setTrustedDevices}
         />
-        <TwoFactorCard account={account} onSessionsChange={setSessions} />
-        <SessionsCard sessions={sessions} onSessionsChange={setSessions} />
+        <TwoFactorCard
+          account={account}
+          onSessionsChange={setSessions}
+          onTrustedDevicesChange={setTrustedDevices}
+        />
+        <SessionsCard
+          sessions={sessions}
+          trustedDevices={trustedDevices}
+          onSessionsChange={setSessions}
+          onTrustedDevicesChange={setTrustedDevices}
+        />
       </div>
     </div>
   );
