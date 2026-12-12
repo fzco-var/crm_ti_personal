@@ -66,6 +66,14 @@ export function getUpdateUserSchema(minPasswordLength: number) {
   });
 }
 
+/** El id y la contraseña temporal de "Restablecer 2FA". */
+export function getResetTwoFactorSchema(minPasswordLength: number) {
+  return z.strictObject({
+    id: userIdSchema,
+    temporaryPassword: getPasswordSchema(minPasswordLength),
+  });
+}
+
 /** El código del primer error de cada campo de primer nivel. */
 export function getIssueCodes(error: z.ZodError): Record<string, string> {
   const codes: Record<string, string> = {};

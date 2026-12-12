@@ -31,6 +31,7 @@ import {
 import {
   getCreateUserSchema,
   getIssueCodes,
+  getResetTwoFactorSchema,
   getUpdateUserSchema,
   userIdSchema,
 } from "@/features/users/schemas";
@@ -298,35 +299,56 @@ export async function setUserActive(
 
 /**
  * La 2FA pasa a "Pendiente": tendrá que configurarla al entrar. En una
- * transacción borra el secreto, el secreto de un cambio de teléfono en curso,
- * el último intervalo, los códigos de respaldo y los dispositivos de
- * confianza, escribe `two_factor_reset_at` (solo como registro) y borra sus
- * sesiones. La propia no se puede restablecer: el usuario cambia
- * su teléfono desde `/account`.
+ * transacción guarda la contraseña temporal (la anterior deja de servir y la
+ * nueva caduca a las 72 horas), borra el secreto, el secreto de un cambio de
+ * teléfono en curso, el último intervalo, los códigos de respaldo y los
+ * dispositivos de confianza, escribe `two_factor_reset_at` (solo como
+ * registro) y borra sus sesiones. La propia no se puede restablecer: el
+ * usuario cambia su teléfono desde `/account`.
  */
-export async function resetTwoFactor(id: string): Promise<UserActionResult> {
+export async function resetTwoFactor(input: {
+  id: string;
+  temporaryPassword: string;
+}): Promise<UserActionResult> {
   const session = await requireActionSession();
   if (!(await hasPermission("usuarios.editar"))) {
     return { ok: false, formError: FORBIDDEN_ERROR };
   }
   const mine = await getSessionPermissions();
-  const parsedId = userIdSchema.safeParse(id);
-  if (!parsedId.success) return { ok: false, formError: USER_GONE };
-  const userId = parsedId.data;
+  const schema = getResetTwoFactorSchema(await getMinPasswordLength());
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) {
+    const codes = getIssueCodes(parsed.error);
+    if (codes.id || !codes.temporaryPassword) {
+      return { ok: false, formError: codes.id ? USER_GONE : SAVE_ERROR };
+    }
+    // Sin el campo, Zod da su propio mensaje: cuenta como vacío.
+    const code = ["tooShort", "tooLong"].includes(codes.temporaryPassword)
+      ? codes.temporaryPassword
+      : "empty";
+    return invalid({ temporaryPassword: code });
+  }
+  const { id: userId, temporaryPassword } = parsed.data;
   if (userId === session.userId) {
     return { ok: false, formError: "No puedes restablecer tu propia 2FA." };
   }
   const rejected = await checkTargetUser("resetTwoFactor", mine, userId);
   if (rejected) return rejected;
+  // Antes de la transacción: scrypt tarda ~250 ms.
+  const password = await hashPassword(temporaryPassword);
+  const now = new Date();
   return updateFlags(
     "resetTwoFactor",
     userId,
     {
+      password,
+      password_temporary: true,
+      password_changed_at: now,
       two_factor_active: false,
       totp_secret: null,
       totp_pending_secret: null,
       totp_last_step: null,
-      two_factor_reset_at: new Date(),
+      two_factor_reset_at: now,
     },
     async (tx) => {
       await tx.user_backup_code.deleteMany({ where: { id_user: userId } });
