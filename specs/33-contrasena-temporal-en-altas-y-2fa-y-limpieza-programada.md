@@ -1,6 +1,6 @@
 # SPEC 33 — Contraseña temporal en altas y restablecimientos de 2FA, límite por IP en `/account` y limpieza programada
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 22, SPEC 27, SPEC 30, SPEC 31, SPEC 32
 > **Fecha:** 2026-12-11
 > **Objetivo:** Cerrar los hallazgos 1, 2 y 3 de la auditoría del 2026-12-11: toda contraseña que elige un administrador será temporal, la lista de dispositivos avisará de que revocar no cierra sesiones, `/account` tendrá el límite por IP del login y la limpieza de `login_rate_limit` y `trusted_device` correrá a diario con Vercel Schedules.
@@ -241,56 +241,56 @@ Las pruebas se hacen con `.env.ensayo`, comprobando antes que su host es el de l
 
 **General**
 
-- [ ] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
-- [ ] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
-- [ ] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
-- [ ] `forcePasswordChange` no aparece en `app/` ni en `features/`.
-- [ ] `resetTwoFactor` sigue empezando con `requireActionSession()` y `hasPermission("usuarios.editar")`, fuera de cualquier `try`.
-- [ ] `vercel build` termina sin errores y `.vercel/output/functions` contiene la función que nombra `vercel.json`.
+- [x] `npm run build`, `npm run lint` y `npx tsc --noEmit` terminan sin errores.
+- [x] `npm run build` termina sin errores con `DATABASE_URL`, `AUTH_SECRET` y `TOTP_ENCRYPTION_KEY` sin definir.
+- [x] `npx prettier --check app components data features lib prisma proxy.ts` termina sin errores.
+- [x] `forcePasswordChange` no aparece en `app/` ni en `features/`.
+- [x] `resetTwoFactor` sigue empezando con `requireActionSession()` y `hasPermission("usuarios.editar")`, fuera de cualquier `try`.
+- [x] `vercel build` termina sin errores y `.vercel/output/functions` contiene la función que nombra `vercel.json`.
 
 **Alta** (con Playwright, en ensayo)
 
-- [ ] `/users/new` no tiene la casilla, muestra el texto de la contraseña temporal y la vista previa dice "Temporal · cambio obligatorio".
-- [ ] Un usuario creado desde `/users/new` tiene `password_temporary = true` en la base.
-- [ ] Su primer acceso pasa por `/login/setup` (o por el código) y luego por `/login/change-password`.
-- [ ] Con `password_changed_at` de hace 73 horas (puesto a mano), su contraseña da "El correo o la contraseña no son correctos.".
-- [ ] `createUser` llamado desde Playwright con `forcePasswordChange: false` no crea el usuario.
+- [x] `/users/new` no tiene la casilla, muestra el texto de la contraseña temporal y la vista previa dice "Temporal · cambio obligatorio".
+- [x] Un usuario creado desde `/users/new` tiene `password_temporary = true` en la base.
+- [x] Su primer acceso pasa por `/login/setup` (o por el código) y luego por `/login/change-password`.
+- [x] Con `password_changed_at` de hace 73 horas (puesto a mano), su contraseña da "El correo o la contraseña no son correctos.".
+- [x] `createUser` llamado desde Playwright con `forcePasswordChange: false` no crea el usuario.
 
 **Restablecer 2FA** (con Playwright, en ensayo, sobre un usuario con la 2FA activa)
 
-- [ ] "Restablecer 2FA" abre el panel sin escribir nada en la base. "Cancelar" lo cierra y vacía el campo.
-- [ ] Con una contraseña más corta que el mínimo, el panel muestra el error y no llama al servidor.
-- [ ] Con una contraseña válida, el aviso es el de éxito, la tarjeta muestra la 2FA "Pendiente" y "Temporal, aún sin cambiar.", y la lista de dispositivos queda vacía.
-- [ ] En la base: `two_factor_active = false`, `password_temporary = true`, `password_changed_at` reciente, sin códigos de respaldo, sesiones ni dispositivos de confianza.
-- [ ] La contraseña anterior da "El correo o la contraseña no son correctos.". La temporal lleva a `/login/setup` y, tras la 2FA, a `/login/change-password`.
-- [ ] `resetTwoFactor` llamado desde Playwright sin `temporaryPassword`, o con una más corta que el mínimo, responde `fieldErrors.temporaryPassword` y no escribe.
-- [ ] Con un rol con `usuarios.ver` sin `usuarios.editar`, `resetTwoFactor` responde "No tienes permiso para hacer esto." y no escribe. Sobre un usuario con permisos que el rol propio no tiene, responde el error de escalada.
-- [ ] En la cuenta propia, el botón sigue deshabilitado y la acción responde "No puedes restablecer tu propia 2FA.".
+- [x] "Restablecer 2FA" abre el panel sin escribir nada en la base. "Cancelar" lo cierra y vacía el campo.
+- [x] Con una contraseña más corta que el mínimo, el panel muestra el error y no llama al servidor.
+- [x] Con una contraseña válida, el aviso es el de éxito, la tarjeta muestra la 2FA "Pendiente" y "Temporal, aún sin cambiar.", y la lista de dispositivos queda vacía.
+- [x] En la base: `two_factor_active = false`, `password_temporary = true`, `password_changed_at` reciente, sin códigos de respaldo, sesiones ni dispositivos de confianza.
+- [x] La contraseña anterior da "El correo o la contraseña no son correctos.". La temporal lleva a `/login/setup` y, tras la 2FA, a `/login/change-password`.
+- [x] `resetTwoFactor` llamado desde Playwright sin `temporaryPassword`, o con una más corta que el mínimo, responde `fieldErrors.temporaryPassword` y no escribe.
+- [x] Con un rol con `usuarios.ver` sin `usuarios.editar`, `resetTwoFactor` responde "No tienes permiso para hacer esto." y no escribe. Sobre un usuario con permisos que el rol propio no tiene, responde el error de escalada.
+- [x] En la cuenta propia, el botón sigue deshabilitado y la acción responde "No puedes restablecer tu propia 2FA.".
 
 **Dispositivos de confianza**
 
-- [ ] En `/account` y en `/users/[id]` con `usuarios.editar`, la lista muestra "Revocar no cierra las sesiones abiertas; ciérralas en Sesiones abiertas.".
-- [ ] Con `readOnly`, la lista no muestra ese texto.
+- [x] En `/account` y en `/users/[id]` con `usuarios.editar`, la lista muestra "Revocar no cierra las sesiones abiertas; ciérralas en Sesiones abiertas.".
+- [x] Con `readOnly`, la lista no muestra ese texto.
 
 **Límite por IP en `/account`** (con Playwright, en ensayo)
 
-- [ ] Cada llamada a `changePassword`, `startTwoFactorChange` o `confirmTwoFactorChange` con la entrada válida suma 1 al `count` de la fila `ip:unknown`, acierte o no.
-- [ ] Con esa fila en `count = 30` dentro de la ventana, las tres acciones responden "Demasiados intentos desde tu conexión. Vuelve a intentarlo en N minutos.", y la tarjeta lo muestra.
-- [ ] En ese caso no cambian la base: la contraseña sigue igual, no hay `totp_pending_secret` nuevo y los contadores `pair:` y `code:` no suben.
-- [ ] Una entrada inválida (contraseña nueva más corta que el mínimo, código vacío) no suma al contador.
-- [ ] `revokeOwnSession`, `revokeOwnTrustedDevice` y `cancelTwoFactorChange` funcionan con la fila en `count = 30`.
+- [x] Cada llamada a `changePassword`, `startTwoFactorChange` o `confirmTwoFactorChange` con la entrada válida suma 1 al `count` de la fila `ip:unknown`, acierte o no.
+- [x] Con esa fila en `count = 30` dentro de la ventana, las tres acciones responden "Demasiados intentos desde tu conexión. Vuelve a intentarlo en N minutos.", y la tarjeta lo muestra.
+- [x] En ese caso no cambian la base: la contraseña sigue igual, no hay `totp_pending_secret` nuevo y los contadores `pair:` y `code:` no suben.
+- [x] Una entrada inválida (contraseña nueva más corta que el mínimo, código vacío) no suma al contador.
+- [x] `revokeOwnSession`, `revokeOwnTrustedDevice` y `cancelTwoFactorChange` funcionan con la fila en `count = 30`.
 
 **Limpieza**
 
-- [ ] Una fila de `login_rate_limit` con `updated_at` de hace 8 días desaparece tras la siguiente `changePassword` en `/account`, en un proceso que no haya limpiado en los últimos 10 minutos.
-- [ ] Una fila de `login_rate_limit` con `updated_at` de hace 8 días desaparece tras la siguiente `startLogin`, en un proceso que no haya limpiado en los últimos 10 minutos (la limpieza oportunista sigue funcionando).
-- [ ] Una petición `POST` a `/api/schedules/auth-cleanup` sin sesión, en local con `npm run start`, no redirige a `/login` y no responde `200`.
+- [x] Una fila de `login_rate_limit` con `updated_at` de hace 8 días desaparece tras la siguiente `changePassword` en `/account`, en un proceso que no haya limpiado en los últimos 10 minutos.
+- [x] Una fila de `login_rate_limit` con `updated_at` de hace 8 días desaparece tras la siguiente `startLogin`, en un proceso que no haya limpiado en los últimos 10 minutos (la limpieza oportunista sigue funcionando).
+- [x] Una petición `POST` a `/api/schedules/auth-cleanup` sin sesión, en local con `npm run start`, no redirige a `/login` y no responde `200`.
 - [ ] Tras el merge, en producción, "Run Schedule" de `auth-cleanup` (o `vercel schedules invoke auth-cleanup`) termina con `200` y el registro de Vercel muestra `[auth] limpieza programada: N filas de login_rate_limit y M de trusted_device`.
 - [ ] Tras el merge, `vercel schedules inspect auth-cleanup` muestra el schedule activo en producción, a las 04:00 de `America/Santiago`.
 
 **Pantallas**
 
-- [ ] Con Playwright, `/users/new`, `/users/[id]` y `/account` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro, también con el panel de "Restablecer 2FA" abierto.
+- [x] Con Playwright, `/users/new`, `/users/[id]` y `/account` no tienen errores en consola ni desbordan en horizontal a 1440 px y 390 px, en tema claro y oscuro, también con el panel de "Restablecer 2FA" abierto.
 
 ## Decisiones
 
