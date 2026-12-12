@@ -41,6 +41,12 @@ export function TrustedDeviceList({
       <span className="text-compact text-ink-muted">
         Entran sin pedir el código 2FA hasta su vencimiento.
       </span>
+      {!readOnly && (
+        <span className="text-compact text-ink-muted">
+          Revocar no cierra las sesiones abiertas; ciérralas en Sesiones
+          abiertas.
+        </span>
+      )}
       {devices.length === 0 ? (
         <span className="text-compact text-ink-muted">
           No hay dispositivos de confianza.
