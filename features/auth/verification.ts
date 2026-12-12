@@ -475,10 +475,48 @@ function getErrorDetail(error: unknown): string {
 
 /**
  * Borra las filas de `login_rate_limit` sin cambios en RATE_LIMIT_RETENTION_DAYS
- * y sin bloqueo vigente, y las de `trusted_device` vencidas, como mucho una
- * vez cada RATE_LIMIT_CLEANUP_INTERVAL_MS por proceso (la hora se escribe
- * antes de borrar). Si un borrado falla, lo registra y sigue: nunca hace
- * fallar el login.
+ * y sin bloqueo vigente, y las de `trusted_device` vencidas. Cada borrado va
+ * en su propio try: si uno falla, lo registra y hace el otro. Devuelve cuántas
+ * filas borró cada uno, o `null` si ese borrado falló. La usan la limpieza
+ * oportunista y la programada (`app/api/schedules/auth-cleanup`).
+ */
+export async function cleanupAuthRows(
+  now: Date,
+): Promise<{ rateLimits: number | null; trustedDevices: number | null }> {
+  let rateLimits: number | null = null;
+  let trustedDevices: number | null = null;
+  try {
+    const { count } = await db.login_rate_limit.deleteMany({
+      where: {
+        updated_at: {
+          lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_DAYS * DAY_MS),
+        },
+        OR: notLockedAt(now),
+      },
+    });
+    rateLimits = count;
+  } catch (error) {
+    console.error(
+      `[auth] limpieza de login_rate_limit falló: ${getErrorDetail(error)}`,
+    );
+  }
+  try {
+    const { count } = await db.trusted_device.deleteMany({
+      where: { expires_at: { lte: now } },
+    });
+    trustedDevices = count;
+  } catch (error) {
+    console.error(
+      `[auth] limpieza de trusted_device falló: ${getErrorDetail(error)}`,
+    );
+  }
+  return { rateLimits, trustedDevices };
+}
+
+/**
+ * `cleanupAuthRows`, como mucho una vez cada RATE_LIMIT_CLEANUP_INTERVAL_MS
+ * por proceso (la hora se escribe antes de borrar). Nunca hace fallar el
+ * login: los errores ya los registra `cleanupAuthRows`.
  */
 async function cleanupRateLimits(now: Date): Promise<void> {
   if (
@@ -488,29 +526,7 @@ async function cleanupRateLimits(now: Date): Promise<void> {
     return;
   }
   lastCleanupAt = now.getTime();
-  try {
-    await db.login_rate_limit.deleteMany({
-      where: {
-        updated_at: {
-          lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_DAYS * DAY_MS),
-        },
-        OR: notLockedAt(now),
-      },
-    });
-  } catch (error) {
-    console.error(
-      `[auth] limpieza de login_rate_limit falló: ${getErrorDetail(error)}`,
-    );
-  }
-  try {
-    await db.trusted_device.deleteMany({
-      where: { expires_at: { lte: now } },
-    });
-  } catch (error) {
-    console.error(
-      `[auth] limpieza de trusted_device falló: ${getErrorDetail(error)}`,
-    );
-  }
+  await cleanupAuthRows(now);
 }
 
 // ── Hash ficticio ───────────────────────────────────────────────
