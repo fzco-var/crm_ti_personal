@@ -35,10 +35,6 @@ export function LoginFrame({ children }: { children: ReactNode }) {
 
       <footer className="flex flex-wrap justify-center gap-x-6 gap-y-2 px-4 pt-5 pb-7 text-compact text-ink-muted sm:px-10">
         <span>Acceso privado</span>
-        <span aria-hidden="true">·</span>
-        <span className="font-mono">v0.1.0</span>
-        <span aria-hidden="true">·</span>
-        <span>© 2026 Martín Vidal</span>
       </footer>
     </div>
   );
