@@ -46,7 +46,6 @@ const EMPTY_VALUES: UserCreateValues = {
   email: "",
   roleId: "",
   password: "",
-  forcePasswordChange: true,
 };
 
 // "taken" solo lo da el servidor.
@@ -328,21 +327,10 @@ function CreateForm({
               error={errors.password}
               onChange={(password) => change({ password })}
             >
-              <label
-                htmlFor={`${id}-force`}
-                className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm"
-              >
-                <input
-                  id={`${id}-force`}
-                  type="checkbox"
-                  className="crm-checkbox"
-                  checked={values.forcePasswordChange}
-                  onChange={(event) =>
-                    change({ forcePasswordChange: event.target.checked })
-                  }
-                />
-                Pedir que la cambie en su primer inicio de sesión
-              </label>
+              <span className="text-compact text-ink-muted">
+                Es temporal: tendrá que cambiarla en su primer inicio de sesión,
+                y deja de servir a las 72 horas.
+              </span>
             </PasswordField>
           </section>
 

@@ -55,7 +55,6 @@ export function getCreateUserSchema(minPasswordLength: number) {
   return z.strictObject({
     ...userFieldsSchema.shape,
     password: getPasswordSchema(minPasswordLength),
-    forcePasswordChange: z.boolean(),
   });
 }
 

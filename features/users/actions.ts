@@ -217,7 +217,7 @@ export async function createUser(
         id_rol: values.roleId,
         active: true,
         two_factor_active: false,
-        password_temporary: values.forcePasswordChange,
+        password_temporary: true,
       },
       select: { id_user: true },
     });
