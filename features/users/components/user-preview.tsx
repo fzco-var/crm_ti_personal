@@ -17,11 +17,7 @@ export function UserPreview({
   const headingId = useId();
   const fullName =
     `${values.firstName.trim()} ${values.lastName.trim()}`.trim();
-  const passwordText = values.password
-    ? values.forcePasswordChange
-      ? "Temporal · cambio obligatorio"
-      : "Definida"
-    : "—";
+  const passwordText = values.password ? "Temporal · cambio obligatorio" : "—";
 
   return (
     <aside

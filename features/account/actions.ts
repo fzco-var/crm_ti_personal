@@ -36,6 +36,8 @@ import { getCodeFormatError, WRONG_CODE_ERRORS } from "@/features/auth/utils";
 import {
   acceptTotpCode,
   type AttemptFactor,
+  consumeIpAttempt,
+  ipLimitError,
   lockedError,
   reserveAttempt,
   resetFailures,
@@ -98,6 +100,17 @@ function reservedLockError(lockedUntil: Date | null, now: Date) {
 }
 
 /**
+ * Suma 1 al límite por IP del login (`ip:<prefijo>`), acierte o no, y dispara
+ * su limpieza oportunista. Pasado el límite, el texto de `ipLimitError`.
+ */
+async function consumeOwnIpAttempt(ip: string | null, now: Date) {
+  const windowEnd = await consumeIpAttempt(ip, now);
+  return windowEnd
+    ? { ok: false as const, formError: ipLimitError(windowEnd, now).error }
+    : null;
+}
+
+/**
  * Reserva el intento del usuario de la sesión desde su IP, con los mismos
  * contadores que el login.
  */
@@ -146,6 +159,11 @@ export async function changePassword(
   const { currentPassword, newPassword } = parsed.data;
 
   try {
+    const ip = await getRequestIp();
+    const now = new Date();
+    const ipLimited = await consumeOwnIpAttempt(ip, now);
+    if (ipLimited) return ipLimited;
+
     const user = await db.users.findUnique({
       where: { id_user: session.userId },
       select: { password: true },
@@ -153,8 +171,6 @@ export async function changePassword(
     if (!user) return { ok: false, formError: SAVE_ERROR };
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
-    const ip = await getRequestIp();
-    const now = new Date();
     const reservation = await reserveOwnAttempt(
       session.userId,
       ip,
@@ -246,6 +262,11 @@ export async function startTwoFactorChange(
   if (noKey) return noKey;
 
   try {
+    const ip = await getRequestIp();
+    const now = new Date();
+    const ipLimited = await consumeOwnIpAttempt(ip, now);
+    if (ipLimited) return ipLimited;
+
     const user = await db.users.findUnique({
       where: { id_user: session.userId },
       select: {
@@ -261,8 +282,6 @@ export async function startTwoFactorChange(
     }
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
-    const ip = await getRequestIp();
-    const now = new Date();
     const reservation = await reserveOwnAttempt(
       session.userId,
       ip,
@@ -342,6 +361,11 @@ export async function confirmTwoFactorChange(
   if (noKey) return noKey;
 
   try {
+    const ip = await getRequestIp();
+    const now = new Date();
+    const ipLimited = await consumeOwnIpAttempt(ip, now);
+    if (ipLimited) return ipLimited;
+
     const user = await db.users.findUnique({
       where: { id_user: session.userId },
       select: { totp_pending_secret: true },
@@ -351,8 +375,6 @@ export async function confirmTwoFactorChange(
     if (!storedPending) return { ok: false, formError: CHANGE_GONE };
 
     // El intento cuenta como fallo antes de comparar; bloqueada, no compara.
-    const ip = await getRequestIp();
-    const now = new Date();
     const reservation = await reserveOwnAttempt(
       session.userId,
       ip,

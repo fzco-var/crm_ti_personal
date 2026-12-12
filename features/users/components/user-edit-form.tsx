@@ -397,11 +397,14 @@ function EditForm({
     // Desactivar y restablecer la 2FA también borran sus sesiones y sus
     // dispositivos de confianza.
     closesSessions = false,
+    // Recibe el resultado, también si falla (los errores de campo del panel).
+    onResult?: (result: UserActionResult) => void,
   ) {
     if (pending) return;
     setFormError("");
     startTransition(async () => {
       const result = await action();
+      onResult?.(result);
       if (!result.ok) {
         setFormError(result.formError ?? "");
         return;
@@ -809,11 +812,17 @@ function EditForm({
               getRevokedDevicesText,
             )
           }
-          onResetTwoFactor={() =>
+          minPasswordLength={minPasswordLength}
+          onResetTwoFactor={(temporaryPassword, onResult) =>
             runImmediate(
-              () => resetTwoFactor(account.id),
-              "2FA restablecida. Tendrá que configurarla de nuevo al entrar.",
+              () => resetTwoFactor({ id: account.id, temporaryPassword }),
+              "2FA restablecida. Envíale la contraseña temporal: al entrar configurará la 2FA y elegirá otra contraseña.",
               true,
+              (result) => {
+                // La contraseña temporal del formulario ya no tendría sentido.
+                if (result.ok) closeTempPassword();
+                onResult(result);
+              },
             )
           }
         />

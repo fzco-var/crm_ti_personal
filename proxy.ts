@@ -33,6 +33,8 @@ export async function proxy(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
   if (pathname === "/logout") return NextResponse.next();
+  // El scheduler no tiene sesión; handleSchedule rechaza lo que no sea suyo.
+  if (pathname.startsWith("/api/schedules/")) return NextResponse.next();
 
   const now = new Date();
   const token = request.cookies.get(SESSION_COOKIE)?.value;

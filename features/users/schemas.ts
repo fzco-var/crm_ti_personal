@@ -55,7 +55,6 @@ export function getCreateUserSchema(minPasswordLength: number) {
   return z.strictObject({
     ...userFieldsSchema.shape,
     password: getPasswordSchema(minPasswordLength),
-    forcePasswordChange: z.boolean(),
   });
 }
 
@@ -64,6 +63,14 @@ export function getUpdateUserSchema(minPasswordLength: number) {
     id: userIdSchema,
     ...userFieldsSchema.shape,
     temporaryPassword: getPasswordSchema(minPasswordLength).optional(),
+  });
+}
+
+/** El id y la contraseña temporal de "Restablecer 2FA". */
+export function getResetTwoFactorSchema(minPasswordLength: number) {
+  return z.strictObject({
+    id: userIdSchema,
+    temporaryPassword: getPasswordSchema(minPasswordLength),
   });
 }
 
